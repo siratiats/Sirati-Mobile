@@ -38,7 +38,7 @@ import 'package:sirati/shared/widgets/sirati_refresh_indicator.dart';
 
 /// Home tab in the iOS 26 style: a white page with a large greeting that
 /// collapses into a small pinned title, a floating profile/notifications
-/// pill, then the create and ATS start cards, three services, latest jobs,
+/// pill, then the create and ATS start cards, two services, latest jobs,
 /// and the latest CV with the honesty line, on grey shadowless cards.
 class DashboardHomeTab extends ConsumerWidget {
   const DashboardHomeTab({super.key, required this.onNavigate});

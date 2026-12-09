@@ -235,6 +235,7 @@ class _AchievementBuilderSheetState extends State<AchievementBuilderSheet> {
         child: Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
       child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           child: Column(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -5,9 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sirati/core/utils/app_locale.dart';
+import 'package:sirati/features/ats_scanner/application/saved_analysis_cvs.dart';
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis/analysis_form_sections.dart';
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
+import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
@@ -341,5 +345,61 @@ void main() {
         });
       }
     }
+
+    testWidgets(
+      'picking a file cancels any late initialCvId prefill switch to paste',
+      (tester) async {
+        final completer = Completer<GeneratedCv>();
+        FilePicker.platform = _FakeFilePicker(
+          FilePickerResult([
+            PlatformFile(
+              name: 'Omar_Data_Resume.pdf',
+              size: 1572864,
+              bytes: Uint8List.fromList([1, 2, 3]),
+            ),
+          ]),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              analysisSavedCvProvider(42).overrideWith((_) => completer.future),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightFor(arabic: false),
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const CvAnalysisScreen(initialCvId: 42),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('ats-source-upload-drop')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('ats-source-upload-file-Omar_Data_Resume.pdf')),
+          findsOneWidget,
+        );
+
+        completer.complete(
+          GeneratedCv.fromJson({
+            'id': 42,
+            'target_job_title': 'Data Analyst',
+            'generated_markdown': 'Late prefill resume body',
+            'ai_status': 'completed',
+            'score_total': 88,
+          }),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('ats-source-upload-file-Omar_Data_Resume.pdf')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('ats-input-resume-text')), findsNothing);
+      },
+    );
   });
 }

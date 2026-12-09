@@ -121,6 +121,10 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
 
   void _applyPrefillCv(AsyncValue<GeneratedCv> value) {
     if (_didPrefillFromCvId) return;
+    if (_uploadedFile != null) {
+      _didPrefillFromCvId = true;
+      return;
+    }
     if (value.hasError) {
       _didPrefillFromCvId = true;
       return;
@@ -172,7 +176,10 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
         );
       case null:
         unawaited(HapticFeedback.lightImpact());
-        setState(() => _uploadedFile = file);
+        setState(() {
+          _uploadedFile = file;
+          _didPrefillFromCvId = true;
+        });
     }
   }
 

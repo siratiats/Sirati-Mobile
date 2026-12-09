@@ -59,95 +59,106 @@ Widget _buildTestApp({
 
 void main() {
   group('KeyboardDismissLayer invariants', () {
-    for (final locale in [const Locale('en'), const Locale('ar')]) {
-      final dirLabel = locale.languageCode == 'ar' ? 'RTL' : 'LTR';
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      final platformLabel =
+          platform == TargetPlatform.android ? 'Android' : 'iOS';
+      for (final locale in [const Locale('en'), const Locale('ar')]) {
+        final dirLabel = locale.languageCode == 'ar' ? 'RTL' : 'LTR';
 
-      testWidgets(
-        '$dirLabel: tapping focused TextField keeps focus; tapping blank '
-        'space, margin, or label unfocuses and hides TextInput when insets > 0',
-        (tester) async {
-          final focusNode = FocusNode();
-          addTearDown(focusNode.dispose);
+        testWidgets(
+          '$platformLabel/$dirLabel: tapping focused TextField keeps focus; '
+          'tapping blank space, margin, or label unfocuses and hides TextInput '
+          'when insets > 0',
+          variant: TargetPlatformVariant.only(platform),
+          (tester) async {
+            final focusNode = FocusNode();
+            addTearDown(focusNode.dispose);
 
-          const fieldKey = ValueKey('field');
-          const blankSpaceKey = ValueKey('blank-space');
-          const labelKey = ValueKey('non-interactive-label');
-          const outerPaddingKey = ValueKey('outer-padding');
+            const fieldKey = ValueKey('field');
+            const blankSpaceKey = ValueKey('blank-space');
+            const labelKey = ValueKey('non-interactive-label');
+            const outerPaddingKey = ValueKey('outer-padding');
 
-          await tester.pumpWidget(
-            _buildTestApp(
-              locale: locale,
-              home: Scaffold(
-                body: Padding(
-                  key: outerPaddingKey,
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text('Field Label', key: labelKey),
-                      const SizedBox(height: 12),
-                      TextField(key: fieldKey, focusNode: focusNode),
-                      const Expanded(
-                        child: SizedBox.expand(key: blankSpaceKey),
-                      ),
-                    ],
+            await tester.pumpWidget(
+              _buildTestApp(
+                locale: locale,
+                home: Scaffold(
+                  body: Padding(
+                    key: outerPaddingKey,
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text('Field Label', key: labelKey),
+                        const SizedBox(height: 12),
+                        TextField(key: fieldKey, focusNode: focusNode),
+                        const Expanded(
+                          child: SizedBox.expand(key: blankSpaceKey),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-          await tester.pumpAndSettle();
+            );
+            await tester.pumpAndSettle();
 
-          // Focus the field by tapping it.
-          await tester.tap(find.byKey(fieldKey));
-          await tester.pump();
-          expect(focusNode.hasFocus, isTrue);
+            // Focus the field by tapping it.
+            await tester.tap(find.byKey(fieldKey));
+            await tester.pump();
+            expect(focusNode.hasFocus, isTrue);
 
-          // Tapping the already-focused TextField keeps focus.
-          await tester.tap(find.byKey(fieldKey));
-          await tester.pump();
-          expect(focusNode.hasFocus, isTrue);
+            // Tapping the already-focused TextField keeps focus.
+            await tester.tap(find.byKey(fieldKey));
+            await tester.pump();
+            expect(focusNode.hasFocus, isTrue);
 
-          // Tapping blank space unfocuses it.
-          await tester.tap(find.byKey(blankSpaceKey), warnIfMissed: false);
-          await tester.pump();
-          expect(focusNode.hasFocus, isFalse);
+            // Tapping blank space unfocuses it.
+            await tester.tap(find.byKey(blankSpaceKey), warnIfMissed: false);
+            await tester.pump();
+            expect(focusNode.hasFocus, isFalse);
 
-          // Refocus and tap non-interactive label text -> unfocuses.
-          await tester.tap(find.byKey(fieldKey));
-          await tester.pump();
-          expect(focusNode.hasFocus, isTrue);
-          await tester.tap(find.byKey(labelKey));
-          await tester.pump();
-          expect(focusNode.hasFocus, isFalse);
+            // Refocus and tap non-interactive label text -> unfocuses.
+            await tester.tap(find.byKey(fieldKey));
+            await tester.pump();
+            expect(focusNode.hasFocus, isTrue);
+            await tester.tap(find.byKey(labelKey));
+            await tester.pump();
+            expect(focusNode.hasFocus, isFalse);
 
-          // Refocus and tap margin area -> unfocuses and sends TextInput.hide
-          // when viewInsets.bottom > 0.
-          tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-          addTearDown(tester.view.resetViewInsets);
+            // Refocus and tap margin area -> unfocuses and sends TextInput.hide
+            // when viewInsets.bottom > 0.
+            tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+            addTearDown(tester.view.resetViewInsets);
 
-          final channelCalls = <String>[];
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(SystemChannels.textInput, (call) async {
-            channelCalls.add(call.method);
-            return null;
-          });
-          addTearDown(() {
+            final channelCalls = <String>[];
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-                .setMockMethodCallHandler(SystemChannels.textInput, null);
-          });
+                .setMockMethodCallHandler(SystemChannels.textInput,
+                    (call) async {
+              channelCalls.add(call.method);
+              return null;
+            });
+            addTearDown(() {
+              TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+                  .setMockMethodCallHandler(SystemChannels.textInput, null);
+            });
 
-          await tester.tap(find.byKey(fieldKey));
-          await tester.pump();
-          expect(focusNode.hasFocus, isTrue);
-          channelCalls.clear();
+            await tester.tap(find.byKey(fieldKey));
+            await tester.pump();
+            expect(focusNode.hasFocus, isTrue);
+            channelCalls.clear();
 
-          await tester.tapAt(const Offset(6, 6));
-          await tester.pump();
-          expect(focusNode.hasFocus, isFalse);
-          expect(channelCalls, contains('TextInput.hide'));
-        },
-      );
+            await tester.tapAt(const Offset(6, 6));
+            await tester.pump();
+            expect(focusNode.hasFocus, isFalse);
+            expect(channelCalls, contains('TextInput.hide'));
+          },
+        );
+      }
+    }
+
+    for (final locale in [const Locale('en'), const Locale('ar')]) {
+      final dirLabel = locale.languageCode == 'ar' ? 'RTL' : 'LTR';
 
       testWidgets(
         '$dirLabel: tapping sibling FilledButton while TextField is focused '
@@ -194,6 +205,47 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'Android: collapsing IME via system back/chevron (viewInsets > 0 -> 0) '
+      'unfocuses active TextField',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        addTearDown(tester.view.resetViewInsets);
+
+        final focusNode = FocusNode();
+        addTearDown(focusNode.dispose);
+
+        await tester.pumpWidget(
+          _buildTestApp(
+            home: Scaffold(
+              body: TextField(
+                key: const ValueKey('android-field'),
+                focusNode: focusNode,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Focus field and simulate Android soft keyboard opening.
+        await tester.tap(find.byKey(const ValueKey('android-field')));
+        await tester.pump();
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+        expect(focusNode.hasFocus, isTrue);
+
+        // Simulate Android system back / chevron collapsing IME natively.
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pump();
+        expect(
+          focusNode.hasFocus,
+          isFalse,
+          reason:
+              'Collapsing the Android IME natively must clear active focus so the keyboard does not re-pop later',
+        );
+      },
+    );
   });
 
   group('KeyboardDismissNavigatorObserver invariants', () {
@@ -257,15 +309,25 @@ void main() {
         expect(focusA.hasFocus, isFalse);
         expect(focusB.hasFocus, isFalse);
 
-        // 2. Focus field on Route B, then pop -> Route B unfocused.
+        // 2. Focus field on Route B while keyboard insets are open, then pop ->
+        // Route B unfocused and TextInput.hide sent for orphaned IME.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        addTearDown(tester.view.resetViewInsets);
         await tester.tap(find.byKey(const ValueKey('field-b')));
         await tester.pump();
         expect(focusB.hasFocus, isTrue);
+        channelCalls.clear();
 
         navKey.currentState!.pop();
         await tester.pumpAndSettle();
         expect(focusB.hasFocus, isFalse);
         expect(focusA.hasFocus, isFalse);
+        expect(
+          channelCalls,
+          contains('TextInput.hide'),
+          reason: 'didPop while insets > 0 must send TextInput.hide',
+        );
+        tester.view.resetViewInsets();
 
         // 3. Focus Route A, then push Route C with autofocus: true ->
         // Route A unfocused AND Route C receives autofocus without race.

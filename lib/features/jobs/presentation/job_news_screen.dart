@@ -386,7 +386,8 @@ class _JobNewsList extends ConsumerWidget {
       child: NotificationListener<ScrollNotification>(
         onNotification: scrollVelocity.onNotification,
         child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           PinnedHeaderSliver(
             child: HomeGlassHeader(
