@@ -14,6 +14,7 @@ Future<void> _pumpBar(
   double width = 412,
   bool compact = false,
   bool disableAnimations = false,
+  GlassBackdropTone backdropTone = GlassBackdropTone.airy,
 }) async {
   tester.view.physicalSize = Size(width, 800);
   tester.view.devicePixelRatio = 1;
@@ -39,6 +40,7 @@ Future<void> _pumpBar(
           bottomNavigationBar: DashboardNavigationBar(
             current: current,
             compact: compact,
+            backdropTone: backdropTone,
             onChanged: (tab) => setState(() => current = tab),
           ),
         ),
@@ -187,6 +189,68 @@ void main() {
               expect(AppContrast.ratio(_labelInk(tester, i), under),
                   greaterThanOrEqualTo(4.5),
                   reason: 'label $i over $behind');
+            }
+          }
+        }
+      });
+
+      testWidgets(
+          '$mode: dense backdrop deepens capsule scrim & pill while keeping strict AA >= 4.5:1',
+          (tester) async {
+        await _pumpBar(
+          tester,
+          locale: locale,
+          dark: dark,
+          backdropTone: GlassBackdropTone.dense,
+        );
+        final c = _colors(tester);
+        final scrim = (tester
+                .widget<AnimatedContainer>(
+                    find.byKey(DashboardNavigationBar.backdropScrimKey))
+                .decoration! as BoxDecoration)
+            .color!;
+        expect(scrim,
+            DashboardNavigationBar.capsuleScrim(c, tone: GlassBackdropTone.dense));
+        expect(scrim.a, greaterThan(0));
+
+        for (var sel = 0; sel < _order.length; sel++) {
+          await tester.tap(_icons.at(sel));
+          await tester.pumpAndSettle();
+          final pill = _pillFill(tester);
+          expect(
+            pill,
+            DashboardNavigationBar.pillFill(c, tone: GlassBackdropTone.dense),
+          );
+          expect(pill.a, 1);
+          expect(
+            AppContrast.ratio(_iconInk(tester, sel), pill),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            AppContrast.ratio(_labelInk(tester, sel), pill),
+            greaterThanOrEqualTo(4.5),
+          );
+
+          final glass = _glassFill(tester);
+          for (final behind in const [
+            Color(0xFF000000),
+            Color(0xFFFFFFFF),
+            Color(0xFF808080),
+          ]) {
+            final under =
+                Color.alphaBlend(scrim, Color.alphaBlend(glass, behind));
+            for (var i = 0; i < _order.length; i++) {
+              if (i == sel) continue;
+              expect(
+                AppContrast.ratio(_iconInk(tester, i), under),
+                greaterThanOrEqualTo(4.5),
+                reason: 'dense icon $i over $behind ($mode)',
+              );
+              expect(
+                AppContrast.ratio(_labelInk(tester, i), under),
+                greaterThanOrEqualTo(4.5),
+                reason: 'dense label $i over $behind ($mode)',
+              );
             }
           }
         }

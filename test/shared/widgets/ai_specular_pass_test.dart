@@ -33,10 +33,12 @@ void main() {
   setUp(() {
     prevAmbientEnabled = AmbientMotion.enabled.value;
     AmbientMotion.enabled.value = true;
+    OneShotSpecularPass.resetSessionCacheForTesting();
   });
 
   tearDown(() {
     AmbientMotion.enabled.value = prevAmbientEnabled;
+    OneShotSpecularPass.resetSessionCacheForTesting();
   });
 
   group('OneShotSpecularPass', () {
@@ -280,5 +282,92 @@ void main() {
         }
       }
     });
+
+    testWidgets(
+      'sessionKey gates specular sheen to once per session across remounts and '
+      'passKey updates, and resets cleanly for testing',
+      (tester) async {
+        Widget buildSessionCard({
+          required String sessionKey,
+          Object? passKey,
+          bool disableAnimations = false,
+        }) =>
+            _host(
+              disableAnimations: disableAnimations,
+              child: OneShotSpecularPass(
+                sessionKey: sessionKey,
+                passKey: passKey,
+                borderRadius: AppRadius.cardAll,
+                child: const SizedBox(width: 240, height: 120),
+              ),
+            );
+
+        // When motion is disabled on first mount, sessionKey is NOT consumed.
+        await tester.pumpWidget(
+          buildSessionCard(
+            sessionKey: 'ai-cv-42',
+            passKey: 'v1',
+            disableAnimations: true,
+          ),
+        );
+        expect(
+          tester
+              .state<OneShotSpecularPassState>(find.byType(OneShotSpecularPass))
+              .passCount,
+          0,
+        );
+
+        // Unmount and remount with motion enabled -> plays once.
+        await tester.pumpWidget(_host(child: const SizedBox.shrink()));
+        await tester.pumpWidget(
+          buildSessionCard(sessionKey: 'ai-cv-42', passKey: 'v1'),
+        );
+        final firstState = tester.state<OneShotSpecularPassState>(
+          find.byType(OneShotSpecularPass),
+        );
+        expect(firstState.passCount, 1);
+        expect(firstState.isAnimating, isTrue);
+        await tester.pumpAndSettle();
+
+        // Changing passKey while sessionKey stays the same must NOT replay.
+        await tester.pumpWidget(
+          buildSessionCard(sessionKey: 'ai-cv-42', passKey: 'v2'),
+        );
+        expect(firstState.passCount, 1);
+        expect(firstState.isAnimating, isFalse);
+
+        // Unmount and remount with same sessionKey -> still gated.
+        await tester.pumpWidget(_host(child: const SizedBox.shrink()));
+        await tester.pumpWidget(
+          buildSessionCard(sessionKey: 'ai-cv-42', passKey: 'v3'),
+        );
+        final remountState = tester.state<OneShotSpecularPassState>(
+          find.byType(OneShotSpecularPass),
+        );
+        expect(remountState.passCount, 0);
+        expect(remountState.isAnimating, isFalse);
+
+        // A new sessionKey plays once.
+        await tester.pumpWidget(
+          buildSessionCard(sessionKey: 'ai-cv-99', passKey: 'v1'),
+        );
+        expect(remountState.passCount, 1);
+        await tester.pumpAndSettle();
+
+        // Resetting session cache allows 'ai-cv-42' to play again.
+        OneShotSpecularPass.resetSessionCacheForTesting();
+        await tester.pumpWidget(_host(child: const SizedBox.shrink()));
+        await tester.pumpWidget(
+          buildSessionCard(sessionKey: 'ai-cv-42', passKey: 'v1'),
+        );
+        expect(
+          tester
+              .state<OneShotSpecularPassState>(find.byType(OneShotSpecularPass))
+              .passCount,
+          1,
+        );
+        await tester.pumpAndSettle();
+      },
+    );
   });
 }

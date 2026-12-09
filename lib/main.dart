@@ -303,6 +303,7 @@ class SiratiApp extends StatelessWidget {
                 theme: AppTheme.lightFor(arabic: rtl),
                 darkTheme: AppTheme.darkFor(arabic: rtl),
                 themeMode: themeMode,
+                scrollBehavior: const SiratiScrollBehavior(),
                 locale: AppLocale.locale,
                 navigatorObservers: AnalyticsService.navigatorObservers,
                 supportedLocales: appSupportedLocales(remoteL10n),

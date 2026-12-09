@@ -42,6 +42,7 @@ class GlassSurface extends StatefulWidget {
     this.strength = 1,
     this.blurSigma,
     this.variant = GlassVariant.regular,
+    this.suspendWhenModalOpen = true,
   });
 
   final BorderRadius borderRadius;
@@ -65,6 +66,10 @@ class GlassSurface extends StatefulWidget {
 
   /// Visual glass treatment (regular, floating, or bar).
   final GlassVariant variant;
+
+  /// Whether this surface suspends its live [BackdropFilter] pass while a
+  /// modal sheet ([GlassQuality.modalDepth] > 0) is open above it.
+  final bool suspendWhenModalOpen;
 
   /// At 88% tint more blur is invisible on regular panes, and every extra step costs.
   static const defaultBlurSigma = 12.0;
@@ -113,20 +118,44 @@ class _GlassSurfaceState extends State<GlassSurface> {
   /// Whether this pane is currently counted as visible blur.
   bool _counted = false;
 
+  /// Whether this pane wanted to blur on its last build but yielded to
+  /// [GlassQuality.maxConcurrentBlurs].
+  bool _suspendedByBudget = false;
+
   @override
   void initState() {
     super.initState();
     GlassQuality.ensureWatching();
     GlassQuality.solid.addListener(_onQuality);
     GlassQuality.lite.addListener(_onQuality);
+    GlassQuality.modalDepth.addListener(_onModalDepthChanged);
+    GlassQuality._budgetFreed.addListener(_onBudgetFreed);
   }
 
   void _onQuality() => setState(() {});
+
+  void _onModalDepthChanged() {
+    if (GlassQuality.modalDepth.value > 0 && widget.suspendWhenModalOpen) {
+      // Release our blur slot immediately before the modal route builds in the
+      // same frame, regardless of tree-depth build order.
+      _count(false);
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _onBudgetFreed() {
+    if (_suspendedByBudget && mounted) {
+      setState(() {});
+    }
+  }
 
   void _count(bool blurring) {
     if (blurring == _counted) return;
     _counted = blurring;
     GlassQuality._visibleBlur += blurring ? 1 : -1;
+    if (!blurring && GlassQuality._visibleBlur < GlassQuality.maxConcurrentBlurs) {
+      GlassQuality._scheduleBudgetFreedNotification();
+    }
   }
 
   @override
@@ -134,6 +163,8 @@ class _GlassSurfaceState extends State<GlassSurface> {
     _count(false);
     GlassQuality.solid.removeListener(_onQuality);
     GlassQuality.lite.removeListener(_onQuality);
+    GlassQuality.modalDepth.removeListener(_onModalDepthChanged);
+    GlassQuality._budgetFreed.removeListener(_onBudgetFreed);
     super.dispose();
   }
 
@@ -142,8 +173,15 @@ class _GlassSurfaceState extends State<GlassSurface> {
     final c = context.sirati;
     final t = widget.strength.clamp(0.0, 1.0);
     final solid = GlassSurface.solid(context);
-    final blur = t > 0 && !solid;
-    _count(blur && TickerMode.valuesOf(context).enabled);
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    final modalSuspended =
+        GlassQuality.modalDepth.value > 0 && widget.suspendWhenModalOpen;
+    final othersBlurring = GlassQuality._visibleBlur - (_counted ? 1 : 0);
+    final budgetExceeded = othersBlurring >= GlassQuality.maxConcurrentBlurs;
+    final wantBlur = t > 0 && !solid && !modalSuspended;
+    final blur = wantBlur && !budgetExceeded;
+    _suspendedByBudget = wantBlur && budgetExceeded && tickerEnabled;
+    _count(blur && tickerEnabled);
     final scale = GlassQuality.lite.value ? GlassQuality.liteBlurScale : 1.0;
     final sigma = widget.effectiveBlurSigma * scale * t;
     final radius = widget.borderRadius;
@@ -177,7 +215,7 @@ class _GlassSurfaceState extends State<GlassSurface> {
     final baseShadows = widget.variant == GlassVariant.floating
         ? c.glassFloatingShadow
         : c.glassShadow;
-    final shadows = widget.elevated && blur
+    final shadows = widget.elevated && t > 0 && !solid
         ? [
             for (final s in baseShadows)
               s.copyWith(color: s.color.withValues(alpha: s.color.a * t)),
@@ -331,6 +369,13 @@ class _GlassRimPainter extends CustomPainter {
 ///
 /// Only in release and profile builds: debug builds are always slow.
 abstract final class GlassQuality {
+  /// Hard budget cap on simultaneously active [BackdropFilter] blur passes.
+  static const int maxConcurrentBlurs = 2;
+
+  /// Number of currently open modal glass sheets. Background [GlassSurface]s
+  /// with [GlassSurface.suspendWhenModalOpen] suspend their blur while `> 0`.
+  static final ValueNotifier<int> modalDepth = ValueNotifier<int>(0);
+
   /// True when glass should be drawn solid on this phone.
   static final solid = ValueNotifier<bool>(false);
 
@@ -372,6 +417,17 @@ abstract final class GlassQuality {
   static int _seen = 0;
   static int _visibleBlur = 0;
   static double _refreshRate = 60;
+  static final _BudgetSignal _budgetFreed = _BudgetSignal();
+  static bool _budgetNotifyScheduled = false;
+
+  static void _scheduleBudgetFreedNotification() {
+    if (_budgetNotifyScheduled) return;
+    _budgetNotifyScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _budgetNotifyScheduled = false;
+      _budgetFreed.notify();
+    });
+  }
 
   /// Whether this session has already judged the phone too slow (saved for
   /// the next launch).
@@ -478,6 +534,7 @@ abstract final class GlassQuality {
   static void reset({double refreshRate = 60}) {
     solid.value = false;
     lite.value = false;
+    modalDepth.value = 0;
     tooSlow = false;
     _frames.clear();
     _slowWindows = 0;
@@ -495,7 +552,15 @@ abstract final class GlassQuality {
   @visibleForTesting
   static int get visibleBlur => _visibleBlur;
 
+  /// Number of simultaneously active [BackdropFilter] passes, for tests.
+  @visibleForTesting
+  static int get activeBlurCount => _visibleBlur;
+
   /// Re-reads the saved decision, for tests.
   @visibleForTesting
   static Future<void> debugLoadSaved() => _loadSaved();
+}
+
+class _BudgetSignal extends ChangeNotifier {
+  void notify() => notifyListeners();
 }

@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
-import 'package:sirati/shared/widgets/motion.dart';
 
 /// Pinned top of Home. At rest it is see-through, exactly like the page.
-/// Once the page scrolls under it, a frosted glass pane fades in behind
-/// [child] so the pill stays readable over the cards below.
+/// Once the page scrolls under it, a frosted glass pane fades in continuously
+/// behind [child] so the pill stays readable over the cards below.
 ///
-/// With [collapseAfter], the header also tells [child] (through
-/// [collapsedOf]) when the widget under that key, the large title placed
-/// right after this header, has scrolled fully under it: the moment the
-/// small title should show.
+/// With [collapseAfter], the header also exposes continuous collapse progress
+/// (`0.0..1.0`) through [progressOf] (and backward-compatible [collapsedOf])
+/// as the large title placed right after this header scrolls under it.
+///
+/// Driven purely by [ValueNotifier]s inside [RepaintBoundary] so scrolling
+/// causes zero full-header rebuilds.
 class HomeGlassHeader extends StatefulWidget {
   const HomeGlassHeader({super.key, required this.child, this.collapseAfter});
 
@@ -22,10 +23,19 @@ class HomeGlassHeader extends StatefulWidget {
   /// Key of the glass pane, for tests.
   static const glassKey = ValueKey('home-header-glass');
 
+  /// Continuous collapse progress (`0.0` at rest -> `1.0` once the large title
+  /// has scrolled fully under the header). Returns `0.0` outside a
+  /// [HomeGlassHeader].
+  static double progressOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_HeaderProgressScope>()
+          ?.notifier
+          ?.value ??
+      0.0;
+
   /// Whether the large title has scrolled under the header. False outside
   /// a [HomeGlassHeader].
-  static bool collapsedOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_Collapsed>()?.value ?? false;
+  static bool collapsedOf(BuildContext context) => progressOf(context) >= 1.0;
 
   @override
   State<HomeGlassHeader> createState() => _HomeGlassHeaderState();
@@ -33,8 +43,8 @@ class HomeGlassHeader extends StatefulWidget {
 
 class _HomeGlassHeaderState extends State<HomeGlassHeader> {
   ScrollPosition? _position;
-  double _strength = 0;
-  bool _collapsed = false;
+  final ValueNotifier<double> _strength = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> _collapseProgress = ValueNotifier<double>(0.0);
 
   /// Scroll distance over which the glass header reaches full strength.
   static const _scrollRamp = 24.0;
@@ -51,34 +61,47 @@ class _HomeGlassHeaderState extends State<HomeGlassHeader> {
 
   void _onScroll() {
     final p = _position;
-    final next = (p == null || !p.hasPixels || !p.hasContentDimensions)
+    final nextStrength = (p == null || !p.hasPixels || !p.hasContentDimensions)
         ? 0.0
         : ((p.pixels - p.minScrollExtent) / _scrollRamp).clamp(0.0, 1.0);
-    final collapsed = _titleScrolledUnder(p);
-    if ((next - _strength).abs() > 0.005 ||
-        (next == 0 && _strength != 0) ||
-        (next == 1 && _strength != 1) ||
-        collapsed != _collapsed) {
-      setState(() {
-        _strength = next;
-        _collapsed = collapsed;
-      });
+    final nextCollapse = _computeCollapseProgress(p);
+    if ((nextStrength - _strength.value).abs() > 0.001 ||
+        (nextStrength == 0.0 && _strength.value != 0.0) ||
+        (nextStrength == 1.0 && _strength.value != 1.0)) {
+      _strength.value = nextStrength;
+    }
+    if ((nextCollapse - _collapseProgress.value).abs() > 0.001 ||
+        (nextCollapse == 0.0 && _collapseProgress.value != 0.0) ||
+        (nextCollapse == 1.0 && _collapseProgress.value != 1.0)) {
+      _collapseProgress.value = nextCollapse;
     }
   }
 
-  /// The title follows this pinned header in the scroll view, so it is
-  /// fully under the header once the page has scrolled by its height.
-  bool _titleScrolledUnder(ScrollPosition? p) {
+  /// The title follows this pinned header in the scroll view; continuous
+  /// collapse ramps from 0.0 -> 1.0 across the second half of its height so
+  /// the compact title settles smoothly as the large title slides beneath.
+  double _computeCollapseProgress(ScrollPosition? p) {
     final title = widget.collapseAfter?.currentContext?.findRenderObject();
-    if (p == null || !p.hasPixels || title is! RenderBox || !title.hasSize) {
-      return false;
+    if (p == null ||
+        !p.hasPixels ||
+        title is! RenderBox ||
+        !title.hasSize ||
+        title.size.height <= 0) {
+      return 0.0;
     }
-    return p.pixels - p.minScrollExtent >= title.size.height;
+    final scrolled = p.pixels - p.minScrollExtent;
+    final height = title.size.height;
+    final start = height * 0.5;
+    final span = height - start;
+    if (span <= 0) return scrolled >= height ? 1.0 : 0.0;
+    return ((scrolled - start) / span).clamp(0.0, 1.0);
   }
 
   @override
   void dispose() {
     _position?.removeListener(_onScroll);
+    _strength.dispose();
+    _collapseProgress.dispose();
     super.dispose();
   }
 
@@ -89,38 +112,36 @@ class _HomeGlassHeaderState extends State<HomeGlassHeader> {
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            // The glass itself fades in (tint and blur together); an opacity
-            // over a blur would show tint first and pop the blur on at the end.
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: _strength),
-              duration: MotionSettings.reduce(context)
-                  ? Duration.zero
-                  : MotionDurations.medium,
-              curve: MotionCurves.standard,
-              builder: (context, strength, _) => DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(AppSpacing.xl),
+            child: RepaintBoundary(
+              // The glass itself fades in (tint and blur together); an opacity
+              // over a blur would show tint first and pop the blur on at the end.
+              child: ValueListenableBuilder<double>(
+                valueListenable: _strength,
+                builder: (context, strength, _) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(AppSpacing.xl),
+                    ),
+                    boxShadow: strength > 0
+                        ? [
+                            BoxShadow(
+                              color: c.glassShadow.first.color.withValues(
+                                  alpha: c.glassShadow.first.color.a * strength),
+                              blurRadius:
+                                  c.glassShadow.first.blurRadius * strength,
+                              offset: c.glassShadow.first.offset * strength,
+                            ),
+                          ]
+                        : null,
                   ),
-                  boxShadow: strength > 0
-                      ? [
-                          BoxShadow(
-                            color: c.glassShadow.first.color.withValues(
-                                alpha: c.glassShadow.first.color.a * strength),
-                            blurRadius:
-                                c.glassShadow.first.blurRadius * strength,
-                            offset: c.glassShadow.first.offset * strength,
-                          ),
-                        ]
-                      : null,
-                ),
-                child: GlassSurface(
-                  key: HomeGlassHeader.glassKey,
-                  strength: strength,
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(AppSpacing.xl),
+                  child: GlassSurface(
+                    key: HomeGlassHeader.glassKey,
+                    strength: strength,
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(AppSpacing.xl),
+                    ),
+                    child: const SizedBox.expand(),
                   ),
-                  child: const SizedBox.expand(),
                 ),
               ),
             ),
@@ -128,18 +149,19 @@ class _HomeGlassHeaderState extends State<HomeGlassHeader> {
         ),
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: _Collapsed(value: _collapsed, child: widget.child),
+          child: _HeaderProgressScope(
+            notifier: _collapseProgress,
+            child: widget.child,
+          ),
         ),
       ],
     );
   }
 }
 
-class _Collapsed extends InheritedWidget {
-  const _Collapsed({required this.value, required super.child});
-
-  final bool value;
-
-  @override
-  bool updateShouldNotify(_Collapsed oldWidget) => value != oldWidget.value;
+class _HeaderProgressScope extends InheritedNotifier<ValueNotifier<double>> {
+  const _HeaderProgressScope({
+    required ValueNotifier<double> super.notifier,
+    required super.child,
+  });
 }

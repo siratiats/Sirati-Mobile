@@ -10,9 +10,8 @@ import 'package:sirati/shared/widgets/motion.dart';
 /// Signature Motion Pillar #1 — **Tactile Paper Unfold**.
 ///
 /// Gently unfolds its [child] on mount and whenever [unfoldKey] changes,
-/// combining a subtle 3D perspective X-tilt (`2.5° -> 0°`), scale
-/// (`0.985 -> 1.0`), and opacity fade over [duration] (`340ms`) on
-/// [MotionCurves.expoOut].
+/// combining a crisp scale (`0.985 -> 1.0`) and opacity fade over [duration]
+/// (`340ms`) on [MotionCurves.expoOut].
 ///
 /// Isolated in a [RepaintBoundary] for 120Hz fluidity and snaps immediately
 /// without animating when [MotionSettings.reduce] is active.
@@ -28,14 +27,11 @@ class PaperUnfoldTransition extends StatefulWidget {
   /// Default unfold duration.
   static const Duration defaultDuration = Duration(milliseconds: 340);
 
-  /// Initial paper fold angle in radians (`2.5°`).
-  static const double initialTiltRadians = 2.5 * math.pi / 180.0;
+  /// Initial paper fold angle in radians (`0.0` — flat crisp unfold).
+  static const double initialTiltRadians = 0.0;
 
   /// Initial subtle scale before settling to `1.0`.
   static const double initialScale = 0.985;
-
-  /// Perspective entry `m[3, 2]` for subtle 3D depth.
-  static const double perspective = 0.001;
 
   /// Changing this value replays the tactile paper unfold.
   final Object? unfoldKey;
@@ -116,17 +112,12 @@ class _PaperUnfoldTransitionState extends State<PaperUnfoldTransition>
         child: widget.child,
         builder: (context, child) {
           final t = _curve.value.clamp(0.0, 1.0);
-          final angleX = PaperUnfoldTransition.initialTiltRadians * (1.0 - t);
           final scale = PaperUnfoldTransition.initialScale +
               (1.0 - PaperUnfoldTransition.initialScale) * t;
-          final matrix = Matrix4.identity()
-            ..setEntry(3, 2, PaperUnfoldTransition.perspective)
-            ..rotateX(angleX)
-            ..multiply(Matrix4.diagonal3Values(scale, scale, 1.0));
 
-          return Transform(
+          return Transform.scale(
             alignment: widget.alignment,
-            transform: matrix,
+            scale: scale,
             child: Opacity(
               opacity: t,
               child: child,

@@ -1,4 +1,8 @@
+import 'dart:ui' show SemanticsHitTestBehavior;
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show SpringSimulation;
 
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
@@ -48,7 +52,6 @@ Future<T?> showGlassBottomSheet<T>({
   bool showDragHandle = true,
   bool? showCloseButton,
 }) {
-  final c = context.sirati;
   final closeButton = showCloseButton ?? showDragHandle;
   final navigator = Navigator.of(context);
   final localizations = MaterialLocalizations.of(context);
@@ -58,25 +61,13 @@ Future<T?> showGlassBottomSheet<T>({
         from: context,
         to: navigator.context,
       ),
-      // The route always gives the full height; a capped sheet applies its
-      // own cap below, so it can grow by the keyboard's height.
-      isScrollControlled: true,
       barrierLabel: localizations.scrimLabel,
       barrierOnTapHint:
           localizations.scrimOnTapHint(localizations.bottomSheetLabel),
-      // The sheet's own Material stays clear; the glass pane paints it.
-      backgroundColor: c.surface.withValues(alpha: 0),
-      elevation: 0,
-      showDragHandle: false,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
-      modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
-      sheetAnimationStyle: MotionSettings.reduce(context)
-          ? AnimationStyle.noAnimation
-          : const AnimationStyle(
-              duration: appSheetDuration,
-              reverseDuration: MotionDurations.sheet,
-              curve: MotionCurves.spatial,
-            ),
+      modalBarrierColor:
+          Theme.of(context).bottomSheetTheme.modalBarrierColor ??
+              Theme.of(context).colorScheme.scrim.withValues(alpha: 0.54),
+      reduceMotion: MotionSettings.reduce(context),
       builder: (context) {
         final column = Column(
           mainAxisSize: MainAxisSize.min,
@@ -105,6 +96,7 @@ Future<T?> showGlassBottomSheet<T>({
                   // sheet's lists claim the primary controller below.
                   : SingleChildScrollView(
                       primary: false,
+                      physics: const BouncingScrollPhysics(),
                       child: _SheetPrimaryScroll(child: builder(context)),
                     ),
             ),
@@ -169,10 +161,29 @@ class _SheetPrimaryScrollState extends State<_SheetPrimaryScroll> {
       );
 }
 
-/// A scroll controller for any number of lists whose positions keep the
-/// physics under a top-level [AlwaysScrollableScrollPhysics], so a list
-/// only takes a drag when it has room to scroll.
+/// A scroll controller for any number of lists whose positions strip any
+/// [AlwaysScrollableScrollPhysics] from the physics chain, so a list only
+/// takes a drag when it has room to scroll while keeping bouncy physics.
 class _NotAlwaysScrollableController extends ScrollController {
+  static ScrollPhysics _stripAlwaysScrollable(ScrollPhysics physics) {
+    final strippedParent = physics.parent == null
+        ? null
+        : _stripAlwaysScrollable(physics.parent!);
+    if (physics is AlwaysScrollableScrollPhysics) {
+      return strippedParent ?? const ScrollPhysics();
+    }
+    if (physics is BouncingScrollPhysics) {
+      return BouncingScrollPhysics(
+        decelerationRate: physics.decelerationRate,
+        parent: strippedParent,
+      );
+    }
+    if (physics is ClampingScrollPhysics) {
+      return ClampingScrollPhysics(parent: strippedParent);
+    }
+    return strippedParent == null ? physics : physics.applyTo(strippedParent);
+  }
+
   @override
   ScrollPosition createScrollPosition(
     ScrollPhysics physics,
@@ -180,9 +191,7 @@ class _NotAlwaysScrollableController extends ScrollController {
     ScrollPosition? oldPosition,
   ) =>
       super.createScrollPosition(
-        physics is AlwaysScrollableScrollPhysics
-            ? physics.parent ?? const ScrollPhysics()
-            : physics,
+        _stripAlwaysScrollable(physics),
         context,
         oldPosition,
       );
@@ -212,6 +221,7 @@ class _GroupedGlass extends StatelessWidget {
         borderRadius: AppRadius.sheetTop,
         // Foreground DecoratedBox inside appSheetPaneKey renders the rim/outline.
         showBorder: false,
+        suspendWhenModalOpen: false,
         // A Material, so taps on rows inside paint their ink on the pane.
         child: Material(
           key: appSheetPaneKey,
@@ -240,23 +250,91 @@ const _closeRowTop = AppSpacing.md;
 /// The close row: its top space plus the button's 48 tap target.
 const _closeRowHeight = _closeRowTop + kMinInteractiveDimension;
 
-/// The bottom sheet route, plus the transition it hands to the screen below:
-/// that screen shrinks and rounds its corners while the sheet is up. The
-/// shrink follows the sheet's own animation, so it tracks a swipe down too.
-class _GlassSheetRoute<T> extends ModalBottomSheetRoute<T> {
+/// The bottom sheet route, driven by [MotionSprings.sheet], plus the
+/// transition it hands to the screen below: that screen shrinks and rounds
+/// its corners while the sheet is up. The shrink follows the sheet's own
+/// animation, so it tracks a swipe down too.
+class _GlassSheetRoute<T> extends PopupRoute<T> {
   _GlassSheetRoute({
-    required super.builder,
-    required super.capturedThemes,
-    required super.isScrollControlled,
-    required super.barrierLabel,
-    required super.barrierOnTapHint,
-    required super.backgroundColor,
-    required super.elevation,
-    required super.showDragHandle,
-    required super.shape,
-    required super.modalBarrierColor,
-    required super.sheetAnimationStyle,
+    required this.builder,
+    required this.capturedThemes,
+    required this.barrierLabel,
+    required this.barrierOnTapHint,
+    required this.modalBarrierColor,
+    required this.reduceMotion,
   });
+
+  final WidgetBuilder builder;
+  final CapturedThemes? capturedThemes;
+  @override
+  final String? barrierLabel;
+  final String? barrierOnTapHint;
+  final Color modalBarrierColor;
+  final bool reduceMotion;
+
+  double _pendingExitVelocity = 0.0;
+  bool _holdingModalDepth = false;
+
+  AnimationController? get _sheetController => controller;
+
+  void _acquireModalDepth() {
+    if (_holdingModalDepth) return;
+    _holdingModalDepth = true;
+    GlassQuality.modalDepth.value += 1;
+  }
+
+  void _releaseModalDepth() {
+    if (!_holdingModalDepth) return;
+    _holdingModalDepth = false;
+    final next = GlassQuality.modalDepth.value - 1;
+    GlassQuality.modalDepth.value = next < 0 ? 0 : next;
+  }
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  Color get barrierColor => modalBarrierColor;
+
+  @override
+  Duration get transitionDuration =>
+      reduceMotion ? Duration.zero : appSheetDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      reduceMotion ? Duration.zero : MotionDurations.sheet;
+
+  @override
+  Simulation? createSimulation({required bool forward}) {
+    if (reduceMotion) return null;
+    final current = controller?.value ?? (forward ? 0.0 : 1.0);
+    final target = forward ? 1.0 : 0.0;
+    final velocity = forward ? 0.0 : _pendingExitVelocity;
+    _pendingExitVelocity = 0.0;
+    return _SettlingSpringSimulation(
+      SpringSimulation(MotionSprings.sheet, current, target, velocity),
+      target: target,
+    );
+  }
+
+  @override
+  TickerFuture didPush() {
+    _acquireModalDepth();
+    return super.didPush();
+  }
+
+  @override
+  bool didPop(T? result) {
+    final popped = super.didPop(result);
+    if (popped) _releaseModalDepth();
+    return popped;
+  }
+
+  @override
+  void dispose() {
+    _releaseModalDepth();
+    super.dispose();
+  }
 
   @override
   DelegatedTransitionBuilder? get delegatedTransition => _shrinkBehind;
@@ -274,7 +352,7 @@ class _GlassSheetRoute<T> extends ModalBottomSheetRoute<T> {
       child: child,
       builder: (context, child) {
         // Track secondaryAnimation 1:1 so interactive swipe-down drags stay
-        // directly coupled to the finger (sheetAnimationStyle supplies easing).
+        // directly coupled to the finger while spring physics drive open/close.
         final t = secondaryAnimation.value.clamp(0.0, 1.0);
         if (t == 0) return child!;
         return Transform.scale(
@@ -288,6 +366,228 @@ class _GlassSheetRoute<T> extends ModalBottomSheetRoute<T> {
       },
     );
   }
+
+  @override
+  Widget buildModalBarrier() {
+    if (barrierColor.a != 0 && !offstage) {
+      final color = animation!.drive(
+        ColorTween(
+          begin: barrierColor.withValues(alpha: 0.0),
+          end: barrierColor,
+        ),
+      );
+      return AnimatedModalBarrier(
+        color: color,
+        dismissible: barrierDismissible,
+        semanticsLabel: barrierLabel,
+        barrierSemanticsDismissible: semanticsDismissible,
+        semanticsOnTapHint: barrierOnTapHint,
+      );
+    }
+    return ModalBarrier(
+      dismissible: barrierDismissible,
+      semanticsLabel: barrierLabel,
+      barrierSemanticsDismissible: semanticsDismissible,
+      semanticsOnTapHint: barrierOnTapHint,
+    );
+  }
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final sheet = _GlassSheetBody<T>(
+      route: this,
+      animation: animation,
+      builder: builder,
+    );
+    final safe = SafeArea(bottom: false, child: sheet);
+    final sem = Semantics(
+      hitTestBehavior: SemanticsHitTestBehavior.opaque,
+      child: safe,
+    );
+    return capturedThemes?.wrap(sem) ?? sem;
+  }
+}
+
+class _GlassSheetBody<T> extends StatefulWidget {
+  const _GlassSheetBody({
+    required this.route,
+    required this.animation,
+    required this.builder,
+  });
+
+  final _GlassSheetRoute<T> route;
+  final Animation<double> animation;
+  final WidgetBuilder builder;
+
+  @override
+  State<_GlassSheetBody<T>> createState() => _GlassSheetBodyState<T>();
+}
+
+class _GlassSheetBodyState<T> extends State<_GlassSheetBody<T>> {
+  static const _minFlingVelocity = 700.0;
+  static const _closeProgressThreshold = 0.5;
+
+  final GlobalKey _contentKey = GlobalKey(debugLabel: 'GlassSheet content');
+  bool _dragging = false;
+
+  double get _sheetHeight {
+    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
+    return box?.size.height ?? 0.0;
+  }
+
+  void _onDragStart(DragStartDetails _) {
+    final controller = widget.route._sheetController;
+    if (controller == null || !widget.route.isCurrent) return;
+    controller.stop();
+    _dragging = true;
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    final controller = widget.route._sheetController;
+    if (!_dragging || controller == null || !widget.route.isCurrent) return;
+    final height = _sheetHeight;
+    if (height <= 0) return;
+    controller.value =
+        (controller.value - details.primaryDelta! / height).clamp(0.0, 1.0);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    final controller = widget.route._sheetController;
+    if (!_dragging || controller == null) return;
+    _dragging = false;
+    final height = _sheetHeight;
+    final dyVelocity = details.velocity.pixelsPerSecond.dy;
+    final logicalVelocity = height > 0 ? -dyVelocity / height : 0.0;
+    final isClosing = dyVelocity > _minFlingVelocity ||
+        controller.value < _closeProgressThreshold;
+    if (isClosing) {
+      if (!widget.route.isCurrent) return;
+      widget.route._pendingExitVelocity =
+          logicalVelocity < 0 ? logicalVelocity : -1.0;
+      Navigator.of(context).pop();
+      return;
+    }
+    if (widget.route.reduceMotion) {
+      controller.value = 1.0;
+    } else {
+      controller.animateWith(
+        _SettlingSpringSimulation(
+          SpringSimulation(
+            MotionSprings.sheet,
+            controller.value,
+            1.0,
+            logicalVelocity,
+          ),
+          target: 1.0,
+        ),
+      );
+    }
+  }
+
+  void _onDragCancel() {
+    final controller = widget.route._sheetController;
+    if (!_dragging || controller == null) return;
+    _dragging = false;
+    if (widget.route.reduceMotion) {
+      controller.value = 1.0;
+    } else {
+      controller.animateWith(
+        _SettlingSpringSimulation(
+          SpringSimulation(MotionSprings.sheet, controller.value, 1.0, 0.0),
+          target: 1.0,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final routeLabel = switch (defaultTargetPlatform) {
+      TargetPlatform.iOS || TargetPlatform.macOS => '',
+      TargetPlatform.android ||
+      TargetPlatform.fuchsia ||
+      TargetPlatform.linux ||
+      TargetPlatform.windows =>
+        MaterialLocalizations.of(context).dialogLabel,
+    };
+    return AnimatedBuilder(
+      animation: widget.animation,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragStart: _onDragStart,
+        onVerticalDragUpdate: _onDragUpdate,
+        onVerticalDragEnd: _onDragEnd,
+        onVerticalDragCancel: _onDragCancel,
+        child: KeyedSubtree(
+          key: _contentKey,
+          child: BottomSheet(
+            enableDrag: false,
+            onClosing: () {},
+            backgroundColor: context.sirati.surface.withValues(alpha: 0),
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
+            builder: widget.builder,
+          ),
+        ),
+      ),
+      builder: (context, child) => Semantics(
+        scopesRoute: true,
+        namesRoute: true,
+        label: routeLabel,
+        explicitChildNodes: true,
+        child: ClipRect(
+          child: CustomSingleChildLayout(
+            delegate: _GlassSheetLayoutDelegate(
+              progress: widget.animation.value.clamp(0.0, 1.0),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassSheetLayoutDelegate extends SingleChildLayoutDelegate {
+  const _GlassSheetLayoutDelegate({required this.progress});
+
+  final double progress;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        minWidth: constraints.maxWidth,
+        maxWidth: constraints.maxWidth,
+        maxHeight: constraints.maxHeight,
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) =>
+      Offset(0.0, size.height - childSize.height * progress);
+
+  @override
+  bool shouldRelayout(_GlassSheetLayoutDelegate oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
+class _SettlingSpringSimulation extends Simulation {
+  _SettlingSpringSimulation(this._inner, {required this.target});
+
+  final Simulation _inner;
+  final double target;
+
+  @override
+  double x(double time) => isDone(time) ? target : _inner.x(time);
+
+  @override
+  double dx(double time) => isDone(time) ? 0.0 : _inner.dx(time);
+
+  @override
+  bool isDone(double time) => _inner.isDone(time);
 }
 
 /// The round close (X) button at the top of a sheet. Screen readers hear the

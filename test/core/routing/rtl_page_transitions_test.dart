@@ -263,6 +263,58 @@ void main() {
     test('the swipe strip is the usual edge width', () {
       expect(EdgeBackSwipe.edgeWidth, 20);
     });
+
+    test('route spring matches MotionSprings.route', () {
+      expect(EdgeBackSwipe.springRoute.mass, MotionSprings.route.mass);
+      expect(
+        EdgeBackSwipe.springRoute.stiffness,
+        MotionSprings.route.stiffness,
+      );
+      expect(EdgeBackSwipe.springRoute.damping, MotionSprings.route.damping);
+    });
+
+    for (final d in TextDirection.values) {
+      testWidgets(
+        '${d.name}: cancel release continues smoothly and can be interrupted',
+        (tester) async {
+          final ctx = await _pumpApp(tester, direction: d);
+          final route = _route(_Kind.standard, _page(_b));
+          await _push(tester, ctx, route);
+
+          // Drag 35% and pause briefly so release velocity is near 0 -> cancels.
+          final gesture =
+              await _dragToward(tester, d, _startEdge(d), _size.width * .35);
+          await tester.pump(const Duration(milliseconds: 400));
+          final atRelease = route.animation!.value;
+          expect(atRelease, lessThan(.8));
+          await gesture.up();
+
+          // First pump starts the spring ticker; 50ms later it is mid-return.
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          final midReturn = route.animation!.value;
+          expect(midReturn, greaterThan(atRelease));
+          expect(midReturn, lessThan(1.0));
+
+          // Interrupt the return spring mid-flight from the page's current
+          // start edge and drag past half way.
+          final currentStartX = d == TextDirection.rtl
+              ? _size.width * midReturn - 5
+              : _size.width * (1 - midReturn) + 5;
+          final interrupt = await _dragToward(
+            tester,
+            d,
+            Offset(currentStartX, _size.height / 2),
+            _size.width * .65,
+          );
+          await tester.pump(const Duration(milliseconds: 400));
+          await interrupt.up();
+          await tester.pumpAndSettle();
+          expect(find.byKey(_b), findsNothing);
+          expect(_nav(tester).userGestureInProgress, isFalse);
+        },
+      );
+    }
   });
 
   group('reduced motion', () {

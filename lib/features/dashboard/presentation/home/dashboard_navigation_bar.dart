@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/rendering.dart' show ScrollDirection;
-import 'package:flutter/services.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/navigation/dashboard_tab.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
@@ -12,6 +10,9 @@ import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/components/liquid_glass_lens.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+
+export 'package:sirati/shared/widgets/components/liquid_glass_lens.dart'
+    show GlassBackdropTone;
 
 class _NavItem {
   const _NavItem({required this.icon, this.comingSoon = false});
@@ -54,6 +55,7 @@ class DashboardNavigationBar extends StatefulWidget {
     required this.current,
     required this.onChanged,
     this.compact = false,
+    this.backdropTone = GlassBackdropTone.airy,
   });
 
   final DashboardTab current;
@@ -61,6 +63,9 @@ class DashboardNavigationBar extends StatefulWidget {
 
   /// Icons only, in a narrower capsule.
   final bool compact;
+
+  /// Adaptive backdrop density driven by vertical scroll depth.
+  final GlassBackdropTone backdropTone;
 
   /// Display order from the approved board: Home, My CVs, Jobs, then
   /// Learning (still "soon") last.
@@ -84,11 +89,7 @@ class DashboardNavigationBar extends StatefulWidget {
   static const pillInset = 4.0;
 
   /// Spring physics driving the active liquid selection pill.
-  static const SpringDescription pillSpring = SpringDescription(
-    mass: 1.0,
-    stiffness: 420.0,
-    damping: 32.0,
-  );
+  static const SpringDescription pillSpring = MotionSprings.navPill;
 
   /// Maximum additional horizontal stretch (`scaleX <= 1.08`) during flight.
   static const double maxPillStretch = 0.08;
@@ -98,6 +99,13 @@ class DashboardNavigationBar extends StatefulWidget {
 
   /// Key of the grey pill behind the selected tab, for tests.
   static const pillKey = ValueKey('dashboard-nav-pill');
+
+  /// Key of the adaptive backdrop scrim inside the floating capsule, for tests.
+  static const backdropScrimKey = ValueKey('dashboard-nav-backdrop-scrim');
+
+  /// Scroll depth (dp) beyond which content sits beneath the floating capsule
+  /// and triggers [GlassBackdropTone.dense].
+  static const double denseBackdropThreshold = 16.0;
 
   /// Filled icon for [tab], shared by the bottom bar and side rail.
   static IconData iconFor(DashboardTab tab) => _items[tab]!.icon;
@@ -110,8 +118,41 @@ class DashboardNavigationBar extends StatefulWidget {
       _label(tab, l10n);
 
   /// Fill of the pill behind the selected tab: the theme's pressed state of
-  /// the surface, a light grey in light mode and a lifted grey in dark.
-  static Color pillFill(SiratiColors c) => c.pressed(c.surface);
+  /// the surface, deepening slightly when [tone] is [GlassBackdropTone.dense].
+  static Color pillFill(
+    SiratiColors c, {
+    GlassBackdropTone tone = GlassBackdropTone.airy,
+  }) =>
+      LiquidGlassLens.resolveFill(c.pressed(c.surface), tone: tone);
+
+  /// Adaptive translucent scrim layered inside the glass capsule when [tone]
+  /// is [GlassBackdropTone.dense] so icons and labels stay sharp over
+  /// scrolled content (zero GPU pixel readbacks).
+  static Color capsuleScrim(
+    SiratiColors c, {
+    GlassBackdropTone tone = GlassBackdropTone.airy,
+  }) {
+    if (tone == GlassBackdropTone.airy) {
+      return c.surface.withValues(alpha: 0);
+    }
+    final isDark = c.surface.computeLuminance() <= 0.5;
+    return isDark
+        ? c.background.withValues(alpha: 0.42)
+        : c.surface.withValues(alpha: 0.42);
+  }
+
+  /// Derives [GlassBackdropTone] from vertical scroll metrics without GPU
+  /// pixel readbacks. Horizontal lists never change it.
+  static GlassBackdropTone backdropToneAfter(
+    ScrollNotification n,
+    GlassBackdropTone current,
+  ) {
+    if (n.metrics.axis != Axis.vertical) return current;
+    final depth = n.metrics.pixels - n.metrics.minScrollExtent;
+    return depth > denseBackdropThreshold
+        ? GlassBackdropTone.dense
+        : GlassBackdropTone.airy;
+  }
 
   /// Whether the bar should be [compact] after scroll event [n], given it is
   /// [current] now: it folds while the user scrolls a page down, opens when
@@ -203,9 +244,7 @@ class _DashboardNavigationBarState extends State<DashboardNavigationBar>
     final hovered = pos.round().clamp(0, count - 1);
     if (hovered != _lastScrubIndex) {
       _lastScrubIndex = hovered;
-      if (!reduce) {
-        unawaited(HapticFeedback.selectionClick());
-      }
+      AppHaptics.selection(context);
     }
     _pillController.value = reduce ? hovered.toDouble() : pos;
     setState(() => _dragging = true);
@@ -228,9 +267,7 @@ class _DashboardNavigationBarState extends State<DashboardNavigationBar>
     final hovered = pos.round().clamp(0, count - 1);
     if (hovered != _lastScrubIndex) {
       _lastScrubIndex = hovered;
-      if (!reduce) {
-        unawaited(HapticFeedback.selectionClick());
-      }
+      AppHaptics.selection(context);
     }
     _pillController.value = reduce ? hovered.toDouble() : pos;
   }
@@ -328,6 +365,13 @@ class _DashboardNavigationBarState extends State<DashboardNavigationBar>
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pillFill = DashboardNavigationBar.pillFill(colors);
+    final solid = GlassSurface.solid(context);
+    final scrimColor = solid
+        ? colors.surface.withValues(alpha: 0)
+        : DashboardNavigationBar.capsuleScrim(
+            colors,
+            tone: widget.backdropTone,
+          );
     final lensBorder =
         colors.glassEdge.withValues(alpha: isDark ? 0.30 : 0.70);
 
@@ -342,20 +386,26 @@ class _DashboardNavigationBarState extends State<DashboardNavigationBar>
             key: DashboardNavigationBar.capsuleKey,
             variant: GlassVariant.floating,
             borderRadius: AppRadius.capsuleAll,
-            child: Padding(
-              padding: const EdgeInsets.all(DashboardNavigationBar.pillInset),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final innerWidth = constraints.maxWidth;
-                  final tabWidth = innerWidth / count;
-                  final maxLeft = math.max(0.0, innerWidth - tabWidth);
-                  final pillBox = LiquidGlassLens(
-                    surfaceKey: DashboardNavigationBar.pillKey,
-                    fill: pillFill,
-                    borderRadius: AppRadius.capsuleAll,
-                    borderColor: lensBorder,
-                    pressed: _dragging,
-                  );
+            child: AnimatedContainer(
+              key: DashboardNavigationBar.backdropScrimKey,
+              duration: duration,
+              curve: MotionCurves.expoOut,
+              decoration: BoxDecoration(color: scrimColor),
+              child: Padding(
+                padding: const EdgeInsets.all(DashboardNavigationBar.pillInset),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final innerWidth = constraints.maxWidth;
+                    final tabWidth = innerWidth / count;
+                    final maxLeft = math.max(0.0, innerWidth - tabWidth);
+                    final pillBox = LiquidGlassLens(
+                      surfaceKey: DashboardNavigationBar.pillKey,
+                      fill: pillFill,
+                      borderRadius: AppRadius.capsuleAll,
+                      borderColor: lensBorder,
+                      backdropTone: widget.backdropTone,
+                      pressed: _dragging,
+                    );
 
                   return GestureDetector(
                     behavior: HitTestBehavior.translucent,
@@ -453,9 +503,8 @@ class _DashboardNavigationBarState extends State<DashboardNavigationBar>
                                   compact: widget.compact,
                                   duration: duration,
                                   onTap: () {
-                                    if (tab != widget.current && !reduce) {
-                                      unawaited(
-                                          HapticFeedback.selectionClick());
+                                    if (tab != widget.current) {
+                                      AppHaptics.selection(context);
                                     }
                                     widget.onChanged(tab);
                                   },
@@ -476,8 +525,9 @@ class _DashboardNavigationBarState extends State<DashboardNavigationBar>
                         ),
                       ],
                     ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -544,7 +594,7 @@ class _NavButton extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: AppTouchTarget.min),
             child: AnimatedPadding(
               duration: duration,
-              curve: MotionCurves.standard,
+              curve: MotionCurves.expoOut,
               padding: EdgeInsets.symmetric(vertical: compact ? 4 : 6),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -558,11 +608,12 @@ class _NavButton extends StatelessWidget {
                   ClipRect(
                     child: AnimatedAlign(
                       duration: duration,
-                      curve: MotionCurves.standard,
+                      curve: MotionCurves.expoOut,
                       alignment: Alignment.topCenter,
                       heightFactor: compact ? 0 : 1,
                       child: AnimatedOpacity(
                         duration: duration,
+                        curve: MotionCurves.expoOut,
                         opacity: compact ? 0 : 1,
                         child: Padding(
                           padding: const EdgeInsets.only(top: 2),
@@ -638,8 +689,8 @@ class DashboardNavigationRail extends StatelessWidget {
           selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
           onDestinationSelected: (index) {
             final tab = DashboardNavigationBar.order[index];
-            if (tab != current && !MotionSettings.reduce(context)) {
-              unawaited(HapticFeedback.selectionClick());
+            if (tab != current) {
+              AppHaptics.selection(context);
             }
             onChanged(tab);
           },

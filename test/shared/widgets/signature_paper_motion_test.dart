@@ -93,7 +93,7 @@ void main() {
       );
       expect(tester.hasRunningAnimations, isTrue);
 
-      // Mid-unfold has perspective entry and partial opacity.
+      // Mid-unfold has 2D scale (no 3D perspective/rotateX) and partial opacity.
       await tester.pump(const Duration(milliseconds: 100));
       final transform = tester.widget<Transform>(
         find
@@ -103,8 +103,22 @@ void main() {
             )
             .first,
       );
-      expect(transform.transform.entry(3, 2),
-          closeTo(PaperUnfoldTransition.perspective, 1e-6));
+      expect(transform.transform.entry(3, 2), 0.0);
+      expect(transform.transform.entry(1, 2), 0.0);
+      expect(transform.transform.entry(2, 1), 0.0);
+      expect(
+        transform.transform.entry(0, 0),
+        inExclusiveRange(PaperUnfoldTransition.initialScale, 1.0),
+      );
+      final midOpacity = tester.widget<Opacity>(
+        find
+            .descendant(
+              of: find.byType(PaperUnfoldTransition),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(midOpacity.opacity, inExclusiveRange(0.0, 1.0));
 
       await tester.pumpAndSettle();
       expect(tester.hasRunningAnimations, isFalse);

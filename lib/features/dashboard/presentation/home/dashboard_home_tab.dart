@@ -45,6 +45,10 @@ class DashboardHomeTab extends ConsumerWidget {
 
   final ValueChanged<DashboardTab> onNavigate;
 
+  /// Resets the once-per-session home intro gate for widget tests.
+  @visibleForTesting
+  static void resetIntroForTesting() => _DashboardListState._introPlayed = false;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final english = AppLocale.isEnglish(context);
@@ -145,29 +149,17 @@ class _DashboardListState extends State<_DashboardList>
     duration: MotionDurations.homeIntro,
   );
   bool _introStarted = false;
-  int? _visit;
 
   /// The large title, so the pinned bar knows when it has scrolled under.
   final _largeTitleKey = GlobalKey();
 
-  /// Coming back to Home plays a quicker version of the intro.
-  static const _revisitIntro = Duration(milliseconds: 900);
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final visit = TabVisitScope.maybeOf(context);
-    final revisit = _visit != null && visit != _visit;
-    _visit = visit;
-    if (revisit &&
-        AmbientMotion.enabled.value &&
-        !MotionSettings.reduce(context)) {
-      _intro.duration = _revisitIntro;
-      _intro.forward(from: 0);
-      return;
-    }
     if (_introStarted) return;
     _introStarted = true;
+    // Play at most once per app session; warm returns and reduced motion snap
+    // immediately to the settled state.
     if (_introPlayed || MotionSettings.reduce(context)) {
       _intro.value = 1;
     } else {

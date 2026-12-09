@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/widgets.dart';
 
 /// The back swipe of every page in the app: a drag that starts on the
@@ -12,10 +13,24 @@ import 'package:flutter/widgets.dart';
 /// going back ([PopScope] with `canPop: false`, an open form) refuses it,
 /// because [ModalRoute.popGestureEnabled] says so.
 class EdgeBackSwipe extends StatefulWidget {
-  const EdgeBackSwipe({super.key, required this.route, required this.child});
+  const EdgeBackSwipe({
+    super.key,
+    required this.route,
+    required this.child,
+    this.spring = EdgeBackSwipe.springRoute,
+  });
 
   final PageRoute<dynamic> route;
   final Widget child;
+  final SpringDescription spring;
+
+  /// Route spring constants kept equal to `MotionSprings.route` (core cannot
+  /// import shared; `rtl_page_transitions_test.dart` holds the two together).
+  static const springRoute = SpringDescription(
+    mass: 1.0,
+    stiffness: 380.0,
+    damping: 34.0,
+  );
 
   /// Width of the strip along the start edge where a swipe can begin.
   static const edgeWidth = 20.0;
@@ -28,7 +43,10 @@ class EdgeBackSwipe extends StatefulWidget {
   State<EdgeBackSwipe> createState() => _EdgeBackSwipeState();
 }
 
-class _EdgeBackSwipeState extends State<EdgeBackSwipe> {
+enum _SpringTarget { cancel, commit }
+
+class _EdgeBackSwipeState extends State<EdgeBackSwipe>
+    with SingleTickerProviderStateMixin {
   late final HorizontalDragGestureRecognizer _recognizer =
       HorizontalDragGestureRecognizer(debugOwner: this)
         ..onStart = _start
@@ -36,10 +54,18 @@ class _EdgeBackSwipeState extends State<EdgeBackSwipe> {
         ..onEnd = _end
         ..onCancel = _cancel;
 
+  AnimationController? _springController;
+
+  AnimationController _ensureSpringController() =>
+      _springController ??= AnimationController.unbounded(vsync: this)
+        ..addListener(_onSpringTick);
+
   /// How much of the page is still on screen during a swipe, 1 → 0; null
   /// when no swipe is running.
   double? _shown;
   NavigatorState? _navigator;
+  bool _inUserGesture = false;
+  _SpringTarget? _springTarget;
 
   PageRoute<dynamic> get _route => widget.route;
 
@@ -47,14 +73,45 @@ class _EdgeBackSwipeState extends State<EdgeBackSwipe> {
   double _logical(double dx) =>
       Directionality.of(context) == TextDirection.rtl ? -dx : dx;
 
+  void _onSpringTick() {
+    final controller = _springController;
+    if (!mounted || controller == null || _springTarget == null || !_route.isCurrent) {
+      return;
+    }
+    _route.handleUpdateBackGestureProgress(
+      progress: controller.value.clamp(0.0, 1.0),
+    );
+  }
+
   void _pointerDown(PointerDownEvent event) {
-    if (_route.popGestureEnabled) _recognizer.addPointer(event);
+    final canInterruptSpring = _springTarget != null &&
+        _route.isCurrent &&
+        !_route.isFirst &&
+        !_route.willHandlePopInternally &&
+        _route.popDisposition != RoutePopDisposition.doNotPop;
+    if (_route.popGestureEnabled || canInterruptSpring) {
+      _recognizer.addPointer(event);
+    }
   }
 
   void _start(DragStartDetails _) {
     if (!_route.isCurrent) return;
     _navigator = _route.navigator;
+    final springController = _springController;
+    if (springController != null && springController.isAnimating) {
+      _springTarget = null;
+      springController.stop();
+      _shown = (_route.animation?.value ?? 1.0).clamp(0.0, 1.0);
+      if (!_inUserGesture) {
+        _inUserGesture = true;
+        _route.handleStartBackGesture(progress: _shown!);
+      } else {
+        _route.handleUpdateBackGestureProgress(progress: _shown!);
+      }
+      return;
+    }
     _shown = 1;
+    _inUserGesture = true;
     _route.handleStartBackGesture(progress: 1);
   }
 
@@ -81,38 +138,86 @@ class _EdgeBackSwipeState extends State<EdgeBackSwipe> {
     final shown = _shown;
     final navigator = _navigator;
     _shown = null;
-    _navigator = null;
     if (shown == null || navigator == null) return;
     final goBack = velocity.abs() >= EdgeBackSwipe.minFlingVelocity
         ? velocity > 0
         : shown < .5;
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     if (!goBack || !_route.isCurrent) {
-      // Settles back in, and ends the gesture when it is there.
-      _route.handleCancelBackGesture();
+      if (reduce || !_route.isCurrent) {
+        _navigator = null;
+        _inUserGesture = false;
+        _route.handleUpdateBackGestureProgress(progress: 1.0);
+        _route.handleCancelBackGesture();
+        return;
+      }
+      _springTarget = _SpringTarget.cancel;
+      final simulation = SpringSimulation(
+        widget.spring,
+        shown,
+        1.0,
+        -velocity,
+      );
+      _ensureSpringController()
+          .animateWith(simulation)
+          .whenCompleteOrCancel(() {
+        if (!mounted || _springTarget != _SpringTarget.cancel) return;
+        _springTarget = null;
+        _navigator = null;
+        _inUserGesture = false;
+        if (_route.isCurrent) {
+          _route.handleUpdateBackGestureProgress(progress: 1.0);
+          _route.handleCancelBackGesture();
+        } else if (navigator.mounted && navigator.userGestureInProgress) {
+          navigator.didStopUserGesture();
+        }
+      });
       return;
     }
-    // The route plays the rest of its exit from where the finger left it.
-    navigator.pop();
-    final animation = _route.animation;
-    if (animation == null || !animation.isAnimating) {
-      navigator.didStopUserGesture();
+
+    if (reduce) {
+      _navigator = null;
+      _inUserGesture = false;
+      _route.handleUpdateBackGestureProgress(progress: 0.0);
+      navigator.pop();
+      if (navigator.mounted && navigator.userGestureInProgress) {
+        navigator.didStopUserGesture();
+      }
       return;
     }
-    late final AnimationStatusListener done;
-    done = (status) {
-      if (status.isAnimating) return;
-      animation.removeStatusListener(done);
-      if (navigator.mounted) navigator.didStopUserGesture();
-    };
-    animation.addStatusListener(done);
+
+    _springTarget = _SpringTarget.commit;
+    final simulation = SpringSimulation(
+      widget.spring,
+      shown,
+      0.0,
+      -velocity,
+    );
+    _ensureSpringController()
+        .animateWith(simulation)
+        .whenCompleteOrCancel(() {
+      if (!mounted || _springTarget != _SpringTarget.commit) return;
+      _springTarget = null;
+      _navigator = null;
+      _inUserGesture = false;
+      if (_route.isCurrent) {
+        _route.handleUpdateBackGestureProgress(progress: 0.0);
+        navigator.pop();
+      }
+      if (navigator.mounted && navigator.userGestureInProgress) {
+        navigator.didStopUserGesture();
+      }
+    });
   }
 
   @override
   void dispose() {
+    _springTarget = null;
+    _springController?.dispose();
     _recognizer.dispose();
     // Disposed mid-swipe: never leave the navigator thinking a finger is down.
     final navigator = _navigator;
-    if (_shown != null && navigator != null) {
+    if (_inUserGesture && navigator != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (navigator.mounted && navigator.userGestureInProgress) {
           navigator.didStopUserGesture();

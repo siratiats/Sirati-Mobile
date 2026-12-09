@@ -4,6 +4,19 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
+/// Backdrop luminance density beneath floating glass capsules and lenses.
+///
+/// Driven from scroll depth (zero GPU pixel readbacks) so floating navigation
+/// controls remain crisp when dense content scrolls underneath.
+enum GlassBackdropTone {
+  /// Floating over clean top/bottom margins.
+  airy,
+
+  /// Content scrolled beneath the glass capsule; deepens fill/scrim cleanly
+  /// while preserving WCAG AA >= 4.5:1 contrast.
+  dense,
+}
+
 /// Unified iOS 26/27 Liquid Glass selection lens shared across tab bars,
 /// segmented pills, filter pills, and template docks.
 ///
@@ -22,6 +35,7 @@ class LiquidGlassLens extends StatelessWidget {
     this.pressed = false,
     this.specular = true,
     this.borderColor,
+    this.backdropTone = GlassBackdropTone.airy,
     this.child,
   });
 
@@ -47,7 +61,31 @@ class LiquidGlassLens extends StatelessWidget {
   /// Optional override for the glass-mode rim border color.
   final Color? borderColor;
 
+  /// Scroll-driven backdrop density beneath the lens.
+  final GlassBackdropTone backdropTone;
+
   final Widget? child;
+
+  /// Resolves the effective lens fill for [tone], deepening translucent/tinted
+  /// fills slightly when [tone] is [GlassBackdropTone.dense] while keeping
+  /// opaque AA ink contrast intact.
+  static Color resolveFill(
+    Color baseFill, {
+    GlassBackdropTone tone = GlassBackdropTone.airy,
+  }) {
+    if (tone == GlassBackdropTone.airy) return baseFill;
+    final isLight = baseFill.computeLuminance() > 0.5;
+    final scrimAlpha = isLight ? 0.035 : 0.14;
+    final remain = 1.0 - scrimAlpha;
+    final outAlpha = (scrimAlpha + baseFill.a * remain).clamp(0.0, 1.0);
+    final scale = outAlpha <= 0 ? 0.0 : (baseFill.a * remain) / outAlpha;
+    return baseFill.withValues(
+      alpha: outAlpha,
+      red: (baseFill.r * scale).clamp(0.0, 1.0),
+      green: (baseFill.g * scale).clamp(0.0, 1.0),
+      blue: (baseFill.b * scale).clamp(0.0, 1.0),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +96,7 @@ class LiquidGlassLens extends StatelessWidget {
     final radius = borderRadius ?? AppRadius.capsuleAll;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final strokeWidth = solid ? 1.0 : (1.0 / (dpr <= 0 ? 1.0 : dpr)).clamp(0.5, 1.0);
+    final effectiveFill = solid ? fill : resolveFill(fill, tone: backdropTone);
 
     final rimColors = solid
         ? const <Color>[]
@@ -67,10 +106,13 @@ class LiquidGlassLens extends StatelessWidget {
             c.glassSpecularBottom.withValues(alpha: isDark ? 0.12 : 0.25),
           ];
 
+    final catchlightBoost =
+        backdropTone == GlassBackdropTone.dense ? 0.12 : 0.0;
+
     Widget content = DecoratedBox(
       key: surfaceKey,
       decoration: BoxDecoration(
-        color: fill,
+        color: effectiveFill,
         borderRadius: radius,
         border: solid ? Border.all(color: c.outline, width: 1.0) : null,
       ),
@@ -81,7 +123,8 @@ class LiquidGlassLens extends StatelessWidget {
                 strokeWidth: strokeWidth,
                 rimColors: rimColors,
                 catchlightColor: c.glassSpecularTop.withValues(
-                  alpha: (c.glassSpecularTop.a * (pressed ? 0.85 : 0.65))
+                  alpha: (c.glassSpecularTop.a *
+                          ((pressed ? 0.85 : 0.65) + catchlightBoost))
                       .clamp(0.0, 1.0),
                 ),
                 catchlightWidth: strokeWidth,

@@ -62,6 +62,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// again on the way back up (iOS tab bar behaviour).
   bool _navCompact = false;
 
+  /// Deepens the floating capsule scrim when content is scrolled beneath it.
+  GlassBackdropTone _backdropTone = GlassBackdropTone.airy;
+
   /// Null until the token store answers; then whether nobody is signed in.
   /// If the store can't be read the shell behaves as signed in and the
   /// server stays the judge.
@@ -132,6 +135,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     setState(() {
       _tab = tab;
       _navCompact = false;
+      _backdropTone = GlassBackdropTone.airy;
     });
     _logTab(tab);
   }
@@ -139,7 +143,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _onScroll(ScrollNotification n) {
     if (AdaptiveLayout.of(context).useNavigationRail) return false;
     final compact = DashboardNavigationBar.compactAfter(n, _navCompact);
-    if (compact != _navCompact) setState(() => _navCompact = compact);
+    final tone = DashboardNavigationBar.backdropToneAfter(n, _backdropTone);
+    if (compact != _navCompact || tone != _backdropTone) {
+      setState(() {
+        _navCompact = compact;
+        _backdropTone = tone;
+      });
+    }
     return false;
   }
 
@@ -303,6 +313,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 current: _tab,
                 onChanged: _setTab,
                 compact: _navCompact,
+                backdropTone: _backdropTone,
               ),
       ),
     );

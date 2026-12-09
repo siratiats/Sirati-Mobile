@@ -21,6 +21,7 @@ class OneShotSpecularPass extends StatefulWidget {
     super.key,
     required this.child,
     this.passKey,
+    this.sessionKey,
     this.borderRadius = BorderRadius.zero,
     this.duration = defaultDuration,
     this.sheenColor,
@@ -32,6 +33,11 @@ class OneShotSpecularPass extends StatefulWidget {
 
   /// When this value changes, a fresh one-shot specular pass plays.
   final Object? passKey;
+
+  /// Optional session gate key. When non-null, the specular sheen plays at
+  /// most once per app session for a given [sessionKey] (even across remounts
+  /// or [passKey] updates).
+  final String? sessionKey;
 
   /// Corner radius used to clip the specular sheen to match [child].
   final BorderRadiusGeometry borderRadius;
@@ -54,6 +60,12 @@ class OneShotSpecularPass extends StatefulWidget {
 
   /// Key on the active specular [CustomPaint] overlay, for tests.
   static const sheenKey = ValueKey('one-shot-specular-pass-sheen');
+
+  static final Set<String> _playedSessionKeys = <String>{};
+
+  /// Clears cached [sessionKey]s so widget tests start with a fresh session.
+  @visibleForTesting
+  static void resetSessionCacheForTesting() => _playedSessionKeys.clear();
 
   @override
   State<OneShotSpecularPass> createState() => OneShotSpecularPassState();
@@ -113,6 +125,7 @@ class OneShotSpecularPassState extends State<OneShotSpecularPass>
       return;
     }
     if (widget.passKey != oldWidget.passKey ||
+        widget.sessionKey != oldWidget.sessionKey ||
         (!oldWidget.enabled && widget.enabled)) {
       _didInitialPass = true;
       _triggerPass();
@@ -139,6 +152,10 @@ class OneShotSpecularPassState extends State<OneShotSpecularPass>
   void _triggerPass() {
     if (!mounted || !widget.enabled) return;
     if (!_motionAllowed(context)) return;
+    final key = widget.sessionKey;
+    if (key != null && !OneShotSpecularPass._playedSessionKeys.add(key)) {
+      return;
+    }
     _passCount++;
     _controller.forward(from: 0);
   }

@@ -14,6 +14,7 @@ import 'package:sirati/shared/models/ats_grade.dart';
 import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/services/mobile_content_service_provider.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
 
 class _Content extends MobileContentService {
   _Content(this.items);
@@ -163,7 +164,9 @@ void main() {
         await tapAndReturn(tester, open);
 
         final from = pushed.single.arguments as ExpandFrom;
+        expect(from, isA<ContainerMorphFrom>());
         expect(from.origin.rect, card);
+        expect(from.origin.radius, AppRadius.card);
         expect(from.arguments, isNull);
       }
     });

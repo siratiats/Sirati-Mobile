@@ -27,6 +27,7 @@ import 'package:sirati/shared/widgets/components/app_sheet.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/language_toggle.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
 import 'package:sirati/shared/widgets/motion/signature_paper_motion.dart';
 import 'package:sirati/shared/widgets/score_ring.dart';
 
@@ -320,6 +321,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
     final ready = isCvReadyToSend(_cv);
     final atsCheck = GeneratedCvHubLinks.atsCheck;
     final showTemplateDock = _templates.isNotEmpty && _selectedTemplate != null;
+    final velocity = MotionVelocity.maybeOf(context);
 
     final listView = ListView(
       padding: EdgeInsets.fromLTRB(
@@ -355,7 +357,10 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
               ),
               const SizedBox(height: AppSpacing.md),
             ],
-            MotionReveal(child: _preview(context)),
+            MotionVelocitySettle(
+              velocity: velocity,
+              child: MotionReveal(child: _preview(context)),
+            ),
             if (scored) ...[
               const SizedBox(height: AppSpacing.md),
               _AtsScoreCard(score: _cv.scoreTotal, grade: _cv.grade),

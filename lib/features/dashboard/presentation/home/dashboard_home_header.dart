@@ -42,8 +42,6 @@ class DashboardHomeHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gutter = AppSpacing.pageGutter(MediaQuery.sizeOf(context).width);
-    final collapsed = HomeGlassHeader.collapsedOf(context);
-    final reduce = MotionSettings.reduce(context);
 
     return SafeArea(
       bottom: false,
@@ -54,27 +52,8 @@ class DashboardHomeHeader extends StatelessWidget {
             // Balances the pill, so the small title sits in the middle.
             const SizedBox(width: _pillWidth),
             Expanded(
-              child: AnimatedOpacity(
-                key: compactTitleKey,
-                opacity: collapsed ? 1 : 0,
-                duration: reduce ? Duration.zero : MotionDurations.medium,
-                curve: MotionCurves.standard,
-                // Hidden, it is not read: the large title is.
-                child: ExcludeSemantics(
-                  excluding: !collapsed,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                    ),
-                    child: Text(
-                      AppLocale.timedGreeting(name, context),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: AppTypography.of(context, AppTypography.headline),
-                    ),
-                  ),
-                ),
+              child: RepaintBoundary(
+                child: _CompactHeaderTitle(name: name),
               ),
             ),
             _Pill(
@@ -84,6 +63,46 @@ class DashboardHomeHeader extends StatelessWidget {
               onAvatarTap: onAvatarTap,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactHeaderTitle extends StatelessWidget {
+  const _CompactHeaderTitle({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = HomeGlassHeader.progressOf(context).clamp(0.0, 1.0);
+    final reduce = MotionSettings.reduce(context);
+    final opacity = reduce ? (progress >= 0.5 ? 1.0 : 0.0) : progress;
+    final dy = reduce ? 0.0 : 4.0 * (1.0 - progress);
+    final visible = opacity > 0.5;
+
+    return AnimatedOpacity(
+      key: DashboardHomeHeader.compactTitleKey,
+      opacity: opacity,
+      duration: Duration.zero,
+      // Hidden, it is not read: the large title is.
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: Transform.translate(
+          offset: Offset(0, dy),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+            ),
+            child: Text(
+              AppLocale.timedGreeting(name, context),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: AppTypography.of(context, AppTypography.headline),
+            ),
+          ),
         ),
       ),
     );

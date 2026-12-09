@@ -29,6 +29,7 @@ import 'package:sirati/shared/widgets/loading/app_async_body.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/loading/async_value_snapshot.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
 import 'package:sirati/shared/widgets/offline_cache_banner.dart';
 import 'package:sirati/shared/widgets/screen_header.dart';
 import 'package:sirati/shared/widgets/sirati_refresh_indicator.dart';
@@ -50,6 +51,7 @@ class JobNewsScreen extends ConsumerStatefulWidget {
 
 class _JobNewsScreenState extends ConsumerState<JobNewsScreen> {
   final _searchController = TextEditingController();
+  final _scrollVelocity = ScrollVelocityTracker();
   Timer? _searchDebounce;
 
   @override
@@ -71,6 +73,7 @@ class _JobNewsScreenState extends ConsumerState<JobNewsScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _scrollVelocity.dispose();
     super.dispose();
   }
 
@@ -88,9 +91,13 @@ class _JobNewsScreenState extends ConsumerState<JobNewsScreen> {
   }
 
   void _openJob(JobNews item, {ExpandOrigin? origin}) {
+    final c = context.sirati;
     final Route<void> route = origin != null
-        ? ExpandPageRoute<void>(
+        ? ContainerMorphRoute<void>(
             origin: origin,
+            surfaceColor: JobNewsCard.surfaceColorOf(context),
+            destinationColor: c.groupedBackground,
+            verticalVelocity: _scrollVelocity.currentVelocity,
             builder: (_) => JobNewsDetailScreen(item: item),
           )
         : MaterialPageRoute<void>(
@@ -169,6 +176,7 @@ class _JobNewsScreenState extends ConsumerState<JobNewsScreen> {
                   onClearFilters: _clearFilters,
                   onRefresh: () => refreshJobNews(ref, english: english),
                   onOpenJob: onOpen,
+                  scrollVelocity: _scrollVelocity,
                 ),
               );
 
@@ -337,6 +345,7 @@ class _JobNewsList extends ConsumerWidget {
     required this.onClearFilters,
     required this.onRefresh,
     required this.onOpenJob,
+    required this.scrollVelocity,
   });
 
   final JobNewsFeed feed;
@@ -354,6 +363,7 @@ class _JobNewsList extends ConsumerWidget {
   final VoidCallback onClearFilters;
   final Future<void> Function() onRefresh;
   final void Function(JobNews item, {ExpandOrigin? origin}) onOpenJob;
+  final ScrollVelocityTracker scrollVelocity;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -373,7 +383,9 @@ class _JobNewsList extends ConsumerWidget {
 
     return SiratiRefreshIndicator(
       onRefresh: onRefresh,
-      child: CustomScrollView(
+      child: NotificationListener<ScrollNotification>(
+        onNotification: scrollVelocity.onNotification,
+        child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           PinnedHeaderSliver(
@@ -564,6 +576,7 @@ class _JobNewsList extends ConsumerWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

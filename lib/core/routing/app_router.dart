@@ -9,6 +9,14 @@ import 'package:sirati/core/storage/guest_session.dart';
 /// Feature screens register themselves so `core/` never imports `features/`.
 typedef AppRouteWidgetBuilder = Widget Function(ParsedRoute parsed);
 
+/// Optional builder registered by `shared/` so [AppRouter] can upgrade
+/// [ExpandFrom] routes without `core/` importing `shared/`.
+typedef AppExpandRouteBuilder = MaterialPageRoute<dynamic>? Function(
+  Widget child,
+  RouteSettings settings,
+  ExpandFrom expandFrom,
+);
+
 final GlobalKey<NavigatorState> siratiNavigatorKey =
     GlobalKey<NavigatorState>();
 
@@ -19,9 +27,14 @@ class AppRouter {
   static final _DeepLinkObserver _observer = _DeepLinkObserver();
   static bool _bindingInstalled = false;
   static AppRouteWidgetBuilder? _widgets;
+  static AppExpandRouteBuilder? _expandRouteBuilder;
 
   static void registerWidgets(AppRouteWidgetBuilder builder) {
     _widgets = builder;
+  }
+
+  static void registerExpandRouteBuilder(AppExpandRouteBuilder? builder) {
+    _expandRouteBuilder = builder;
   }
 
   /// Consumed by [SplashScreen] after auth so cold-start deep links survive
@@ -157,7 +170,7 @@ class AppRouter {
     return _page(
       _widgetFor(parsed.withArguments(ExpandFrom.unwrap(arguments))),
       parsed.name,
-      origin: arguments is ExpandFrom ? arguments.origin : null,
+      expandFrom: arguments is ExpandFrom ? arguments : null,
     );
   }
 
@@ -329,17 +342,19 @@ class AppRouter {
     return int.tryParse(path.substring(prefix.length));
   }
 
-  /// A page that grows out of [origin] when one is given, else the standard
+  /// A page that grows out of [expandFrom] when provided, else the standard
   /// transition.
   static MaterialPageRoute<dynamic> _page(
     Widget child,
     String name, {
-    ExpandOrigin? origin,
+    ExpandFrom? expandFrom,
   }) {
     final settings = RouteSettings(name: name);
-    if (origin != null) {
+    if (expandFrom != null) {
+      final custom = _expandRouteBuilder?.call(child, settings, expandFrom);
+      if (custom != null) return custom;
       return ExpandPageRoute<dynamic>(
-        origin: origin,
+        origin: expandFrom.origin,
         settings: settings,
         builder: (_) => child,
       );

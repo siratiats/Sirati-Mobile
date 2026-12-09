@@ -32,7 +32,7 @@ class MotionDurations {
   static const navIndicator = Duration(milliseconds: 280);
 
   /// Home's one-time entrance after launch (header, start cards, services…).
-  static const homeIntro = Duration(milliseconds: 1400);
+  static const homeIntro = Duration(milliseconds: 400);
 
   /// A result revealed as a moment (the ATS score climbing and landing).
   static const reveal = Duration(milliseconds: 1500);
@@ -85,6 +85,53 @@ class MotionCurves {
   /// Arrives quickly and settles softly, with no overshoot: for everything
   /// that appears or responds but is not a reward (tiles, icons, marks).
   static const settle = Cubic(0.2, 0.9, 0.3, 1);
+}
+
+/// Shared spring physics descriptions for interactive routes, sheets, and nav pills.
+abstract final class MotionSprings {
+  /// Bottom sheets opening, closing, and settling after a drag release.
+  static const sheet = SpringDescription(
+    mass: 1.0,
+    stiffness: 360.0,
+    damping: 32.0,
+  );
+
+  /// Page transitions and edge back-swipe spring release/cancel.
+  static const route = SpringDescription(
+    mass: 1.0,
+    stiffness: 380.0,
+    damping: 34.0,
+  );
+
+  /// Floating liquid glass navigation pill settling between tabs.
+  static const navPill = SpringDescription(
+    mass: 1.0,
+    stiffness: 420.0,
+    damping: 32.0,
+  );
+}
+
+/// Unified haptic grammar gated on [MotionSettings.reduce] (non-error feedback).
+abstract final class AppHaptics {
+  static void selection(BuildContext context) {
+    if (MotionSettings.reduce(context)) return;
+    unawaited(HapticFeedback.selectionClick());
+  }
+
+  static void settle(BuildContext context) {
+    if (MotionSettings.reduce(context)) return;
+    unawaited(HapticFeedback.lightImpact());
+  }
+
+  static void milestone(BuildContext context) {
+    if (MotionSettings.reduce(context)) return;
+    unawaited(HapticFeedback.mediumImpact());
+  }
+
+  static void commit(BuildContext context) {
+    if (MotionSettings.reduce(context)) return;
+    unawaited(HapticFeedback.heavyImpact());
+  }
 }
 
 /// Haptic rules (sound-free feedback), so the phone's feel is predictable:
@@ -639,9 +686,7 @@ class MotionSegmentedPill<T> extends StatelessWidget {
                           reduce: reduce,
                           onTap: () {
                             if (options[i].value != value) {
-                              if (!reduce) {
-                                unawaited(HapticFeedback.selectionClick());
-                              }
+                              AppHaptics.selection(context);
                               onChanged(options[i].value);
                             }
                           },

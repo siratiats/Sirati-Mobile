@@ -23,6 +23,7 @@ import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
 
 /// One posting: facts, how to apply, the text, and where it came from. The
 /// bottom bar's primary action is the real application (link or email);
@@ -107,6 +108,7 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
     final deadline = jobValidUntilText(item, english: english);
 
     final mediaPadding = MediaQuery.paddingOf(context);
+    final velocity = widget.embedded ? null : MotionVelocity.maybeOf(context);
     final topInset =
         widget.embedded ? 16.0 : mediaPadding.top + kToolbarHeight + 16.0;
     final hasSecondary = destination is! ApplyNone;
@@ -143,38 +145,41 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
           controller: _scrollController,
           padding: EdgeInsets.fromLTRB(20, topInset, 20, bottomInset),
           children: [
-            MotionReveal(
-              order: 0,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (jobSourceTypeLabel(l, item) case final label?) ...[
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: JobChip(
-                        label: label,
-                        icon: jobSourceTypeIcon(item),
-                        emphasis: true,
+            MotionVelocitySettle(
+              velocity: velocity,
+              child: MotionReveal(
+                order: 0,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (jobSourceTypeLabel(l, item) case final label?) ...[
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: JobChip(
+                          label: label,
+                          icon: jobSourceTypeIcon(item),
+                          emphasis: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    JobTitleHero(
+                      jobId: item.id,
+                      enabled: !widget.embedded,
+                      child: JobTitleDisplay(
+                        title: item.title,
+                        language: item.language,
+                        maxLines: null,
+                        style: TextStyle(
+                          fontSize: 24,
+                          height: 1.4,
+                          fontWeight: FontWeight.w700,
+                          color: c.textPrimary,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 12),
                   ],
-                  JobTitleHero(
-                    jobId: item.id,
-                    enabled: !widget.embedded,
-                    child: JobTitleDisplay(
-                      title: item.title,
-                      language: item.language,
-                      maxLines: null,
-                      style: TextStyle(
-                        fontSize: 24,
-                        height: 1.4,
-                        fontWeight: FontWeight.w700,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 20),

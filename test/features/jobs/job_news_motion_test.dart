@@ -14,6 +14,7 @@ import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/services/mobile_content_service_provider.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
 
 import '../../support/contrast_probe.dart';
 
@@ -235,6 +236,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         expect(observer.pushed.last, isA<ExpandPageRoute<void>>());
+        expect(observer.pushed.last, isA<ContainerMorphRoute<void>>());
         expect(find.byType(JobNewsDetailScreen), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox());

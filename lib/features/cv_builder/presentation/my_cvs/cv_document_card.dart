@@ -42,6 +42,9 @@ class CvDocumentCard extends StatelessWidget {
   static ValueKey<String> scanKey(int? id) => ValueKey('cv-card-scan-$id');
   static ValueKey<String> cardKey(int? id) => ValueKey('cv-card-$id');
 
+  /// Resting surface color painted by [CvDocumentCard] for container morphs.
+  static Color surfaceColorOf(BuildContext context) => context.sirati.cardFill;
+
   final CvListItem item;
   final VoidCallback onOpen;
   final VoidCallback onEdit;

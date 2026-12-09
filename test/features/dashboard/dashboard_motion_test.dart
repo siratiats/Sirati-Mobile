@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sirati/features/dashboard/presentation/home/dashboard_home_tab.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_navigation_bar.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_intro.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/navigation/dashboard_tab.dart';
+import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/ambient_motion.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+
+import 'cv_analysis_home_acceptance_test.dart' show app, cv;
 
 /// Pumps the bottom bar in a host that really switches tabs on tap.
 Future<void> _pumpBar(
@@ -306,5 +312,74 @@ void main() {
             const Size(100, 60));
       });
     }
+
+    testWidgets(
+      'DashboardHomeTab plays intro once per app session and skips warm returns',
+      (tester) async {
+        MobileContentService.invalidate();
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({});
+        DashboardHomeTab.resetIntroForTesting();
+        addTearDown(DashboardHomeTab.resetIntroForTesting);
+
+        tester.view.physicalSize = const Size(412, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        // First launch: wait for async dashboard summary to mount _DashboardList,
+        // then observe the intro animating from < 1.0 -> 1.0.
+        await tester.pumpWidget(
+          app(
+            Scaffold(body: DashboardHomeTab(onNavigate: (_) {})),
+            arabic: false,
+            dark: false,
+            scale: 1.0,
+            latest: cv(75),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final introItems =
+            tester.widgetList<HomeIntroItem>(find.byType(HomeIntroItem)).toList();
+        expect(introItems, isNotEmpty);
+        expect(introItems.first.animation.value, lessThan(1.0));
+        await tester.pumpAndSettle();
+
+        // Warm return (remount or tab visit change) skips the intro immediately.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          app(
+            Scaffold(
+              body: TabVisitScope(
+                visit: 2,
+                child: DashboardHomeTab(onNavigate: (_) {}),
+              ),
+            ),
+            arabic: false,
+            dark: false,
+            scale: 1.0,
+            latest: cv(75),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final warmItems =
+            tester.widgetList<HomeIntroItem>(find.byType(HomeIntroItem)).toList();
+        expect(warmItems, isNotEmpty);
+        for (final item in warmItems) {
+          expect(item.animation.value, 1.0);
+          final fade = tester.widget<FadeTransition>(
+            find
+                .descendant(
+                  of: find.byWidget(item),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          );
+          expect(fade.opacity.value, 1.0);
+        }
+        await tester.pumpAndSettle();
+      },
+    );
   });
 }

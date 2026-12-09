@@ -28,6 +28,10 @@ class JobNewsCard extends StatelessWidget {
   /// never collide with the Jobs tab's Hero tags.
   final bool enableHero;
 
+  /// Resting surface color painted by [JobNewsCard] for container morphs.
+  static Color surfaceColorOf(BuildContext context) =>
+      JobPressSurface.restingFill(context);
+
   const JobNewsCard({
     super.key,
     required this.item,

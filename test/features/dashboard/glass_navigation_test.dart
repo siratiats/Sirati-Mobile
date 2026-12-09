@@ -3,6 +3,7 @@ import 'dart:ui' show FrameTiming;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sirati/features/dashboard/presentation/home/dashboard_home_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_navigation_bar.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_glass_header.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
@@ -312,6 +313,67 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getRect(_capsule), open);
     });
+
+    testWidgets(
+      'adaptive backdrop tone switches airy <-> dense on vertical scroll depth '
+      'and ignores horizontal lists',
+      (tester) async {
+        var tone = GlassBackdropTone.airy;
+        await _pump(
+          tester,
+          Scaffold(
+            extendBody: true,
+            body: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                tone = DashboardNavigationBar.backdropToneAfter(n, tone);
+                return false;
+              },
+              child: ListView.builder(
+                key: const ValueKey('v-list'),
+                itemCount: 30,
+                itemBuilder: (_, i) => SizedBox(
+                  height: 90,
+                  child: i == 0
+                      ? ListView.builder(
+                          key: const ValueKey('h-list'),
+                          scrollDirection: Axis.horizontal,
+                          itemCount: 10,
+                          itemBuilder: (_, j) => SizedBox(width: 90, child: Text('h$j')),
+                        )
+                      : Text('row $i'),
+                ),
+              ),
+            ),
+            bottomNavigationBar: StatefulBuilder(
+              builder: (context, _) => DashboardNavigationBar(
+                current: DashboardTab.home,
+                backdropTone: tone,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+        expect(tone, GlassBackdropTone.airy);
+
+        // Horizontal scroll never switches backdropTone.
+        await tester.drag(
+            find.byKey(const ValueKey('h-list')), const Offset(-200, 0));
+        await tester.pumpAndSettle();
+        expect(tone, GlassBackdropTone.airy);
+
+        // Vertical scroll past denseBackdropThreshold switches to dense.
+        await tester.drag(
+            find.byKey(const ValueKey('v-list')), const Offset(0, -160));
+        await tester.pumpAndSettle();
+        expect(tone, GlassBackdropTone.dense);
+
+        // Returning to top restores airy.
+        await tester.drag(
+            find.byKey(const ValueKey('v-list')), const Offset(0, 400));
+        await tester.pumpAndSettle();
+        expect(tone, GlassBackdropTone.airy);
+      },
+    );
   });
 
   group('Home header', () {
@@ -347,16 +409,29 @@ void main() {
     });
 
     testWidgets(
-        'while the glass fades in, the blur grows with the tint and is never '
-        'inside an opacity layer', (tester) async {
+        'while the glass fades in, the blur grows with the tint, is never '
+        'inside an opacity layer, and never rebuilds the pinned child',
+        (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      var childBuilds = 0;
+
       await _pump(
         tester,
         Scaffold(
           body: CustomScrollView(
             key: const ValueKey('list'),
+            controller: controller,
             slivers: [
-              const PinnedHeaderSliver(
-                child: HomeGlassHeader(child: SizedBox(height: 80)),
+              PinnedHeaderSliver(
+                child: HomeGlassHeader(
+                  child: Builder(
+                    builder: (_) {
+                      childBuilds++;
+                      return const SizedBox(height: 80);
+                    },
+                  ),
+                ),
               ),
               SliverList.list(children: [
                 for (var i = 0; i < 20; i++) const SizedBox(height: 100),
@@ -365,12 +440,13 @@ void main() {
           ),
         ),
       );
-      await tester.drag(
-          find.byKey(const ValueKey('list')), const Offset(0, -400));
+
+      final buildsAfterMount = childBuilds;
       var previous = 0.0;
       var sawMiddle = false;
-      for (var f = 0; f < 30; f++) {
-        await tester.pump(const Duration(milliseconds: 16));
+      for (final offset in const [6.0, 12.0, 18.0, 24.0]) {
+        controller.jumpTo(offset);
+        await tester.pump();
         final glass = find.byKey(HomeGlassHeader.glassKey);
         final strength = tester.widget<GlassSurface>(glass).strength;
         expect(strength, greaterThanOrEqualTo(previous));
@@ -384,12 +460,106 @@ void main() {
               of: find.byWidget(blur),
               matching: find.byWidgetPredicate((w) =>
                   w is Opacity || w is FadeTransition || w is AnimatedOpacity));
-          expect(under, findsNothing, reason: 'frame $f');
+          expect(under, findsNothing, reason: 'offset $offset');
         }
       }
-      expect(sawMiddle, isTrue, reason: 'it fades, it does not snap');
+      expect(sawMiddle, isTrue, reason: 'it fades continuously with scroll');
       expect(previous, 1);
+      expect(childBuilds, buildsAfterMount);
     });
+
+    testWidgets(
+      'HomeGlassHeader.progressOf drives DashboardHomeHeader compact title '
+      'continuously without rebuilding the header pill, and snaps under reduce',
+      (tester) async {
+        for (final reduce in const [false, true]) {
+          final controller = ScrollController();
+          addTearDown(controller.dispose);
+          final titleKey = GlobalKey();
+          var headerBuilds = 0;
+
+          await _pump(
+            tester,
+            Scaffold(
+              body: CustomScrollView(
+                controller: controller,
+                slivers: [
+                  PinnedHeaderSliver(
+                    child: HomeGlassHeader(
+                      collapseAfter: titleKey,
+                      child: Builder(
+                        builder: (_) {
+                          headerBuilds++;
+                          return DashboardHomeHeader(
+                            name: 'Sara',
+                            unreadCount: 1,
+                            onNotifications: () {},
+                            onAvatarTap: () {},
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: KeyedSubtree(
+                      key: titleKey,
+                      child: const SizedBox(height: 80),
+                    ),
+                  ),
+                  SliverList.list(children: [
+                    for (var i = 0; i < 20; i++) const SizedBox(height: 100),
+                  ]),
+                ],
+              ),
+            ),
+            locale: const Locale('en'),
+            disableAnimations: reduce,
+          );
+
+          final buildsAfterMount = headerBuilds;
+          double titleOpacity() => tester
+              .widget<AnimatedOpacity>(
+                  find.byKey(DashboardHomeHeader.compactTitleKey))
+              .opacity;
+          double titleYOffset() => tester
+              .widget<Transform>(
+                find.descendant(
+                  of: find.byKey(DashboardHomeHeader.compactTitleKey),
+                  matching: find.byType(Transform),
+                ),
+              )
+              .transform
+              .getTranslation()
+              .y;
+
+          expect(titleOpacity(), 0.0);
+          expect(HomeGlassHeader.collapsedOf(tester.element(find.byKey(DashboardHomeHeader.pillKey))), isFalse);
+
+          // Mid-collapse (60dp out of 80dp title height -> progress 0.5).
+          controller.jumpTo(60);
+          await tester.pump();
+          if (reduce) {
+            expect(titleOpacity(), 1.0);
+            expect(titleYOffset(), 0.0);
+          } else {
+            expect(titleOpacity(), closeTo(0.5, 0.02));
+            expect(titleYOffset(), closeTo(2.0, 0.1));
+          }
+
+          // Fully collapsed (>= 80dp -> progress 1.0).
+          controller.jumpTo(80);
+          await tester.pump();
+          expect(titleOpacity(), 1.0);
+          expect(titleYOffset(), closeTo(0.0, 0.001));
+          expect(
+            HomeGlassHeader.collapsedOf(
+                tester.element(find.byKey(DashboardHomeHeader.pillKey))),
+            isTrue,
+          );
+          expect(headerBuilds, buildsAfterMount);
+        }
+      },
+    );
   });
 
   group('glass quality', () {

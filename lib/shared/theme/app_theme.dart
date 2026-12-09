@@ -188,6 +188,45 @@ class AppTextStyles {
   }
 }
 
+/// Unified scroll behavior providing bouncing physics on iOS and mobile.
+class SiratiScrollBehavior extends MaterialScrollBehavior {
+  const SiratiScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    switch (getPlatform(context)) {
+      case TargetPlatform.iOS:
+      case TargetPlatform.android:
+      case TargetPlatform.fuchsia:
+        return const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        );
+      case TargetPlatform.macOS:
+      case TargetPlatform.linux:
+      case TargetPlatform.windows:
+        return super.getScrollPhysics(context);
+    }
+  }
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    switch (getPlatform(context)) {
+      case TargetPlatform.iOS:
+      case TargetPlatform.android:
+      case TargetPlatform.fuchsia:
+        return child;
+      case TargetPlatform.macOS:
+      case TargetPlatform.linux:
+      case TargetPlatform.windows:
+        return super.buildOverscrollIndicator(context, child, details);
+    }
+  }
+}
+
 class AppTheme {
   static final ThemeData _lightArabic = _build(
     SiratiColors.light,

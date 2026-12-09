@@ -31,6 +31,7 @@ import 'package:sirati/shared/widgets/loading/app_async_body.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/loading/async_value_snapshot.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
 import 'package:sirati/shared/widgets/offline_cache_banner.dart';
 import 'package:sirati/shared/widgets/sirati_refresh_indicator.dart';
 
@@ -47,6 +48,14 @@ class MyCvsScreen extends ConsumerStatefulWidget {
 }
 
 class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
+  final _scrollVelocity = ScrollVelocityTracker();
+
+  @override
+  void initState() {
+    super.initState();
+    registerContainerMorphRouteBuilder();
+  }
+
   bool get _english => AppLocale.isEnglish(context);
 
   Future<void> _refresh() => refreshMyCvs(ref, english: _english);
@@ -240,16 +249,26 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
     }());
   }
 
-  /// Opens the CV. With [card] (the tapped card's context) the page grows
-  /// out of that card.
+  /// Opens the CV. With [card] (the tapped card's context) the page morphs
+  /// out of that card and carries recent vertical scroll velocity.
   void _open(CvListItem item, {BuildContext? card}) {
     final id = item.id;
     if (id == null) return;
-    final origin = card == null ? null : ExpandOrigin.of(card);
+    registerContainerMorphRouteBuilder();
+    final origin =
+        card == null ? null : ExpandOrigin.of(card, radius: AppRadius.card);
+    final arguments = origin == null
+        ? null
+        : ContainerMorphFrom(
+            origin,
+            surfaceColor: CvDocumentCard.surfaceColorOf(card ?? context),
+            destinationColor: context.sirati.pageBackground,
+            verticalVelocity: _scrollVelocity.currentVelocity,
+          );
     unawaited(() async {
       await Navigator.of(context).pushNamed(
         AppRoutes.cv(id),
-        arguments: origin == null ? null : ExpandFrom(origin),
+        arguments: arguments,
       );
       if (mounted) await _refresh();
     }());
@@ -326,12 +345,16 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
   @override
   void dispose() {
     _slim.dispose();
+    _scrollVelocity.dispose();
     super.dispose();
   }
 
   // ScrollMetricsNotification also fires when a fresh list first lays out
   // (language switch, Retry), so the slim state follows the new offset.
   bool _onListScroll(Notification notification) {
+    if (notification is ScrollNotification) {
+      _scrollVelocity.onNotification(notification);
+    }
     final (depth, metrics) = switch (notification) {
       ScrollNotification n => (n.depth, n.metrics),
       ScrollMetricsNotification n => (n.depth, n.metrics),
