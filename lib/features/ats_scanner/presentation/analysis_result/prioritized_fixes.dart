@@ -73,6 +73,15 @@ class _FixCardState extends State<_FixCard> {
     final hasFix = weakness.fix.isNotEmpty;
     final hasBadge = const {'high', 'medium', 'low'}.contains(weakness.priority);
     final reduce = MotionSettings.reduce(context);
+    final (badgeBg, badgeFg, badgeIcon) = switch (weakness.priority) {
+      'high' => (c.errorLight, c.onErrorContainer, Icons.priority_high_rounded),
+      'low' => (
+          c.primaryLight,
+          c.primaryInk,
+          Icons.check_circle_outline_rounded,
+        ),
+      _ => (c.warningLight, c.onWarningContainer, Icons.tune_rounded),
+    };
 
     final cardContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,20 +100,29 @@ class _FixCardState extends State<_FixCard> {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: c.primaryLight,
+                            color: badgeBg,
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: Text(
-                            switch (weakness.priority) {
-                              'high' => l.atsResultHighPriority,
-                              'low' => l.atsResultLowPriority,
-                              _ => l.atsResultMediumPriority,
-                            },
-                            style: TextStyle(
-                              color: c.primaryInk,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(badgeIcon, size: 14, color: badgeFg),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  switch (weakness.priority) {
+                                    'high' => l.atsResultHighPriority,
+                                    'low' => l.atsResultLowPriority,
+                                    _ => l.atsResultMediumPriority,
+                                  },
+                                  style: AppTypography.of(
+                                    context,
+                                    AppTypography.labelSm,
+                                    color: badgeFg,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         )
                       : const SizedBox.shrink(),
@@ -129,9 +147,10 @@ class _FixCardState extends State<_FixCard> {
           if (hasBadge || hasFix) const SizedBox(height: 8),
           Text(
             weakness.issue,
-            style: TextStyle(
+            style: AppTypography.of(
+              context,
+              AppTypography.titleSm,
               color: c.textPrimary,
-              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -144,7 +163,11 @@ class _FixCardState extends State<_FixCard> {
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       weakness.fix,
-                      style: TextStyle(color: c.textSecondary),
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.bodyMd,
+                        color: c.textSecondary,
+                      ),
                     ),
                   )
                 : const SizedBox.shrink(key: ValueKey('fix-collapsed')),
@@ -156,17 +179,21 @@ class _FixCardState extends State<_FixCard> {
       return AppCard(padding: const EdgeInsets.all(16), child: cardContent);
     }
 
-    return PressScale(
-      child: AppCard(
-        padding: EdgeInsets.zero,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          splashFactory: reduce ? NoSplash.splashFactory : null,
-          highlightColor: reduce ? c.surface.withValues(alpha: 0) : null,
-          onTap: () => setState(() => _expanded = !_expanded),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: cardContent,
+    return Semantics(
+      button: true,
+      expanded: _expanded,
+      child: PressScale(
+        child: AppCard(
+          padding: EdgeInsets.zero,
+          child: InkWell(
+            borderRadius: AppRadius.cardAll,
+            splashFactory: reduce ? NoSplash.splashFactory : null,
+            highlightColor: reduce ? c.surface.withValues(alpha: 0) : null,
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: cardContent,
+            ),
           ),
         ),
       ),

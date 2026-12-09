@@ -15,6 +15,7 @@ import 'package:sirati/shared/widgets/job_title_picker_field.dart';
 import 'package:sirati/shared/widgets/language_toggle.dart';
 import 'package:sirati/shared/widgets/loading/ai_field_loading_overlay.dart';
 import 'package:sirati/shared/widgets/loading/ai_progress_overlay.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/offline_cache_banner.dart';
 import 'package:sirati/shared/widgets/password_strength_meter.dart';
 import 'package:sirati/shared/widgets/score_booster_card.dart';
@@ -1219,4 +1220,335 @@ void main() {
       Brightness.dark,
     );
   });
+
+  testWidgets(
+      'PressScale preserves child state and resets pressed scale when disabled',
+      (tester) async {
+    var initCount = 0;
+    var disposeCount = 0;
+
+    Widget buildTree({
+      required bool enabled,
+      required bool reduceMotion,
+    }) =>
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: reduceMotion),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: PressScale(
+                enabled: enabled,
+                pressedScale: 0.92,
+                child: _LifecycleProbe(
+                  onInit: () => initCount++,
+                  onDispose: () => disposeCount++,
+                ),
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(buildTree(enabled: true, reduceMotion: false));
+    expect(initCount, 1);
+    expect(disposeCount, 0);
+
+    // Press down, then disable before releasing pointer.
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(_LifecycleProbe)),
+    );
+    await tester.pump();
+    expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale,
+        0.92);
+
+    await tester.pumpWidget(buildTree(enabled: false, reduceMotion: false));
+    await tester.pump();
+    expect(initCount, 1, reason: 'disabling PressScale must not remount child');
+    expect(disposeCount, 0);
+    expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 1.0);
+
+    // Toggle reduced motion on and off while keeping child mounted.
+    await tester.pumpWidget(buildTree(enabled: false, reduceMotion: true));
+    await tester.pump();
+    expect(initCount, 1);
+    expect(disposeCount, 0);
+    expect(
+      tester.widget<AnimatedScale>(find.byType(AnimatedScale)).duration,
+      Duration.zero,
+    );
+
+    // Re-enable without pointer-up having been delivered while enabled:
+    // scale must remain unstuck at 1.0.
+    await gesture.up();
+    await tester.pumpWidget(buildTree(enabled: true, reduceMotion: false));
+    await tester.pump();
+    expect(initCount, 1);
+    expect(disposeCount, 0);
+    expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 1.0);
+  });
+
+  for (final dark in [false, true]) {
+    for (final grouped in [false, true]) {
+      testWidgets(
+          'disabled secondary and outlined buttons use visible neutral fill '
+          'with outline border and AA contrast (dark=$dark, grouped=$grouped)',
+          (tester) async {
+        final theme = dark ? AppTheme.dark : AppTheme.light;
+        final c = theme.extension<SiratiColors>()!;
+        Widget wrap(Widget child) => app(
+              theme,
+              TextDirection.ltr,
+              grouped ? GroupedSurface(child: child) : child,
+            );
+
+        for (final button in <Widget>[
+          const AppButton.secondary(
+            label: 'Secondary action',
+            onPressed: null,
+          ),
+          const SubmitButton(
+            label: 'Outlined action',
+            outlined: true,
+            onPressed: null,
+          ),
+        ]) {
+          await tester.pumpWidget(wrap(button));
+          await tester.pumpAndSettle();
+
+          final ctx = tester.element(find.byType(OutlinedButton));
+          final expectedFill = PageSurface.fillOf(ctx);
+
+          // Disabled secondary/outlined must NOT use GlassSurface.
+          expect(find.byType(GlassSurface), findsNothing);
+          final style =
+              tester.widget<OutlinedButton>(find.byType(OutlinedButton)).style!;
+          final bg = style.backgroundColor?.resolve({WidgetState.disabled});
+          final side = style.side?.resolve({WidgetState.disabled});
+          expect(bg, expectedFill);
+          expect(side?.color, c.outline);
+          expect(side?.width, greaterThan(0));
+          expectAllTextAa('disabled ${button.runtimeType} dark=$dark');
+        }
+
+        // Enabled and loading keep GlassSurface.
+        for (final button in <Widget>[
+          AppButton.secondary(label: 'Enabled secondary', onPressed: () {}),
+          AppButton.secondary(
+            label: 'Loading secondary',
+            isLoading: true,
+            onPressed: () {},
+          ),
+          SubmitButton(
+            label: 'Enabled outlined',
+            outlined: true,
+            onPressed: () {},
+          ),
+          SubmitButton(
+            label: 'Loading outlined',
+            outlined: true,
+            isLoading: true,
+            onPressed: () {},
+          ),
+        ]) {
+          await tester.pumpWidget(wrap(button));
+          await tester.pump();
+          expect(find.byType(GlassSurface), findsOneWidget);
+        }
+      });
+    }
+  }
+
+  for (final dark in [false, true]) {
+    for (final direction in TextDirection.values) {
+      final isRtl = direction == TextDirection.rtl;
+      final theme = dark
+          ? AppTheme.darkFor(arabic: isRtl)
+          : AppTheme.lightFor(arabic: isRtl);
+      final suffix = 'dark=$dark, $direction';
+
+      testWidgets(
+        'AppTextFormField focus lift, prefix tint, MotionMorph valid badge, '
+        'reduced motion snapping, and 200% reflow ($suffix)',
+        (tester) async {
+          tester.view.physicalSize = const Size(390, 844);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final c = theme.extension<SiratiColors>()!;
+
+          for (final reduceMotion in [false, true]) {
+            final controller = TextEditingController();
+            final focusNode = FocusNode();
+            final otherFocus = FocusNode();
+            addTearDown(controller.dispose);
+            addTearDown(focusNode.dispose);
+            addTearDown(otherFocus.dispose);
+
+            await tester.pumpWidget(
+              app(
+                theme,
+                direction,
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      AppTextFormField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        labelText: isRtl ? 'البريد الإلكتروني' : 'Email address',
+                        hintText: 'user@example.com',
+                        prefixIcon: const Icon(Icons.email_outlined),
+                        showSuccessWhenValid: true,
+                        successMessage:
+                            isRtl ? 'بريد إلكتروني صالح' : 'Valid email',
+                        validator: (v) =>
+                            (v ?? '').contains('@') ? null : 'Invalid email',
+                      ),
+                      const SizedBox(height: 12),
+                      Focus(
+                        focusNode: otherFocus,
+                        child: const SizedBox(width: 48, height: 48),
+                      ),
+                    ],
+                  ),
+                ),
+                disableAnimations: reduceMotion,
+              ),
+            );
+            await tester.pump();
+
+            final fieldFinder = find.byType(AppTextFormField);
+            final sizeBeforeFocus = tester.getSize(fieldFinder);
+            final topLeftBeforeFocus = tester.getTopLeft(fieldFinder);
+
+            // MotionMorph stays mounted at rest so neutral -> valid morphs.
+            expect(find.byType(MotionMorph), findsOneWidget);
+            expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+
+            final focusContainerFinder = find.descendant(
+              of: fieldFinder,
+              matching: find.byType(AnimatedContainer),
+            );
+            expect(focusContainerFinder, findsOneWidget);
+            final restingContainer =
+                tester.widget<AnimatedContainer>(focusContainerFinder);
+            expect(
+              restingContainer.duration,
+              reduceMotion ? Duration.zero : MotionDurations.fast,
+            );
+            expect(restingContainer.curve, MotionCurves.expoOut);
+
+            final restingDeco = tester
+                .widget<InputDecorator>(find.byType(InputDecorator))
+                .decoration;
+            final baseFill = PageSurface.fillOf(tester.element(fieldFinder));
+            expect(restingDeco.fillColor, baseFill);
+
+            // Focus the field: container lifts/tints with zero layout shift
+            // and zero colored glow shadows; prefix icon tints to primaryInk.
+            focusNode.requestFocus();
+            await tester.pump();
+            if (!reduceMotion) {
+              await tester.pump(const Duration(milliseconds: 1));
+              await tester.pump(MotionDurations.fast);
+            }
+
+            expect(tester.getSize(fieldFinder), sizeBeforeFocus);
+            expect(tester.getTopLeft(fieldFinder), topLeftBeforeFocus);
+
+            final focusedContainer =
+                tester.widget<AnimatedContainer>(focusContainerFinder);
+            final focusedBox = focusedContainer.decoration! as BoxDecoration;
+            final shadows = focusedBox.boxShadow ?? const <BoxShadow>[];
+            expect(shadows, isNotEmpty);
+            for (final shadow in shadows) {
+              // Zero colored glow shadows: strictly neutral black alpha only.
+              expect(shadow.color.r, 0);
+              expect(shadow.color.g, 0);
+              expect(shadow.color.b, 0);
+            }
+
+            final focusedDeco = tester
+                .widget<InputDecorator>(find.byType(InputDecorator))
+                .decoration;
+            expect(focusedDeco.fillColor, AppFormStyles.focusWash(c, baseFill));
+
+            final prefixIconElement =
+                tester.element(find.byIcon(Icons.email_outlined));
+            final prefixColor = IconTheme.of(prefixIconElement).color!;
+            expect(prefixColor, c.primaryInk);
+            uiPair(prefixColor, focusedDeco.fillColor!);
+            expectAllTextAa('focused field $suffix reduce=$reduceMotion');
+            expectAllIconsAa('focused field icon $suffix reduce=$reduceMotion');
+
+            // Enter valid text and blur -> transitions into valid state with
+            // MotionMorph checkmark badge and strict AA contrast.
+            await tester.enterText(fieldFinder, 'alex@siratie.com');
+            otherFocus.requestFocus();
+            await tester.pump();
+
+            if (reduceMotion) {
+              // Snaps immediately without AnimatedSwitcher under reduced motion.
+              expect(
+                find.descendant(
+                  of: find.byType(MotionMorph),
+                  matching: find.byType(AnimatedSwitcher),
+                ),
+                findsNothing,
+              );
+              expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+            } else {
+              expect(
+                find.descendant(
+                  of: find.byType(MotionMorph),
+                  matching: find.byType(AnimatedSwitcher),
+                ),
+                findsOneWidget,
+              );
+              await tester.pumpAndSettle();
+              expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+            }
+
+            final validDeco = tester
+                .widget<InputDecorator>(find.byType(InputDecorator))
+                .decoration;
+            expect(validDeco.fillColor, AppFormStyles.successWash(c, baseFill));
+            expectAllTextAa('valid field $suffix reduce=$reduceMotion');
+            expectAllIconsAa('valid field icon $suffix reduce=$reduceMotion');
+            expect(tester.takeException(), isNull);
+          }
+        },
+      );
+    }
+  }
+}
+
+class _LifecycleProbe extends StatefulWidget {
+  const _LifecycleProbe({required this.onInit, required this.onDispose});
+
+  final VoidCallback onInit;
+  final VoidCallback onDispose;
+
+  @override
+  State<_LifecycleProbe> createState() => _LifecycleProbeState();
+}
+
+class _LifecycleProbeState extends State<_LifecycleProbe> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+        color: Colors.transparent,
+        child: SizedBox(width: 80, height: 48),
+      );
 }

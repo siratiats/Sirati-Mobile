@@ -5,21 +5,28 @@ import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:sirati/shared/services/purchases/store_purchases.dart';
 
-/// One App Store product in the current RevenueCat offering.
+/// One store product (App Store or Google Play) in the current RevenueCat
+/// offering.
 class RevenueCatProduct {
   const RevenueCatProduct({
     required this.productId,
     required this.periodMonths,
     required this.priceString,
     this.freeTrial,
+    this.trialConfirmed = false,
   });
 
   final String productId;
   final int periodMonths;
   final String priceString;
 
-  /// The product's free introductory offer; eligibility not yet checked.
+  /// The product's free introductory offer; eligibility not yet checked unless
+  /// [trialConfirmed] is true.
   final StoreTrial? freeTrial;
+
+  /// True when the store already guarantees eligibility (e.g. Google Play
+  /// [SubscriptionOption.freePhase] on [StoreProduct.defaultOption]).
+  final bool trialConfirmed;
 }
 
 /// The RevenueCat SDK calls the adapter makes; tests replace it.
@@ -46,8 +53,10 @@ abstract interface class RevenueCatClient {
 /// loaded for; a purchase for any other account fails instead of buying
 /// under a stale identity.
 ///
-/// The public iOS SDK key comes from `--dart-define=REVENUECAT_IOS_KEY=appl_...`.
-/// Without it (or off iOS) the store is unavailable and nothing is sold.
+/// The public SDK keys come from `--dart-define=REVENUECAT_IOS_KEY=appl_...`
+/// and `--dart-define=REVENUECAT_ANDROID_KEY=goog_...`.
+/// Without a matching platform key (or on unsupported platforms) the store is
+/// unavailable and nothing is sold.
 class RevenueCatStorePurchases implements StorePurchases {
   RevenueCatStorePurchases({
     required bool available,
@@ -55,11 +64,41 @@ class RevenueCatStorePurchases implements StorePurchases {
   })  : _available = available,
         _client = client;
 
+  @visibleForTesting
+  static String? resolveSdkKey({
+    required bool isWeb,
+    required bool isIOS,
+    required bool isAndroid,
+    required String iosKey,
+    required String androidKey,
+  }) {
+    if (isWeb) return null;
+    if (isIOS) {
+      final trimmed = iosKey.trim();
+      return trimmed.startsWith('appl_') ? trimmed : null;
+    }
+    if (isAndroid) {
+      final trimmed = androidKey.trim();
+      return trimmed.startsWith('goog_') ? trimmed : null;
+    }
+    return null;
+  }
+
   factory RevenueCatStorePurchases.fromEnvironment() {
-    const key = String.fromEnvironment('REVENUECAT_IOS_KEY');
+    const iosKey = String.fromEnvironment('REVENUECAT_IOS_KEY');
+    const androidKey = String.fromEnvironment('REVENUECAT_ANDROID_KEY');
+    final isIOS = !kIsWeb && Platform.isIOS;
+    final isAndroid = !kIsWeb && Platform.isAndroid;
+    final key = resolveSdkKey(
+      isWeb: kIsWeb,
+      isIOS: isIOS,
+      isAndroid: isAndroid,
+      iosKey: iosKey,
+      androidKey: androidKey,
+    );
     return RevenueCatStorePurchases(
-      available: !kIsWeb && Platform.isIOS && key.trim().startsWith('appl_'),
-      client: SdkRevenueCatClient(key.trim()),
+      available: key != null,
+      client: SdkRevenueCatClient(key ?? '', isAndroid: isAndroid),
     );
   }
 
@@ -108,7 +147,7 @@ class RevenueCatStorePurchases implements StorePurchases {
       }
       final withTrial = [
         for (final p in chosen.values)
-          if (p.freeTrial != null) p.productId,
+          if (p.freeTrial != null && !p.trialConfirmed) p.productId,
       ];
       Set<String> eligible;
       try {
@@ -127,7 +166,9 @@ class RevenueCatStorePurchases implements StorePurchases {
           planKey: StoreOffer(
             planKey: planKey,
             priceString: p.priceString,
-            trial: eligible.contains(p.productId) ? p.freeTrial : null,
+            trial: (p.trialConfirmed || eligible.contains(p.productId))
+                ? p.freeTrial
+                : null,
           ),
       };
     });
@@ -173,9 +214,11 @@ class RevenueCatStorePurchases implements StorePurchases {
 
 /// The real SDK behind [RevenueCatClient].
 class SdkRevenueCatClient implements RevenueCatClient {
-  SdkRevenueCatClient(this._apiKey);
+  SdkRevenueCatClient(this._apiKey, {bool isAndroid = false})
+      : _isAndroid = isAndroid;
 
   final String _apiKey;
+  final bool _isAndroid;
   final Map<String, Package> _packages = {};
 
   static const _otherAccountCodes = {
@@ -205,20 +248,39 @@ class SdkRevenueCatClient implements RevenueCatClient {
         _ => null,
       };
 
-  static StoreTrial? _freeTrial(StoreProduct product) {
+  static StoreTrialUnit? _trialUnit(PeriodUnit unit) => switch (unit) {
+        PeriodUnit.day => StoreTrialUnit.day,
+        PeriodUnit.week => StoreTrialUnit.week,
+        PeriodUnit.month => StoreTrialUnit.month,
+        PeriodUnit.year => StoreTrialUnit.year,
+        PeriodUnit.unknown => null,
+      };
+
+  static StoreTrial? _iosFreeTrial(StoreProduct product) {
     final intro = product.introductoryPrice;
     if (intro == null || intro.price != 0 || intro.periodNumberOfUnits < 1) {
       return null;
     }
-    final unit = switch (intro.periodUnit) {
-      PeriodUnit.day => StoreTrialUnit.day,
-      PeriodUnit.week => StoreTrialUnit.week,
-      PeriodUnit.month => StoreTrialUnit.month,
-      PeriodUnit.year => StoreTrialUnit.year,
-      PeriodUnit.unknown => null,
-    };
+    final unit = _trialUnit(intro.periodUnit);
     if (unit == null) return null;
     return StoreTrial(unit: unit, count: intro.periodNumberOfUnits);
+  }
+
+  @visibleForTesting
+  static StoreTrial? androidFreeTrial(StoreProduct product) {
+    final free = product.defaultOption?.freePhase;
+    final period = free?.billingPeriod;
+    if (free == null ||
+        period == null ||
+        free.price.amountMicros != 0 ||
+        period.value < 1) {
+      return null;
+    }
+    final cycles = free.billingCycleCount ?? 1;
+    if (cycles < 1) return null;
+    final unit = _trialUnit(period.unit);
+    if (unit == null) return null;
+    return StoreTrial(unit: unit, count: period.value * cycles);
   }
 
   @override
@@ -232,11 +294,14 @@ class SdkRevenueCatClient implements RevenueCatClient {
       if (months == null) continue;
       final product = package.storeProduct;
       _packages[product.identifier] = package;
+      final trial =
+          _isAndroid ? androidFreeTrial(product) : _iosFreeTrial(product);
       products.add(RevenueCatProduct(
         productId: product.identifier,
         periodMonths: months,
         priceString: product.priceString,
-        freeTrial: _freeTrial(product),
+        freeTrial: trial,
+        trialConfirmed: _isAndroid && trial != null,
       ));
     }
     return products;

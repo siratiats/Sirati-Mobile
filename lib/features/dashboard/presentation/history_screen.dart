@@ -17,6 +17,7 @@ import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_segmented_control.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
 import 'package:sirati/shared/widgets/loading/app_async_body.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
@@ -40,12 +41,10 @@ class HistoryScreen extends ConsumerWidget {
         // Zero under reduced motion, so the pages jump with the thumb.
         animationDuration: AppSegmentedTabBar.pageDuration(context),
         child: Scaffold(
+          extendBodyBehindAppBar: true,
           backgroundColor: c.groupedBackground,
-          appBar: AppBar(
+          appBar: GlassAppBar(
             title: Text(l10n.dashboardHistory),
-            backgroundColor: c.groupedBackground,
-            surfaceTintColor: c.groupedBackground,
-            scrolledUnderElevation: 0,
             automaticallyImplyLeading: Navigator.of(context).canPop(),
             actions: [
               IconButton(
@@ -106,6 +105,7 @@ class _HistoryTab<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final english = AppLocale.isEnglish(context);
+    final topInset = MediaQuery.paddingOf(context).top;
     return AppAsyncBody<HistoryPage<T>>(
       snapshot: value.toSnapshot(),
       english: english,
@@ -113,9 +113,14 @@ class _HistoryTab<T> extends StatelessWidget {
       errorMessage: (error) => error is ApiException
           ? error.displayMessage
           : AppLocalizations.of(context).dashboardHistoryLoadFailed,
-      loading: const ListScreenSkeleton(
+      loading: ListScreenSkeleton(
         itemCount: 5,
-        padding: EdgeInsets.all(AppSpacing.md),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          topInset + AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+        ),
       ),
       builder: (page) {
         final items = page.items;
@@ -130,14 +135,21 @@ class _HistoryTab<T> extends StatelessWidget {
                     child: ConstrainedBox(
                       constraints:
                           BoxConstraints(minHeight: constraints.maxHeight),
-                      child: empty,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: topInset),
+                        child: empty,
+                      ),
                     ),
                   ),
                 )
               : ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(AppSpacing.lg,
-                      AppSpacing.md, AppSpacing.lg, AppSpacing.xxl),
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    topInset + AppSpacing.md,
+                    AppSpacing.lg,
+                    AppSpacing.xxl,
+                  ),
                   children: [
                     if (headerWidget != null)
                       Padding(

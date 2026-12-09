@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:sirati/core/l10n/remote_l10n.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
@@ -105,10 +106,14 @@ class AppButton extends StatelessWidget {
               : Icon(icon, size: 18, color: foreground),
         if (isLoading || icon != null) const SizedBox(width: AppSpacing.xs),
         Flexible(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: style.copyWith(color: foreground),
+          child: MotionMorph(
+            morphKey: label,
+            pop: false,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: style.copyWith(color: foreground),
+            ),
           ),
         ),
       ],
@@ -137,13 +142,36 @@ class AppButton extends StatelessWidget {
           child: child,
         );
       case AppButtonVariant.secondary:
-        // Grey filled capsule on the page's fill, no outline (iOS 26).
-        button = OutlinedButton(
+        final disabled = !enabled && !isLoading;
+        final secondaryButton = OutlinedButton(
           onPressed: enabled ? onPressed : null,
-          style: AppTheme.secondaryButtonStyle(c, PageSurface.fillOf(context))
-              .copyWith(minimumSize: WidgetStatePropertyAll(minSize)),
+          style: OutlinedButton.styleFrom(
+            minimumSize: minSize,
+            backgroundColor: disabled
+                ? PageSurface.fillOf(context)
+                : Colors.transparent, // ignore: hardcoded_color -- transparent fill inside GlassSurface
+            disabledBackgroundColor: disabled
+                ? PageSurface.fillOf(context)
+                : Colors.transparent, // ignore: hardcoded_color -- transparent fill inside GlassSurface
+            side: disabled ? BorderSide(color: c.outline) : BorderSide.none,
+            shape: const StadiumBorder(),
+            foregroundColor: c.primaryInk,
+            disabledForegroundColor:
+                isLoading ? c.primaryInk : c.textSecondary,
+          ),
           child: child,
         );
+        // Frosted Liquid Glass capsule with hairline rim and soft lift (iOS 26)
+        // when enabled or loading; neutral filled capsule when disabled so it
+        // stays visible on light surfaces.
+        button = disabled
+            ? secondaryButton
+            : GlassSurface(
+                borderRadius: BorderRadius.circular(999),
+                elevated: enabled,
+                showBorder: true,
+                child: secondaryButton,
+              );
       case AppButtonVariant.text:
         button = TextButton(
           onPressed: enabled ? onPressed : null,

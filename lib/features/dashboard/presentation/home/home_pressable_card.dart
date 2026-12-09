@@ -101,11 +101,11 @@ class _HomePressableCardState extends State<HomePressableCard> {
       ],
     );
 
-    // Press: down quickly, back with a small spring overshoot.
+    // Press: down quickly, release crisply with exponential ease-out.
     card = AnimatedScale(
       scale: _pressed && !reduce ? HomePressableCard.pressedScale : 1,
       duration: _pressed ? MotionDurations.press : MotionDurations.medium,
-      curve: _pressed ? MotionCurves.standard : MotionCurves.pop,
+      curve: _pressed ? MotionCurves.standard : MotionCurves.expoOut,
       child: card,
     );
 

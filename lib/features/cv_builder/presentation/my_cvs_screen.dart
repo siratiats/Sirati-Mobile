@@ -39,6 +39,9 @@ import 'package:sirati/shared/widgets/sirati_refresh_indicator.dart';
 class MyCvsScreen extends ConsumerStatefulWidget {
   const MyCvsScreen({super.key});
 
+  /// Frosted glass card key for the living empty state (0 saved CVs).
+  static const emptyGlassKey = MyCvsEmptyCard.glassKey;
+
   @override
   ConsumerState<MyCvsScreen> createState() => _MyCvsScreenState();
 }
@@ -349,6 +352,7 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
   /// one bell at a time for screen readers.
   Widget _slimHeader(BuildContext context, CvList data) {
     final reduce = MotionSettings.reduce(context);
+    final c = context.sirati;
     return ValueListenableBuilder<bool>(
       valueListenable: _slim,
       builder: (context, slim, _) => AnimatedSwitcher(
@@ -365,11 +369,20 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
           ),
         ),
         child: slim
-            ? MyCvsSlimHeader(
-                title: _title(context, data),
-                unreadCount: SessionCache.instance.unreadCount,
-                onNotifications: () =>
-                    Navigator.of(context).pushNamed(AppRoutes.notifications),
+            ? DecoratedBox(
+                key: const ValueKey('my-cvs-slim-glass-bar'),
+                decoration: BoxDecoration(
+                  boxShadow: c.glassShadow,
+                  border: Border(
+                    bottom: BorderSide(color: c.glassEdge, width: 0.5),
+                  ),
+                ),
+                child: MyCvsSlimHeader(
+                  title: _title(context, data),
+                  unreadCount: SessionCache.instance.unreadCount,
+                  onNotifications: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.notifications),
+                ),
               )
             : const SizedBox(width: double.infinity),
       ),
@@ -438,9 +451,12 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
         if (items.isEmpty) {
           return shell(Padding(
             padding: gutter,
-            child: MyCvsEmptyCard(
-              onCreate: _openGenerator,
-              onUpload: () => _openScan(upload: true),
+            child: MotionReveal(
+              order: 1,
+              child: MyCvsEmptyCard(
+                onCreate: _openGenerator,
+                onUpload: () => _openScan(upload: true),
+              ),
             ),
           ));
         }

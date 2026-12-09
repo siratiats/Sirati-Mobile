@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/core/utils/app_locale.dart';
+import 'package:sirati/core/utils/latin_digits.dart';
 import 'package:sirati/features/settings/application/settings_controllers.dart';
 import 'package:sirati/features/settings/domain/profile_update.dart';
 import 'package:sirati/features/settings/presentation/avatar_crop_screen.dart';
@@ -20,6 +22,8 @@ import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_list_tile.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/app_sheet.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
 import 'package:sirati/shared/widgets/form_fields.dart';
 import 'package:sirati/shared/widgets/form_reveal.dart';
@@ -31,6 +35,8 @@ import 'package:sirati/shared/widgets/submit_button.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
+
+  static const completionRingKey = ValueKey('profile-completion-ring');
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -176,55 +182,98 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  Widget _photo(AuthUser? user) {
+  double _completionProgress({
+    required AuthUser? user,
+    required AuthUser? cached,
+    required bool isOther,
+  }) {
+    final hasName = _nameCtrl.text.trim().isNotEmpty;
+    final hasPhone = _phoneCtrl.text.trim().isNotEmpty ||
+        (cached?.phone ?? user?.phone ?? '').trim().isNotEmpty;
+    final hasLocation = _locationCtrl.text.trim().isNotEmpty;
+    final hasJobTitle = isOther
+        ? _otherCtrl.text.trim().isNotEmpty
+        : (_selectedId != null || _otherCtrl.text.trim().isNotEmpty);
+    final url = cached?.avatarUrl ?? user?.avatarUrl;
+    final hasAvatar = url != null && url.trim().isNotEmpty;
+
+    var filled = 0;
+    if (hasName) filled++;
+    if (hasPhone) filled++;
+    if (hasLocation) filled++;
+    if (hasJobTitle) filled++;
+    if (hasAvatar) filled++;
+    return filled / 5.0;
+  }
+
+  Widget _photo(AuthUser? user, {required bool isOther}) {
     final c = context.sirati;
     final l10n = AppLocalizations.of(context);
-    return ValueListenableBuilder<AuthUser?>(
-      valueListenable: SessionCache.instance.user,
-      builder: (context, cached, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _nameCtrl,
+        _otherCtrl,
+        _phoneCtrl,
+        _locationCtrl,
+        SessionCache.instance.user,
+      ]),
+      builder: (context, _) {
+        final cached = SessionCache.instance.user.value;
         final url = cached?.avatarUrl ?? user?.avatarUrl;
         final hasPhoto = url != null && url.isNotEmpty;
+        final progress = _completionProgress(
+          user: user,
+          cached: cached,
+          isOther: isOther,
+        );
         return Column(
           children: [
-            Semantics(
-              button: true,
-              label: l10n.settingsPhotoChange,
-              child: InkResponse(
-                key: photoKey,
-                onTap: () => unawaited(_changePhoto(hasPhoto: hasPhoto)),
-                radius: 56,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    ProfilePhoto(
-                      url: url,
-                      name: _nameCtrl.text,
-                      size: 96,
-                      premium: (cached ?? user)?.subscriptionStatus.isPremium ??
-                          false,
-                    ),
-                    if (_photoBusy)
-                      const Positioned.fill(
-                        child: Center(child: CircularProgressIndicator()),
-                      ),
-                    PositionedDirectional(
-                      bottom: 0,
-                      end: 0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: c.primary,
-                          shape: BoxShape.circle,
-                          border:
-                              Border.all(color: c.groupedBackground, width: 2),
+            _ProfileCompletionRing(
+              key: ProfileScreen.completionRingKey,
+              progress: progress,
+              child: PressScale(
+                enabled: !_photoBusy,
+                child: Semantics(
+                  button: true,
+                  label: l10n.settingsPhotoChange,
+                  child: InkResponse(
+                    key: photoKey,
+                    onTap: () => unawaited(_changePhoto(hasPhoto: hasPhoto)),
+                    radius: 56,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        ProfilePhoto(
+                          url: url,
+                          name: _nameCtrl.text,
+                          size: 96,
+                          premium:
+                              (cached ?? user)?.subscriptionStatus.isPremium ??
+                                  false,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: Icon(Icons.photo_camera_rounded,
-                              size: 16, color: c.onPrimary),
+                        if (_photoBusy)
+                          const Positioned.fill(
+                            child: Center(child: CircularProgressIndicator()),
+                          ),
+                        PositionedDirectional(
+                          bottom: 0,
+                          end: 0,
+                          child: GlassSurface(
+                            borderRadius: BorderRadius.circular(999),
+                            elevated: false,
+                            child: Padding(
+                              padding: const EdgeInsets.all(7),
+                              child: Icon(
+                                Icons.photo_camera_rounded,
+                                size: 16,
+                                color: c.primaryInk,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -314,12 +363,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final titlesAsync = ref.watch(jobTitlesProvider);
     final saving = ref.watch(profileSaveProvider);
     final cached = SessionCache.instance.user.value;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
 
     Widget body;
     if (userAsync.isLoading && !userAsync.hasValue && cached == null) {
-      body = const Padding(
-        padding: EdgeInsets.all(AppSpacing.lg),
-        child: AppSkeletonScope(
+      body = Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          topInset + AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
+        child: const AppSkeletonScope(
           child: Column(
             children: [
               AppSkeleton(height: 54, radius: 14),
@@ -331,13 +386,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
     } else if (userAsync.hasError && !userAsync.hasValue && cached == null) {
       final error = userAsync.error;
-      body = AppErrorState(
-        english: en,
-        message: error is ApiException
-            ? error.displayMessage
-            : l10n.settingsProfileLoadFailed,
-        onRetry: () => ref.invalidate(settingsUserProvider),
-        exception: error is ApiException ? error : null,
+      body = Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: AppErrorState(
+          english: en,
+          message: error is ApiException
+              ? error.displayMessage
+              : l10n.settingsProfileLoadFailed,
+          onRetry: () => ref.invalidate(settingsUserProvider),
+          exception: error is ApiException ? error : null,
+        ),
       );
     } else {
       final user = userAsync.value ?? cached;
@@ -375,10 +433,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       body = Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xxl),
+          padding: EdgeInsets.fromLTRB(
+              AppSpacing.lg, topInset + AppSpacing.md, AppSpacing.lg, AppSpacing.xxl),
           children: [
-            _photo(user),
+            _photo(user, isOther: isOther),
             const SizedBox(height: AppSpacing.lg),
             label(l10n.settingsProfileFullNameLabel),
             AppTextFormField(
@@ -527,11 +585,136 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     // inset cards of the design.
     return GroupedSurface(
       child: Scaffold(
-        appBar: AppBar(
+        extendBodyBehindAppBar: true,
+        appBar: GlassAppBar(
           title: Text(l10n.settingsProfileTitle),
         ),
         body: body,
       ),
     );
   }
+}
+
+/// Live animated progress ring framing the profile photo with a Latin-digits
+/// percentage pill underneath. Snaps immediately under [MotionSettings.reduce].
+class _ProfileCompletionRing extends StatelessWidget {
+  const _ProfileCompletionRing({
+    super.key,
+    required this.progress,
+    required this.child,
+  });
+
+  final double progress;
+  final Widget child;
+
+  static const _ringSize = 114.0;
+  static const _strokeWidth = 4.5;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final reduce = MotionSettings.reduce(context);
+    final clamped = progress.clamp(0.0, 1.0);
+    final isComplete = clamped >= 1.0;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: clamped),
+      duration: reduce ? Duration.zero : MotionDurations.scoreBar,
+      curve: MotionCurves.expoOut,
+      builder: (context, value, avatarChild) {
+        final percent = (value * 100).round().clamp(0, 100);
+        final pillFill = isComplete ? c.successLight : c.primaryLight;
+        final pillInk = isComplete ? c.onSuccessContainer : c.primaryInk;
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: _ringSize,
+              child: CustomPaint(
+                painter: _CompletionRingPainter(
+                  progress: value,
+                  trackColor: c.borderStrong,
+                  progressColor: isComplete ? c.success : c.primary,
+                  strokeWidth: _strokeWidth,
+                ),
+                child: Center(child: avatarChild),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: pillFill,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xxs,
+                ),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    '${latinDigits('$percent')}%',
+                    style: AppTypography.of(
+                      context,
+                      AppTypography.labelMd,
+                      color: pillInk,
+                    ).copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+class _CompletionRingPainter extends CustomPainter {
+  const _CompletionRingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.progressColor,
+    required this.strokeWidth,
+  });
+
+  final double progress;
+  final Color trackColor;
+  final Color progressColor;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = (size.shortestSide - strokeWidth) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
+    if (sweep <= 0.001) return;
+
+    final progressPaint = Paint()
+      ..color = progressColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, -math.pi / 2, sweep, false, progressPaint);
+  }
+
+  @override
+  bool shouldRepaint(_CompletionRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.progressColor != progressColor ||
+      oldDelegate.strokeWidth != strokeWidth;
 }

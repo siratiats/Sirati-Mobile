@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sirati/features/jobs/domain/job_news_filters.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/liquid_glass_lens.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
 /// Label for a region key from [JobNewsFilters.regions].
@@ -137,9 +141,40 @@ class _FilterPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.sirati;
     final reduce = MotionSettings.reduce(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final fill = selected ? c.primaryLight : PageSurface.fillOf(context);
     final fg = AppTheme.chipLabelColor(c)
         .resolve({if (selected) WidgetState.selected});
+
+    final pillContent = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MotionMorph(
+              morphKey: selected,
+              pop: false,
+              child: Icon(
+                selected ? Icons.check_rounded : icon,
+                size: 18,
+                color: selected ? fg : _legibleTint(c, fill),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                color: fg,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
 
     return Semantics(
       button: true,
@@ -150,8 +185,14 @@ class _FilterPill extends StatelessWidget {
           color: fill,
           animationDuration: reduce ? Duration.zero : MotionDurations.fast,
           shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: onTap,
+            onTap: () {
+              if (!selected && !reduce) {
+                unawaited(HapticFeedback.selectionClick());
+              }
+              onTap();
+            },
             customBorder: const StadiumBorder(),
             // The darker fill is the feedback; no ripple.
             splashFactory: NoSplash.splashFactory,
@@ -160,36 +201,36 @@ class _FilterPill extends StatelessWidget {
                   ? c.pressOverlay(fill)
                   : fill.withValues(alpha: 0),
             ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    MotionMorph(
-                      morphKey: selected,
-                      pop: false,
-                      child: Icon(
-                        selected ? Icons.check_rounded : icon,
-                        size: 18,
-                        color: selected ? fg : _legibleTint(c, fill),
+            child: selected
+                ? LiquidGlassLens(
+                    fill: Colors.transparent, // ignore: hardcoded_color -- transparent chip fill inside lens
+                    borderRadius: AppRadius.capsuleAll,
+                    borderColor: isDark
+                        ? c.primaryInk.withValues(alpha: 0.45)
+                        : c.glassSpecularTop,
+                    child: pillContent,
+                  )
+                : Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned(
+                        top: 0.5,
+                        left: 12,
+                        right: 12,
+                        child: IgnorePointer(
+                          child: Container(
+                            height: 1,
+                            decoration: BoxDecoration(
+                              color: Colors.white // ignore: hardcoded_color -- optical top specular hairline
+                                  .withValues(alpha: isDark ? 0.14 : 0.65),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w600,
-                        color: fg,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+                      pillContent,
+                    ],
+                  ),
           ),
         ),
       ),

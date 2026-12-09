@@ -123,15 +123,26 @@ void main() {
                   PageSurface.fillOf(
                       tester.element(find.byKey(SkillChipsSelector.cardKey))));
               final selected = tester
-                  .widget<Container>(
+                  .widget<AnimatedContainer>(
                       find.byKey(const ValueKey('selected_skill_0')))
                   .decoration! as BoxDecoration;
               expect(selected.border, isNull);
+              expect(selected.boxShadow, isNull);
               expect(selected.borderRadius, AppRadius.capsuleAll);
-              for (final chip
-                  in tester.widgetList<ActionChip>(find.byType(ActionChip))) {
-                expect(chip.side, BorderSide.none);
-                expect(chip.shape, isA<StadiumBorder>());
+              final suggestedPills = tester
+                  .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+                  .where((w) =>
+                      w.key is ValueKey<String> &&
+                      (w.key! as ValueKey<String>)
+                          .value
+                          .startsWith('suggested_skill_'))
+                  .toList();
+              expect(suggestedPills, isNotEmpty);
+              for (final pill in suggestedPills) {
+                final decoration = pill.decoration! as BoxDecoration;
+                expect(decoration.border, isNull);
+                expect(decoration.boxShadow, isNull);
+                expect(decoration.borderRadius, AppRadius.capsuleAll);
               }
               final field = find.descendant(
                   of: find.byKey(SkillChipsSelector.cardKey),

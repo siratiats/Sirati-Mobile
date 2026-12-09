@@ -4,6 +4,7 @@ import 'package:sirati/core/network/api_config.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/language_toggle.dart';
 
 class PrivacyPolicyScreen extends StatelessWidget {
@@ -13,10 +14,13 @@ class PrivacyPolicyScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+
     // iOS 26 grouped page: each policy part is a grouped section.
     return GroupedSurface(
         child: Scaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: true,
+      appBar: GlassAppBar(
         title: Text(l10n.settingsPrivacyTitle),
         actions: const [
           Padding(
@@ -26,7 +30,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        padding: EdgeInsets.fromLTRB(20, topInset + 20, 20, 32),
         children: [
           _Section(
             title: l10n.settingsPrivacyCollectTitle,

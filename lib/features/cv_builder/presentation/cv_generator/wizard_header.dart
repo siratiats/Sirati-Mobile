@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
 /// Step titles in wizard order.
@@ -19,13 +23,13 @@ const wizardStepIcons = [
   Icons.school_rounded,
 ];
 
-/// The calm step header: the step title with "Step X of N", a thin teal
-/// progress line, and the tappable step dots. Only completed steps (and the
+/// The frosted-glass step header: the step title with "Step X of N", a
+/// smoothly animating continuous teal progress line, and the tappable step
+/// dots with morphing completion checkmarks. Only completed steps (and the
 /// current one) can be jumped to.
 ///
-/// It sits straight on the page (no band of its own). While the keyboard is
-/// open the dot row folds away, so the fields and the footer keep the room
-/// on a small phone; the title, count and progress stay.
+/// While the keyboard is open the dot row folds away, so the fields and the
+/// footer keep the room on a small phone; the title, count and progress stay.
 class WizardHeader extends StatelessWidget {
   const WizardHeader({
     super.key,
@@ -54,6 +58,9 @@ class WizardHeader extends StatelessWidget {
   /// Height kept for the step's content below the header before the dot row
   /// is shown.
   static const minContentHeight = 160.0;
+
+  /// Key of the frosted glass container wrapping the step header.
+  static const glassKey = ValueKey('wizard-header-glass');
 
   /// Key of the announced title + count line.
   static const statusKey = ValueKey('wizard-step-status');
@@ -92,68 +99,84 @@ class WizardHeader extends StatelessWidget {
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: keyboardOpen ? maxChromeTextScale : double.infinity,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-        // With a height limit (the wizard gives one), the dot row shows only
-        // when it fits and still leaves [minContentHeight] for the step: at
-        // large text on a small phone it steps aside instead of overflowing.
-        child: LayoutBuilder(
-          builder: (context, constraints) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // One announcement per step change: "Step 2 of 4, Skills".
-              Semantics(
-                key: statusKey,
-                container: true,
-                liveRegion: true,
-                label: '$count, ${steps[step]}',
-                child: ExcludeSemantics(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          steps[step],
-                          // While typing the header is one line; the full title
-                          // is in the announced label.
-                          maxLines: keyboardOpen ? 1 : null,
-                          overflow: keyboardOpen ? TextOverflow.ellipsis : null,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: c.textPrimary,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+        child: GlassSurface(
+          key: glassKey,
+          borderRadius: AppRadius.cardAll,
+          elevated: false,
+          showBorder: true,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              14,
+              keyboardOpen ? 8 : 12,
+              14,
+              keyboardOpen ? 8 : 12,
+            ),
+            // With a height limit (the wizard gives one), the dot row shows only
+            // when it fits and still leaves [minContentHeight] for the step: at
+            // large text on a small phone it steps aside instead of overflowing.
+            child: LayoutBuilder(
+              builder: (context, constraints) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // One announcement per step change: "Step 2 of 4, Skills".
+                  Semantics(
+                    key: statusKey,
+                    container: true,
+                    liveRegion: true,
+                    label: '$count, ${steps[step]}',
+                    child: ExcludeSemantics(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              steps[step],
+                              // While typing the header is one line; the full title
+                              // is in the announced label.
+                              maxLines: keyboardOpen ? 1 : null,
+                              overflow:
+                                  keyboardOpen ? TextOverflow.ellipsis : null,
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: c.textPrimary,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      // Flexible: at large text the count wraps instead of
-                      // pushing the row past the edge.
-                      Flexible(
-                        child: Text(
-                          count,
-                          textAlign: TextAlign.end,
-                          maxLines: keyboardOpen ? 1 : null,
-                          overflow: keyboardOpen ? TextOverflow.ellipsis : null,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: c.textSecondary,
+                          const SizedBox(width: 12),
+                          // Flexible: at large text the count wraps instead of
+                          // pushing the row past the edge.
+                          Flexible(
+                            child: Text(
+                              count,
+                              textAlign: TextAlign.end,
+                              maxLines: keyboardOpen ? 1 : null,
+                              overflow:
+                                  keyboardOpen ? TextOverflow.ellipsis : null,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: c.textSecondary,
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  WizardProgressBar(progress: progress),
+                  if (constraints.hasBoundedHeight)
+                    Flexible(
+                      child: _FitOrHide(reserve: minContentHeight, child: dots),
+                    )
+                  else
+                    dots,
+                ],
               ),
-              const SizedBox(height: 10),
-              WizardProgressBar(progress: progress),
-              if (constraints.hasBoundedHeight)
-                Flexible(
-                  child: _FitOrHide(reserve: minContentHeight, child: dots),
-                )
-              else
-                dots,
-            ],
+            ),
           ),
         ),
       ),
@@ -251,7 +274,7 @@ class _Connector extends StatelessWidget {
             : TweenAnimationBuilder<double>(
                 tween: Tween<double>(end: target),
                 duration: MotionDurations.medium,
-                curve: MotionCurves.state,
+                curve: MotionCurves.expoOut,
                 builder: (_, value, __) => fill(value),
               ),
       ),
@@ -280,12 +303,19 @@ class _StepDot extends StatelessWidget {
     return PressScale(
       enabled: canJump,
       child: GestureDetector(
-        onTap: canJump && !active ? () => onTap(index) : null,
+        onTap: canJump && !active
+            ? () {
+                if (!MotionSettings.reduce(context)) {
+                  unawaited(HapticFeedback.selectionClick());
+                }
+                onTap(index);
+              }
+            : null,
         child: AnimatedContainer(
           duration: MotionSettings.reduce(context)
               ? Duration.zero
               : MotionDurations.medium,
-          curve: MotionCurves.state,
+          curve: MotionCurves.expoOut,
           width: 32,
           height: 32,
           decoration: BoxDecoration(
@@ -314,42 +344,23 @@ class _StepDot extends StatelessWidget {
   }
 }
 
-/// Thin progress fill that grows from the start edge (left in LTR, right in
-/// RTL) and animates between steps.
-class WizardProgressBar extends StatefulWidget {
+/// Thin continuous progress fill that grows from the start edge (left in LTR,
+/// right in RTL) and smoothly animates between steps on [MotionCurves.expoOut].
+class WizardProgressBar extends StatelessWidget {
   const WizardProgressBar({super.key, required this.progress});
 
   final double progress;
 
   @override
-  State<WizardProgressBar> createState() => _WizardProgressBarState();
-}
-
-class _WizardProgressBarState extends State<WizardProgressBar> {
-  /// Stable tween so rebuilds do not restart; begin tracks last settled value.
-  late Tween<double> _tween =
-      Tween<double>(begin: 0, end: widget.progress.clamp(0.0, 1.0));
-
-  @override
-  void didUpdateWidget(covariant WizardProgressBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final next = widget.progress.clamp(0.0, 1.0);
-    final prev = oldWidget.progress.clamp(0.0, 1.0);
-    if (next != prev) {
-      _tween = Tween<double>(begin: prev, end: next);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final target = widget.progress.clamp(0.0, 1.0);
+    final target = progress.clamp(0.0, 1.0);
     final reduce = MotionSettings.reduce(context);
 
     Widget fill(double factor) {
       return Align(
         alignment: AlignmentDirectional.centerStart,
         child: FractionallySizedBox(
-          widthFactor: factor,
+          widthFactor: factor.clamp(0.0, 1.0),
           heightFactor: 1,
           // primaryInk: the teal that keeps 3:1 on the track in both themes.
           child: ColoredBox(color: context.sirati.primaryInk),
@@ -367,11 +378,9 @@ class _WizardProgressBarState extends State<WizardProgressBar> {
           child: reduce
               ? fill(target)
               : TweenAnimationBuilder<double>(
-                  // Key forces a new controller when the target step changes.
-                  key: ValueKey(target),
-                  tween: _tween,
+                  tween: Tween<double>(end: target),
                   duration: MotionDurations.slow,
-                  curve: MotionCurves.state,
+                  curve: MotionCurves.expoOut,
                   builder: (context, value, _) => fill(value),
                 ),
         ),

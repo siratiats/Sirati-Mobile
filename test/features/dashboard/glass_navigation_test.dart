@@ -121,7 +121,11 @@ Rect _pill(WidgetTester tester) =>
 
 /// The selected tab's icon, as laid out now.
 Rect _selectedIcon(WidgetTester tester) => tester.getRect(find.descendant(
-      of: find.byKey(DashboardNavigationBar.pillKey),
+      of: find.descendant(
+        of: find.byType(DashboardNavigationBar),
+        matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.selected == true),
+      ),
       matching: find.byType(LivelyIcon),
     ));
 
@@ -191,10 +195,18 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('the pill moves to a tapped tab in one frame, nothing slides',
+    testWidgets(
+        'the pill glides smoothly to a tapped tab and snaps under reduced motion',
         (tester) async {
       await _pump(tester, const _Shell(itemCount: 3));
       const order = DashboardNavigationBar.order;
+      for (var to = 1; to < order.length; to++) {
+        await tester.tap(_icons.at(to));
+        await tester.pumpAndSettle();
+        expect(_pillHoldsIcon(tester), isTrue);
+      }
+
+      await _pump(tester, const _Shell(itemCount: 3), disableAnimations: true);
       for (var to = 1; to < order.length; to++) {
         await tester.tap(_icons.at(to));
         await tester.pump();

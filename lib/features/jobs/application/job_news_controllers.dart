@@ -1,7 +1,51 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/features/jobs/domain/job_news_feed.dart';
 import 'package:sirati/features/jobs/domain/job_news_filters.dart';
 import 'package:sirati/shared/services/mobile_content_service_provider.dart';
+
+/// Selected job in the Expanded Master-Detail split view, along with whether a
+/// smart job notification requested promoting the "Tailor my CV" primary CTA.
+@immutable
+class JobNewsSelection {
+  const JobNewsSelection({
+    required this.jobId,
+    this.emphasizeTailorCv = false,
+  });
+
+  final int jobId;
+  final bool emphasizeTailorCv;
+
+  @override
+  bool operator ==(Object other) =>
+      other is JobNewsSelection &&
+      other.jobId == jobId &&
+      other.emphasizeTailorCv == emphasizeTailorCv;
+
+  @override
+  int get hashCode => Object.hash(jobId, emphasizeTailorCv);
+}
+
+/// Shared Master-Detail selection so smart job notifications and list taps
+/// keep the Jobs detail pane synchronized on Expanded (`>= 840dp`) screens.
+final jobNewsSelectionProvider =
+    NotifierProvider<JobNewsSelectionController, JobNewsSelection?>(
+  JobNewsSelectionController.new,
+);
+
+class JobNewsSelectionController extends Notifier<JobNewsSelection?> {
+  @override
+  JobNewsSelection? build() => null;
+
+  void select(int jobId, {bool emphasizeTailorCv = false}) {
+    state = JobNewsSelection(
+      jobId: jobId,
+      emphasizeTailorCv: emphasizeTailorCv,
+    );
+  }
+
+  void clear() => state = null;
+}
 
 /// Chip / search selections for the job-news list.
 final jobNewsFiltersProvider =

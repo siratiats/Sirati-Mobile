@@ -9,6 +9,7 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/app_button.dart';
 import 'package:sirati/shared/widgets/components/app_card.dart';
 import 'package:sirati/shared/widgets/components/app_input.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/form_fields.dart';
 
 import '../../support/contrast_probe.dart';
@@ -213,7 +214,6 @@ void main() {
           ('Save', c.primary),
           ('Go', c.primary),
           ('Delete', c.error),
-          ('Preview', fill),
           ('Locked', fill),
           ('Themed', fill),
         ]) {
@@ -221,8 +221,10 @@ void main() {
           expect(m.color, color, reason: '"$text" fill ($label)');
           expect(m.shape, isA<StadiumBorder>(),
               reason: '"$text" is a capsule ($label)');
-          expect((m.shape! as StadiumBorder).side, BorderSide.none,
-              reason: '"$text" has no outline ($label)');
+          final expectedSide =
+              text == 'Locked' ? BorderSide(color: c.outline) : BorderSide.none;
+          expect((m.shape! as StadiumBorder).side, expectedSide,
+              reason: '"$text" outline ($label)');
           final button = find
               .ancestor(
                 of: find.text(text),
@@ -232,6 +234,35 @@ void main() {
           expect(tester.getSize(button).height,
               greaterThanOrEqualTo(AppTouchTarget.min));
         }
+
+        // Enabled secondary ('Preview') wraps OutlinedButton in GlassSurface.
+        expect(
+          find.ancestor(
+              of: find.text('Preview'), matching: find.byType(GlassSurface)),
+          findsOneWidget,
+          reason: '"Preview" has GlassSurface ($label)',
+        );
+        expect(
+          find.ancestor(
+              of: find.text('Locked'), matching: find.byType(GlassSurface)),
+          findsNothing,
+          reason: '"Locked" must not use GlassSurface ($label)',
+        );
+        final previewMaterial = materialOf('Preview');
+        expect(previewMaterial.color, Colors.transparent,
+            reason: '"Preview" inner fill ($label)');
+        expect(previewMaterial.shape, isA<StadiumBorder>(),
+            reason: '"Preview" is a capsule ($label)');
+        expect((previewMaterial.shape! as StadiumBorder).side, BorderSide.none,
+            reason: '"Preview" has no outline ($label)');
+        final previewButton = find
+            .ancestor(
+              of: find.text('Preview'),
+              matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+            )
+            .first;
+        expect(tester.getSize(previewButton).height,
+            greaterThanOrEqualTo(AppTouchTarget.min));
         expectAllTextAa('buttons $label');
       });
 

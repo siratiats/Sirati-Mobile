@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/routing/fade_through_page_route.dart';
@@ -19,6 +21,7 @@ import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/submit_button.dart';
@@ -67,13 +70,24 @@ class _JobMatchScreenState extends ConsumerState<JobMatchScreen> {
       jobMatchControllerProvider.select((s) => s.match != null),
     );
 
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+
     return GroupedSurface(
       child: Scaffold(
-        appBar: AppBar(title: Text(l.jobMatchTitle)),
+        extendBodyBehindAppBar: true,
+        appBar: GlassAppBar(title: Text(l.jobMatchTitle)),
         body: entitlement.when(
           skipLoadingOnRefresh: false,
           // The form's own shape while access is checked, not a spinner.
-          loading: () => const ListScreenSkeleton(itemCount: 4),
+          loading: () => ListScreenSkeleton(
+            itemCount: 4,
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              topInset + AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+            ),
+          ),
           error: (_, __) => _GateView(
             icon: Icons.cloud_off_rounded,
             title: l.jobMatchEntitlementLoadFailed,
@@ -143,9 +157,9 @@ class _JobMatchScreenState extends ConsumerState<JobMatchScreen> {
     final remaining = access.remaining;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
-        AppSpacing.md,
+        MediaQuery.paddingOf(context).top + kToolbarHeight + AppSpacing.md,
         AppSpacing.lg,
         AppSpacing.xxl,
       ),
@@ -210,7 +224,42 @@ class _JobMatchScreenState extends ConsumerState<JobMatchScreen> {
                 ),
                 _CharCounter(controller: _title, max: JobMatchInput.titleMax),
                 const SizedBox(height: AppSpacing.sm),
-                JobMatchFieldLabel(l.jobMatchDescriptionLabel),
+                Row(
+                  children: [
+                    Expanded(
+                      child: JobMatchFieldLabel(l.jobMatchDescriptionLabel),
+                    ),
+                    TextButton.icon(
+                      key: const ValueKey('jm-paste-description'),
+                      onPressed: submitting
+                          ? null
+                          : () async {
+                              final reduce = MotionSettings.reduce(context);
+                              final data = await Clipboard.getData(
+                                Clipboard.kTextPlain,
+                              );
+                              final text = data?.text?.trim();
+                              if (text == null || text.isEmpty || !mounted) {
+                                return;
+                              }
+                              _description.text = text;
+                              _clearInputError(text);
+                              if (!reduce) {
+                                unawaited(HapticFeedback.selectionClick());
+                              }
+                            },
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                        ),
+                        foregroundColor: c.primaryInk,
+                      ),
+                      icon: const Icon(Icons.content_paste_rounded, size: 16),
+                      label: Text(l.jobMatchPasteButton),
+                    ),
+                  ],
+                ),
                 _BidiField(
                   fieldKey: JobMatchScreen.descriptionFieldKey,
                   controller: _description,
@@ -493,7 +542,12 @@ class _GateView extends StatelessWidget {
     final c = context.sirati;
     final hasPrimary = primaryLabel != null && onPrimary != null;
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        MediaQuery.paddingOf(context).top + AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
       children: [
         MotionReveal(
           order: 0,

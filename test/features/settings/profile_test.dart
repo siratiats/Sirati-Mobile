@@ -15,6 +15,10 @@ import 'package:sirati/shared/services/auth_api_service_provider.dart';
 import 'package:sirati/shared/services/job_titles_provider.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
+import 'package:sirati/shared/widgets/motion.dart';
+
+import '../../support/contrast_probe.dart';
 
 class _Call {
   _Call(this.name, this.jobTitleId, this.jobTitleOther, this.clear,
@@ -340,5 +344,198 @@ void main() {
       final field = tester.widget<TextField>(find.byType(TextField).first);
       expect(field.controller!.text, 'Typed Name');
     });
+
+    testWidgets(
+        'completion ring updates live as profile fields are filled and uses Latin digits',
+        (tester) async {
+      const emptyUser = AuthUser(
+        id: 1,
+        name: '',
+        email: 'sara@x.io',
+      );
+      final auth = _FakeAuth(user: emptyUser);
+      await pump(
+        tester,
+        auth,
+        language: 'ar',
+        titles: () async => [_title(5, 'pm'), _title(2, 'other')],
+      );
+
+      final ring = find.byKey(ProfileScreen.completionRingKey);
+      expect(ring, findsOneWidget);
+      expect(
+        find.descendant(of: ring, matching: find.byType(PressScale)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: ring, matching: find.byType(GlassSurface)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: ring, matching: find.text('0%')),
+        findsOneWidget,
+      );
+
+      // 1/5: Name -> 20%
+      await tester.enterText(find.byType(TextField).first, 'سارة');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: ring, matching: find.text('20%')),
+        findsOneWidget,
+      );
+
+      // 2/5: Location -> 40%
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const ValueKey('profile-location')),
+          matching: find.byType(TextField),
+        ),
+        'الرياض',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: ring, matching: find.text('40%')),
+        findsOneWidget,
+      );
+
+      // 3/5: Job title -> 60%
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ProfileScreen)),
+      );
+      await tester.tap(find.text(l10n.sharedJobTitleSelectHint));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'pm').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: ring, matching: find.text('60%')),
+        findsOneWidget,
+      );
+
+      // 5/5: Phone + Avatar via SessionCache -> 100%
+      SessionCache.instance.setUser(
+        const AuthUser(
+          id: 1,
+          name: 'سارة',
+          email: 'sara@x.io',
+          phone: '+966501234567',
+          location: 'الرياض',
+          jobTitleId: 5,
+          avatarUrl: 'https://x.test/avatar.png',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: ring, matching: find.text('100%')),
+        findsOneWidget,
+      );
+
+      // Clearing location drops back to 80%.
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const ValueKey('profile-location')),
+          matching: find.byType(TextField),
+        ),
+        '',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: ring, matching: find.text('80%')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('completion ring snaps immediately under reduced motion',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final auth = _FakeAuth(
+        user: const AuthUser(id: 1, name: '', email: 'sara@x.io'),
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authApiServiceProvider.overrideWithValue(auth),
+          jobTitlesProvider.overrideWith((ref) async => const <JobTitle>[]),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightFor(arabic: false),
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          builder: (context, body) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: body!,
+          ),
+          home: const ProfileScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final ring = find.byKey(ProfileScreen.completionRingKey);
+      final tween = tester.widget<TweenAnimationBuilder<double>>(
+        find.descendant(
+          of: ring,
+          matching: find.byType(TweenAnimationBuilder<double>),
+        ),
+      );
+      expect(tween.duration, Duration.zero);
+
+      await tester.enterText(find.byType(TextField).first, 'Sara');
+      await tester.pump();
+      expect(
+        find.descendant(of: ring, matching: find.text('20%')),
+        findsOneWidget,
+      );
+    });
+
+    for (final (lang, arabic) in [('en', false), ('ar', true)]) {
+      for (final (mode, theme) in [
+        ('light', AppTheme.lightFor(arabic: arabic)),
+        ('dark', AppTheme.darkFor(arabic: arabic)),
+      ]) {
+        testWidgets(
+            '320px + 2.0x text scale has zero overflow and AA contrast ($lang $mode)',
+            (tester) async {
+          AppLocale.languageCode.value = lang;
+          tester.view.physicalSize = const Size(320, 1400);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          final auth = _FakeAuth(
+            user: const AuthUser(
+              id: 1,
+              name: 'Sara Al-Qahtani',
+              email: 'sara@x.io',
+              phone: '+966 55 123 4567',
+              location: 'Riyadh',
+              jobTitleId: 5,
+            ),
+          );
+          await tester.pumpWidget(ProviderScope(
+            overrides: [
+              authApiServiceProvider.overrideWithValue(auth),
+              jobTitlesProvider.overrideWith((ref) async => [_title(5, 'pm')]),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              locale: Locale(lang),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              builder: (context, body) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                child: body!,
+              ),
+              home: const ProfileScreen(),
+            ),
+          ));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expectAllTextAa('profile 320px 2x $lang $mode');
+          expectAllIconsAa('profile 320px 2x $lang $mode');
+        });
+      }
+    }
   });
 }

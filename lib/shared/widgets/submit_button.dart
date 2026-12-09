@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
@@ -71,38 +72,57 @@ class SubmitButton extends StatelessWidget {
     );
 
     // minimumSize only — fixedSize clips Arabic/large text scales.
-    final button = outlined
-        ? OutlinedButton(
-            onPressed: enabled ? onPressed : null,
-            style: OutlinedButton.styleFrom(
-              minimumSize: Size(
-                double.infinity,
-                height.clamp(AppTouchTarget.min, double.infinity),
-              ),
-              disabledForegroundColor:
-                  isLoading ? c.primaryInk : c.textSecondary,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            ),
-            child: content,
-          )
-        : ElevatedButton(
-            onPressed: enabled ? onPressed : null,
-            style: ElevatedButton.styleFrom(
-              minimumSize: Size(
-                double.infinity,
-                height.clamp(AppTouchTarget.min, double.infinity),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              backgroundColor: c.primary,
-              foregroundColor: c.onPrimary,
-              // Loading keeps the enabled pair. A disabled control uses the
-              // same neutral pair as AppButton so it does not look pressable.
-              disabledBackgroundColor: isLoading ? c.primary : c.surfaceHigh,
-              disabledForegroundColor:
-                  isLoading ? c.onPrimary : c.textSecondary,
-            ),
-            child: content,
-          );
+    final Widget button;
+    if (outlined) {
+      final disabled = !enabled && !isLoading;
+      final outlinedButton = OutlinedButton(
+        onPressed: enabled ? onPressed : null,
+        style: OutlinedButton.styleFrom(
+          minimumSize: Size(
+            double.infinity,
+            height.clamp(AppTouchTarget.min, double.infinity),
+          ),
+          backgroundColor: disabled
+              ? PageSurface.fillOf(context)
+              : Colors.transparent, // ignore: hardcoded_color -- transparent fill inside GlassSurface
+          disabledBackgroundColor: disabled
+              ? PageSurface.fillOf(context)
+              : Colors.transparent, // ignore: hardcoded_color -- transparent fill inside GlassSurface
+          side: disabled ? BorderSide(color: c.outline) : BorderSide.none,
+          shape: const StadiumBorder(),
+          foregroundColor: c.primaryInk,
+          disabledForegroundColor: isLoading ? c.primaryInk : c.textSecondary,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        ),
+        child: content,
+      );
+      button = disabled
+          ? outlinedButton
+          : GlassSurface(
+              borderRadius: BorderRadius.circular(999),
+              elevated: enabled,
+              showBorder: true,
+              child: outlinedButton,
+            );
+    } else {
+      button = ElevatedButton(
+        onPressed: enabled ? onPressed : null,
+        style: ElevatedButton.styleFrom(
+          minimumSize: Size(
+            double.infinity,
+            height.clamp(AppTouchTarget.min, double.infinity),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          backgroundColor: c.primary,
+          foregroundColor: c.onPrimary,
+          // Loading keeps the enabled pair. A disabled control uses the
+          // same neutral pair as AppButton so it does not look pressable.
+          disabledBackgroundColor: isLoading ? c.primary : c.surfaceHigh,
+          disabledForegroundColor: isLoading ? c.onPrimary : c.textSecondary,
+        ),
+        child: content,
+      );
+    }
 
     return PressScale(
       enabled: enabled,

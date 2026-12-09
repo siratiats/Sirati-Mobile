@@ -13,6 +13,8 @@ import 'package:sirati/shared/models/cv_analysis.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_segmented_control.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/language_toggle.dart';
 import 'package:sirati/shared/widgets/loading/ai_progress_overlay.dart';
 import 'package:sirati/shared/widgets/submit_button.dart';
@@ -45,7 +47,23 @@ class AnalysisResultScreen extends ConsumerWidget {
     final english = AppLocale.isEnglish(context);
     final isGenerating = ref.watch(improvedCvControllerProvider(analysis.id));
     final l = AppLocalizations.of(context);
-    final c = context.sirati;
+
+    final textScaler = MediaQuery.textScalerOf(context);
+    final mediaPadding = MediaQuery.paddingOf(context);
+    final appBar = GlassAppBar(
+      title: Text(l.atsResultsTitle),
+      toolbarHeight: 56 * textScaler.scale(1).clamp(1, 2),
+      actions: const [LanguageToggle()],
+      bottom: AppSegmentedTabBar(
+        textScaler: textScaler,
+        tabs: [
+          AppSegmentedTab(label: l.atsTabScore),
+          AppSegmentedTab(label: l.atsTabRecommendations),
+        ],
+      ),
+    );
+    final topInset = mediaPadding.top + appBar.preferredSize.height;
+    final bottomInset = mediaPadding.bottom + 84;
 
     return Directionality(
       textDirection: AppLocale.direction(context),
@@ -54,54 +72,57 @@ class AnalysisResultScreen extends ConsumerWidget {
         // Zero under reduced motion: the page jumps with the thumb.
         animationDuration: AppSegmentedTabBar.pageDuration(context),
         child: Scaffold(
-          appBar: AppBar(
-            title: Text(l.atsResultsTitle),
-            toolbarHeight:
-                56 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
-            actions: const [LanguageToggle()],
-            bottom: AppSegmentedTabBar(
-              textScaler: MediaQuery.textScalerOf(context),
-              tabs: [
-                AppSegmentedTab(label: l.atsTabScore),
-                AppSegmentedTab(label: l.atsTabRecommendations),
-              ],
-            ),
-          ),
-          // The page colour, no edge: the button carries its own fill.
-          bottomNavigationBar: ColoredBox(
-            key: AnalysisResultScreen.actionBarKey,
-            color: c.pageBackground,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                child: SubmitButton(
-                  label: l.atsGenerateImprovedCv,
-                  loadingLabel: l.atsGenerating,
-                  isLoading: isGenerating,
-                  icon: Icons.auto_awesome_rounded,
-                  onPressed:
-                      isGenerating ? null : () => _generate(context, ref),
+          extendBodyBehindAppBar: true,
+          extendBody: true,
+          appBar: appBar,
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                AppSpacing.sm,
+              ),
+              child: GlassSurface(
+                key: AnalysisResultScreen.actionBarKey,
+                variant: GlassVariant.floating,
+                borderRadius: BorderRadius.circular(28),
+                elevated: true,
+                showBorder: true,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: SubmitButton(
+                    label: l.atsGenerateImprovedCv,
+                    loadingLabel: l.atsGenerating,
+                    isLoading: isGenerating,
+                    icon: Icons.auto_awesome_rounded,
+                    onPressed:
+                        isGenerating ? null : () => _generate(context, ref),
+                  ),
                 ),
               ),
             ),
           ),
-          body: TabBarView(
-            children: [
-              ScoreTab(
-                analysis: analysis,
-                english: english,
-                revealScore: justScanned,
-                previousScore: previousScore,
-              ),
-              RecommendationsTab(
-                weaknesses: analysis.weaknesses,
-                strengths: analysis.strengths,
-                quickWins: analysis.quickWins,
-                hidden: analysis.hidden,
-                english: english,
-              ),
-            ],
+          body: Padding(
+            padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
+            child: TabBarView(
+              children: [
+                ScoreTab(
+                  analysis: analysis,
+                  english: english,
+                  revealScore: justScanned,
+                  previousScore: previousScore,
+                ),
+                RecommendationsTab(
+                  weaknesses: analysis.weaknesses,
+                  strengths: analysis.strengths,
+                  quickWins: analysis.quickWins,
+                  hidden: analysis.hidden,
+                  english: english,
+                ),
+              ],
+            ),
           ),
         ),
       ),

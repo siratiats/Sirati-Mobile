@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 
 /// Semantic status of a snackbar / toast — drives icon, color, and copy.
 enum AppSnackBarVariant { error, success, info, warning }
@@ -43,7 +44,7 @@ class AppSnackBar {
         padding: EdgeInsets.zero,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         duration: duration,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         content: _AppSnackBarContent(
           message: message,
           icon: resolvedIcon,
@@ -223,75 +224,77 @@ class _AppSnackBarContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final showAction =
         actionLabel != null && actionLabel!.isNotEmpty && onAction != null;
+    final radius = BorderRadius.circular(20);
+    final solid = GlassSurface.solid(context);
 
-    return Material(
-      type: MaterialType.transparency,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    return GlassSurface(
+      variant: GlassVariant.floating,
+      borderRadius: radius,
+      elevated: true,
+      showBorder: true,
+      child: DecoratedBox(
         decoration: BoxDecoration(
-          color: scheme.background,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: scheme.border.withValues(alpha: .35)),
-          boxShadow: [
-            BoxShadow(
-              color: scheme.accent.withValues(alpha: .12),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
+          color: solid
+              ? scheme.background
+              : scheme.background.withValues(alpha: .38),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: scheme.iconBackground,
-                    borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: scheme.iconBackground,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, size: 20, color: scheme.iconColor),
                   ),
-                  child: Icon(icon, size: 20, color: scheme.iconColor),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    message,
-                    textAlign: TextAlign.start,
-                    style: AppTypography.of(
-                      context,
-                      AppTypography.bodySm,
-                      color: scheme.textColor,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      message,
+                      textAlign: TextAlign.start,
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.bodySm,
+                        color: scheme.textColor,
+                      ),
                     ),
                   ),
+                ],
+              ),
+              if (showAction) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                    onAction!();
+                  },
+                  style: TextButton.styleFrom(
+                    backgroundColor: scheme.background,
+                    foregroundColor: scheme.accent,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(
+                      AppTouchTarget.min,
+                      AppTouchTarget.min,
+                    ),
+                    textStyle: AppTypography.of(context, AppTypography.labelLg),
+                  ),
+                  child: Text(actionLabel!),
                 ),
               ],
-            ),
-            if (showAction) ...[
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                  onAction!();
-                },
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.accent,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  minimumSize: const Size(
-                    AppTouchTarget.min,
-                    AppTouchTarget.min,
-                  ),
-                  textStyle: AppTypography.of(context, AppTypography.labelLg),
-                ),
-                child: Text(actionLabel!),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );

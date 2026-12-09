@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sirati/core/utils/app_locale.dart';
+import 'package:sirati/features/auth/presentation/sign_in_required_screen.dart';
 import 'package:sirati/features/dashboard/application/education_interest_controller.dart';
 import 'package:sirati/features/dashboard/presentation/education_detail_screen.dart';
 import 'package:sirati/features/dashboard/presentation/education_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
+import 'package:sirati/shared/models/auth_session.dart';
+import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/screen_header.dart';
 
 import '../../support/card_chrome.dart';
@@ -35,43 +40,80 @@ class _Store extends EducationInterestStore {
   }
 }
 
+class _Remote extends EducationInterestRemote {
+  bool registered = false;
+  int registerCalls = 0;
+  String? lastPlatform;
+
+  @override
+  Future<bool> fetchStatus() async => registered;
+
+  @override
+  Future<bool> register({required String platform}) async {
+    registerCalls++;
+    lastPlatform = platform;
+    registered = true;
+    return true;
+  }
+}
+
+const _signedInUser = AuthUser(
+  id: 42,
+  name: 'Sara',
+  email: 'sara@example.com',
+  phone: '+966501234567',
+  location: 'Riyadh',
+  emailVerified: true,
+);
+
 void main() {
   group('EducationInterestController', () {
-    ProviderContainer boot(_Store store) {
+    setUp(() => SessionCache.instance.setUser(_signedInUser));
+    tearDown(SessionCache.instance.clear);
+
+    ProviderContainer boot(_Store store, _Remote remote) {
       final c = ProviderContainer(
-        overrides: [educationInterestStoreProvider.overrideWithValue(store)],
+        overrides: [
+          educationInterestStoreProvider.overrideWithValue(store),
+          educationInterestRemoteProvider.overrideWithValue(remote),
+        ],
       );
       c.listen(educationInterestProvider, (_, __) {});
       addTearDown(c.dispose);
       return c;
     }
 
-    test('interest survives a restart', () async {
+    test('interest survives a restart via server status', () async {
       final store = _Store();
-      final first = boot(store);
+      final remote = _Remote();
+      final first = boot(store, remote);
       expect(await first.read(educationInterestProvider.future), isFalse);
       await first.read(educationInterestProvider.notifier).register();
       expect(first.read(educationInterestProvider).value, isTrue);
+      expect(remote.registerCalls, 1);
 
-      final afterRestart = boot(store);
+      final afterRestart = boot(store, remote);
       expect(await afterRestart.read(educationInterestProvider.future), isTrue);
     });
 
     test('registering twice writes once', () async {
       final store = _Store();
-      final c = boot(store);
+      final remote = _Remote();
+      final c = boot(store, remote);
       await c.read(educationInterestProvider.future);
       for (var i = 0; i < 3; i++) {
         await c.read(educationInterestProvider.notifier).register();
       }
       expect(store.saves, 1);
+      expect(remote.registerCalls, 1);
     });
 
     test('storage failures never throw into the UI', () async {
       final store = _Store()
         ..failRead = true
         ..failSave = true;
-      final c = boot(store);
+      final remote = _Remote();
+      final c = boot(store, remote);
       expect(await c.read(educationInterestProvider.future), isFalse);
       await c.read(educationInterestProvider.notifier).register();
       expect(c.read(educationInterestProvider).value, isTrue);
@@ -79,10 +121,17 @@ void main() {
   });
 
   group('EducationScreen', () {
-    setUp(() => AppLocale.languageCode.value = 'en');
+    setUp(() {
+      AppLocale.languageCode.value = 'en';
+      SessionCache.instance.setUser(_signedInUser);
+    });
+    tearDown(SessionCache.instance.clear);
 
-    Widget app(_Store store, ThemeData theme) => ProviderScope(
-          overrides: [educationInterestStoreProvider.overrideWithValue(store)],
+    Widget app(_Store store, _Remote remote, ThemeData theme) => ProviderScope(
+          overrides: [
+            educationInterestStoreProvider.overrideWithValue(store),
+            educationInterestRemoteProvider.overrideWithValue(remote),
+          ],
           child: MaterialApp(
             theme: theme,
             locale: const Locale('en'),
@@ -93,22 +142,41 @@ void main() {
         );
 
     testWidgets(
-        'Register interest records interest without promising a message',
+        'Signed-in user tapping Register interest submits to server and locks button',
         (tester) async {
       tester.view.physicalSize = const Size(1080, 3200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final store = _Store();
-      await tester.pumpWidget(app(store, AppTheme.lightFor(arabic: false)));
+      final remote = _Remote();
+      await tester.pumpWidget(app(store, remote, AppTheme.lightFor(arabic: false)));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Register interest'));
       await tester.pumpAndSettle();
 
       expect(store.saved, isTrue);
+      expect(remote.registerCalls, 1);
       expect(find.text('Interest Registered'), findsOneWidget);
-      expect(find.textContaining('notified'), findsNothing,
-          reason: 'no launch-notification pipeline exists yet');
+    });
+
+    testWidgets(
+        'Guest tapping Register interest is sent to SignInRequiredScreen',
+        (tester) async {
+      SessionCache.instance.clear();
+      tester.view.physicalSize = const Size(1080, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = _Store();
+      final remote = _Remote();
+      await tester.pumpWidget(app(store, remote, AppTheme.lightFor(arabic: false)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Register interest'));
+      await tester.pumpAndSettle();
+
+      expect(remote.registerCalls, 0);
+      expect(find.byType(SignInRequiredScreen), findsOneWidget);
     });
 
     for (final (mode, theme) in [
@@ -121,7 +189,11 @@ void main() {
           tester.view.physicalSize = const Size(1080, 3200);
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
-          await tester.pumpWidget(app(_Store()..saved = registered, theme));
+          await tester.pumpWidget(app(
+            _Store()..saved = registered,
+            _Remote()..registered = registered,
+            theme,
+          ));
           await tester.pumpAndSettle();
           expectAllTextAa('education $mode registered=$registered');
         });
@@ -161,9 +233,13 @@ void main() {
             addTearDown(tester.view.reset);
             AppLocale.languageCode.value = language;
             final store = _Store()..saved = registered;
+            final remote = _Remote()..registered = registered;
+            SessionCache.instance.setUser(_signedInUser);
+            addTearDown(SessionCache.instance.clear);
             await tester.pumpWidget(ProviderScope(
               overrides: [
-                educationInterestStoreProvider.overrideWithValue(store)
+                educationInterestStoreProvider.overrideWithValue(store),
+                educationInterestRemoteProvider.overrideWithValue(remote),
               ],
               child: MaterialApp(
                 theme: theme,
@@ -292,6 +368,321 @@ void main() {
           expectNoCardChrome(find.byType(EducationDetailScreen), label);
           expectAllTextAa('education detail $label');
           expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+
+  group('Education reading-time estimator invariants', () {
+    test('blank content returns null and non-blank scales deterministically',
+        () {
+      expect(EducationDetailScreen.estimateReadingMinutes(''), isNull);
+      expect(EducationDetailScreen.estimateReadingMinutes('   \n\t  '), isNull);
+
+      for (final wordCount in [1, 42, 199, 200, 201, 400, 601, 1000]) {
+        final content = List.filled(wordCount, 'career').join(' ');
+        final expected = (wordCount / 200).ceil();
+        expect(
+          EducationDetailScreen.estimateReadingMinutes(content),
+          expected,
+          reason: 'wordCount=$wordCount',
+        );
+      }
+    });
+
+    test('formatReadingTime uses Latin digits in both EN and AR', () {
+      final easternArabicDigits = RegExp(r'[\u0660-\u0669]');
+      for (final minutes in [1, 2, 3, 7, 12]) {
+        final en =
+            EducationDetailScreen.formatReadingTime(minutes, english: true);
+        final ar =
+            EducationDetailScreen.formatReadingTime(minutes, english: false);
+        expect(en, '~$minutes min');
+        expect(ar, contains('$minutes'));
+        expect(easternArabicDigits.hasMatch(en), isFalse);
+        expect(easternArabicDigits.hasMatch(ar), isFalse);
+        if (minutes >= 2) {
+          expect(ar, '$minutes دقائق');
+        }
+      }
+    });
+  });
+
+  group('EducationDetailScreen GlassAppBar & live reading progress bar', () {
+    final longBody = List.generate(
+      45,
+      (i) =>
+          'Paragraph ${i + 1}: Craft measurable ATS resume bullet points that '
+          'highlight scope, impact, and technical leadership across projects.',
+    ).join('\n\n');
+
+    Widget buildDetailHost({
+      required String language,
+      required bool dark,
+      required Map<String, dynamic> fallback,
+      bool disableAnimations = false,
+      double textScale = 1.0,
+    }) {
+      final arabic = language == 'ar';
+      final theme = dark
+          ? AppTheme.darkFor(arabic: arabic)
+          : AppTheme.lightFor(arabic: arabic);
+      return ProviderScope(
+        child: MaterialApp(
+          theme: theme,
+          locale: Locale(language),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: disableAnimations,
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: child!,
+          ),
+          home: EducationDetailScreen(fallback: fallback),
+        ),
+      );
+    }
+
+    for (final reduceMotion in [false, true]) {
+      testWidgets(
+          'progress bar fills smoothly on scroll and uses GlassAppBar '
+          '(reduceMotion: $reduceMotion)', (tester) async {
+        tester.view.physicalSize = const Size(390, 700);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        AppLocale.languageCode.value = 'en';
+
+        await tester.pumpWidget(buildDetailHost(
+          language: 'en',
+          dark: false,
+          disableAnimations: reduceMotion,
+          fallback: {
+            'title': 'ATS Resume Guide',
+            'body': longBody,
+            'target_role': 'Product Manager',
+            'badge': 'Guide',
+          },
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(GlassAppBar), findsOneWidget);
+
+        final context = tester.element(find.byType(EducationDetailScreen));
+        final c = context.sirati;
+        LinearProgressIndicator readBar() =>
+            tester.widget<LinearProgressIndicator>(
+              find.byKey(EducationDetailScreen.readingProgressKey),
+            );
+
+        expect(readBar().minHeight, 3);
+        expect(readBar().backgroundColor, c.separator);
+        expect(
+          (readBar().valueColor as AlwaysStoppedAnimation<Color>).value,
+          c.primary,
+        );
+        expect(readBar().value, closeTo(0.0, 0.01));
+
+        // Reading-time pill reflects computed word count.
+        final expectedMinutes =
+            EducationDetailScreen.estimateReadingMinutes(longBody)!;
+        expect(
+          find.descendant(
+            of: find.byKey(EducationDetailScreen.readingTimeKey),
+            matching: find.text('~$expectedMinutes min'),
+          ),
+          findsOneWidget,
+        );
+
+        // Scroll partway down and verify progress matches scroll ratio.
+        await tester.drag(find.byType(ListView), const Offset(0, -1800));
+        await tester.pump();
+        if (!reduceMotion) {
+          await tester.pumpAndSettle();
+        }
+        final scrollState = tester.state<ScrollableState>(
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        final expectedMid = (scrollState.position.pixels /
+                scrollState.position.maxScrollExtent)
+            .clamp(0.0, 1.0);
+        final mid = readBar().value!;
+        expect(mid, greaterThan(0.0));
+        expect(mid, lessThan(1.0));
+        expect(mid, closeTo(expectedMid, 0.01));
+
+        // Scroll to the very bottom.
+        scrollState.position.jumpTo(scrollState.position.maxScrollExtent);
+        await tester.pump();
+        if (!reduceMotion) {
+          await tester.pumpAndSettle();
+        }
+        expect(readBar().value, closeTo(1.0, 0.01));
+
+        // Scroll back to the top.
+        scrollState.position.jumpTo(0.0);
+        await tester.pump();
+        if (!reduceMotion) {
+          await tester.pumpAndSettle();
+        }
+        expect(readBar().value, closeTo(0.0, 0.01));
+      });
+    }
+
+    testWidgets('omits reading-time pill when body is blank', (tester) async {
+      AppLocale.languageCode.value = 'en';
+      await tester.pumpWidget(buildDetailHost(
+        language: 'en',
+        dark: false,
+        fallback: const {'title': 'Empty Draft', 'body': '   '},
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byKey(EducationDetailScreen.readingTimeKey), findsNothing);
+    });
+  });
+
+  group('Education motion, reading-time pills & 320px/2.0x AA resilience', () {
+    final longBody = List.generate(
+      25,
+      (i) =>
+          'Section ${i + 1}: Prepare structured STAR stories and align your '
+          'keywords with Saudi market ATS expectations.',
+    ).join('\n\n');
+
+    testWidgets(
+        'EducationScreen has staggered MotionReveal, PressScale, and '
+        'reading-time pills; snaps under reduced motion', (tester) async {
+      tester.view.physicalSize = const Size(412, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      AppLocale.languageCode.value = 'en';
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          educationInterestStoreProvider.overrideWithValue(_Store()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightFor(arabic: false),
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: const Scaffold(body: EducationScreen()),
+        ),
+      ));
+      await tester.pump();
+
+      final reveals = tester
+          .widgetList<MotionReveal>(find.byType(MotionReveal))
+          .map((r) => r.order)
+          .toList();
+      expect(reveals, orderedEquals([0, 1, 2, 3, 4]));
+      expect(find.byType(PressScale), findsAtLeastNWidgets(5));
+      for (var i = 0; i < 3; i++) {
+        expect(find.byKey(EducationScreen.readingTimeKeyFor(i)), findsOneWidget);
+      }
+      // Reduced motion: MotionReveal skips FadeTransition/SlideTransition.
+      expect(
+        find.descendant(
+          of: find.byKey(EducationScreen.upcomingKey),
+          matching: find.byType(SlideTransition),
+        ),
+        findsNothing,
+      );
+    });
+
+    for (final language in ['en', 'ar']) {
+      for (final dark in [false, true]) {
+        final arabic = language == 'ar';
+        final theme = dark
+            ? AppTheme.darkFor(arabic: arabic)
+            : AppTheme.lightFor(arabic: arabic);
+        final label = '$language/${dark ? 'dark' : 'light'}';
+
+        testWidgets(
+            'EducationScreen at 320px + 2.0x text scale ($label): zero '
+            'overflow and strict WCAG AA', (tester) async {
+          tester.view.physicalSize = const Size(320, 1800);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          AppLocale.languageCode.value = language;
+
+          await tester.pumpWidget(ProviderScope(
+            overrides: [
+              educationInterestStoreProvider.overrideWithValue(_Store()),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              locale: Locale(language),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: const TextScaler.linear(2.0),
+                ),
+                child: child!,
+              ),
+              home: const Scaffold(body: EducationScreen()),
+            ),
+          ));
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expectNoCardChrome(find.byType(EducationScreen), label,
+              exclude: [find.byType(ScreenHeader)]);
+          expectAllTextAa('education 320px 2x $label');
+          expectAllIconsNonTextAa('education 320px 2x $label');
+        });
+
+        testWidgets(
+            'EducationDetailScreen at 320px + 2.0x text scale ($label): zero '
+            'overflow and strict WCAG AA', (tester) async {
+          tester.view.physicalSize = const Size(320, 1200);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          AppLocale.languageCode.value = language;
+
+          await tester.pumpWidget(ProviderScope(
+            child: MaterialApp(
+              theme: theme,
+              locale: Locale(language),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: const TextScaler.linear(2.0),
+                ),
+                child: child!,
+              ),
+              home: EducationDetailScreen(
+                fallback: {
+                  'title': arabic ? 'دليل السيرة الذاتية' : 'ATS Resume Guide',
+                  'body': longBody,
+                  'duration': arabic ? '10 دقائق' : '10 min',
+                  'target_role': arabic ? 'مهندس برمجيات' : 'Software Engineer',
+                  'badge': arabic ? 'جديد' : 'New',
+                },
+              ),
+            ),
+          ));
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(GlassAppBar), findsOneWidget);
+          expect(find.byKey(EducationDetailScreen.readingProgressKey),
+              findsOneWidget);
+          expect(find.byKey(EducationDetailScreen.readingTimeKey),
+              findsOneWidget);
+          expectNoCardChrome(find.byType(EducationDetailScreen), label);
+          expectAllTextAa('education detail 320px 2x $label');
+          expectAllIconsNonTextAa('education detail 320px 2x $label');
         });
       }
     }

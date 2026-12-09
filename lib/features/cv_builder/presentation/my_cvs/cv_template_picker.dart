@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/cv_template.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
@@ -73,6 +76,9 @@ class _CvTemplatePickerState extends State<CvTemplatePicker> {
                 ),
                 child: ListTile(
                   onTap: () {
+                    if (!reduce) {
+                      unawaited(HapticFeedback.selectionClick());
+                    }
                     setState(() => _selectedSlug = template.slug);
                     Navigator.pop(context, template);
                   },

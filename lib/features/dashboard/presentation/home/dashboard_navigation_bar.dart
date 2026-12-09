@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/services.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/navigation/dashboard_tab.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
+import 'package:sirati/shared/widgets/components/liquid_glass_lens.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
@@ -40,11 +44,11 @@ String _label(DashboardTab tab, AppLocalizations l10n) => switch (tab) {
 ///
 /// Every tab shows a filled icon and its label in the primary text colour;
 /// the selected one is brand ink on a light grey pill inside the capsule.
-/// Switching is instant: the pill and the colours move in the same frame,
-/// nothing slides or eases. While the page scrolls down the bar can go
-/// [compact]: labels fold away and the capsule narrows; scrolling back up
-/// brings them back.
-class DashboardNavigationBar extends StatelessWidget {
+/// Switching tabs glides the pill on a critically tuned spring with subtle
+/// velocity-coupled horizontal stretch; reduced motion snaps it instantly.
+/// While the page scrolls down the bar can go [compact]: labels fold away and
+/// the capsule narrows; scrolling back up brings them back.
+class DashboardNavigationBar extends StatefulWidget {
   const DashboardNavigationBar({
     super.key,
     required this.current,
@@ -79,11 +83,31 @@ class DashboardNavigationBar extends StatelessWidget {
   /// Space between the capsule's edge and the pill.
   static const pillInset = 4.0;
 
+  /// Spring physics driving the active liquid selection pill.
+  static const SpringDescription pillSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 420.0,
+    damping: 32.0,
+  );
+
+  /// Maximum additional horizontal stretch (`scaleX <= 1.08`) during flight.
+  static const double maxPillStretch = 0.08;
+
   /// Key of the glass capsule, for tests.
   static const capsuleKey = ValueKey('dashboard-nav-capsule');
 
   /// Key of the grey pill behind the selected tab, for tests.
   static const pillKey = ValueKey('dashboard-nav-pill');
+
+  /// Filled icon for [tab], shared by the bottom bar and side rail.
+  static IconData iconFor(DashboardTab tab) => _items[tab]!.icon;
+
+  /// Whether [tab] shows the "coming soon" badge pip.
+  static bool isComingSoon(DashboardTab tab) => _items[tab]!.comingSoon;
+
+  /// Localized label for [tab], shared by the bottom bar and side rail.
+  static String labelFor(DashboardTab tab, AppLocalizations l10n) =>
+      _label(tab, l10n);
 
   /// Fill of the pill behind the selected tab: the theme's pressed state of
   /// the surface, a light grey in light mode and a lifted grey in dark.
@@ -105,54 +129,356 @@ class DashboardNavigationBar extends StatelessWidget {
   }
 
   @override
+  State<DashboardNavigationBar> createState() => _DashboardNavigationBarState();
+}
+
+class _DashboardNavigationBarState extends State<DashboardNavigationBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pillController;
+  bool _dragging = false;
+  int? _lastScrubIndex;
+  int? _animatingToIndex;
+
+  int _indexOf(DashboardTab tab) {
+    final index = DashboardNavigationBar.order.indexOf(tab);
+    return index < 0 ? 0 : index;
+  }
+
+  double _logicalPosForDx(
+    double dx,
+    double innerWidth,
+    int count,
+    bool isRtl,
+  ) {
+    if (innerWidth <= 0 || count <= 1) return 0.0;
+    final tabWidth = innerWidth / count;
+    final visualPos =
+        ((dx / tabWidth) - 0.5).clamp(0.0, (count - 1).toDouble());
+    return isRtl ? (count - 1 - visualPos) : visualPos;
+  }
+
+  void _snapPillTo(
+    double target, {
+    double velocity = 0.0,
+    required bool reduce,
+  }) {
+    final targetIndex = target.round();
+    if (reduce) {
+      _animatingToIndex = null;
+      _pillController.stop();
+      _pillController.value = target;
+      return;
+    }
+    _animatingToIndex = targetIndex;
+    final simulation = SpringSimulation(
+      DashboardNavigationBar.pillSpring,
+      _pillController.value,
+      target,
+      velocity,
+    );
+    _pillController.animateWith(simulation).whenCompleteOrCancel(() {
+      if (mounted && _animatingToIndex == targetIndex) {
+        _animatingToIndex = null;
+      }
+    });
+  }
+
+  void _handleScrubStart(
+    DragStartDetails details, {
+    required double innerWidth,
+    required int count,
+    required bool isRtl,
+    required bool reduce,
+  }) {
+    if (innerWidth <= 0) return;
+    _animatingToIndex = null;
+    _pillController.stop();
+    final pos = _logicalPosForDx(
+      details.localPosition.dx,
+      innerWidth,
+      count,
+      isRtl,
+    );
+    _lastScrubIndex = _indexOf(widget.current);
+    final hovered = pos.round().clamp(0, count - 1);
+    if (hovered != _lastScrubIndex) {
+      _lastScrubIndex = hovered;
+      if (!reduce) {
+        unawaited(HapticFeedback.selectionClick());
+      }
+    }
+    _pillController.value = reduce ? hovered.toDouble() : pos;
+    setState(() => _dragging = true);
+  }
+
+  void _handleScrubUpdate(
+    DragUpdateDetails details, {
+    required double innerWidth,
+    required int count,
+    required bool isRtl,
+    required bool reduce,
+  }) {
+    if (!_dragging || innerWidth <= 0) return;
+    final pos = _logicalPosForDx(
+      details.localPosition.dx,
+      innerWidth,
+      count,
+      isRtl,
+    );
+    final hovered = pos.round().clamp(0, count - 1);
+    if (hovered != _lastScrubIndex) {
+      _lastScrubIndex = hovered;
+      if (!reduce) {
+        unawaited(HapticFeedback.selectionClick());
+      }
+    }
+    _pillController.value = reduce ? hovered.toDouble() : pos;
+  }
+
+  void _handleScrubEnd(
+    DragEndDetails details, {
+    required double innerWidth,
+    required int count,
+    required bool isRtl,
+    required bool reduce,
+  }) {
+    if (!_dragging) return;
+    final targetIndex = _pillController.value.round().clamp(0, count - 1);
+    final targetTab = DashboardNavigationBar.order[targetIndex];
+    final tabWidth = innerWidth > 0 ? innerWidth / count : 1.0;
+    final pxVelocity = details.primaryVelocity ?? 0.0;
+    final logicalVelocity =
+        ((isRtl ? -pxVelocity : pxVelocity) / tabWidth).clamp(-12.0, 12.0);
+    setState(() {
+      _dragging = false;
+      _lastScrubIndex = null;
+    });
+    _snapPillTo(
+      targetIndex.toDouble(),
+      velocity: logicalVelocity,
+      reduce: reduce,
+    );
+    if (targetTab != widget.current) {
+      widget.onChanged(targetTab);
+    }
+  }
+
+  void _handleScrubCancel({required bool reduce}) {
+    if (!_dragging) return;
+    setState(() {
+      _dragging = false;
+      _lastScrubIndex = null;
+    });
+    _animatingToIndex = null;
+    _snapPillTo(_indexOf(widget.current).toDouble(), reduce: reduce);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _pillController = AnimationController.unbounded(
+      vsync: this,
+      value: _indexOf(widget.current).toDouble(),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MotionSettings.reduce(context) && _pillController.isAnimating) {
+      _pillController.stop();
+      _pillController.value = _indexOf(widget.current).toDouble();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardNavigationBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.current != widget.current) {
+      final targetIndex = _indexOf(widget.current);
+      if (_animatingToIndex == targetIndex && _pillController.isAnimating) {
+        // Scrub release already launched the velocity-seeded spring to this tab.
+        return;
+      }
+      _snapPillTo(
+        targetIndex.toDouble(),
+        velocity: _pillController.velocity,
+        reduce: MotionSettings.reduce(context),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _pillController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.sirati;
-    // Folding is the only motion left in the bar; reduced motion skips it.
-    final duration =
-        MotionSettings.reduce(context) ? Duration.zero : MotionDurations.medium;
+    final reduce = MotionSettings.reduce(context);
+    final duration = reduce ? Duration.zero : MotionDurations.medium;
     final width = MediaQuery.sizeOf(context).width;
-    final side = margin +
-        math.max(0.0, (width - maxWidth) / 2) +
-        (compact ? compactInset : 0);
+    final side = DashboardNavigationBar.margin +
+        math.max(0.0, (width - DashboardNavigationBar.maxWidth) / 2) +
+        (widget.compact ? DashboardNavigationBar.compactInset : 0);
+    final count = DashboardNavigationBar.order.length;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pillFill = DashboardNavigationBar.pillFill(colors);
+    final lensBorder =
+        colors.glassEdge.withValues(alpha: isDark ? 0.30 : 0.70);
 
     return SafeArea(
       top: false,
       child: AnimatedPadding(
         duration: duration,
-        curve: MotionCurves.standard,
+        curve: MotionCurves.expoOut,
         padding: EdgeInsets.fromLTRB(side, 0, side, AppSpacing.sm),
-        child: GlassSurface(
-          key: capsuleKey,
-          borderRadius: AppRadius.capsuleAll,
-          child: Padding(
-            padding: const EdgeInsets.all(pillInset),
-            child: Row(
-              children: [
-                for (final (i, tab) in order.indexed)
-                  Expanded(
-                    child: _NavButton(
-                      label: _label(tab, l10n),
-                      tabLabel: MaterialLocalizations.of(context).tabLabel(
-                        tabIndex: i + 1,
-                        tabCount: order.length,
-                      ),
-                      selected: current == tab,
-                      compact: compact,
-                      duration: duration,
-                      onTap: () => onChanged(tab),
-                      icon: _NavIconWithBadge(
-                        showBadge: _items[tab]!.comingSoon,
-                        badgeColor: colors.primary,
-                        child: SizedBox(
-                          width: 44,
-                          height: 28,
-                          child: Center(child: LivelyIcon(_items[tab]!.icon)),
-                        ),
-                      ),
+        child: RepaintBoundary(
+          child: GlassSurface(
+            key: DashboardNavigationBar.capsuleKey,
+            variant: GlassVariant.floating,
+            borderRadius: AppRadius.capsuleAll,
+            child: Padding(
+              padding: const EdgeInsets.all(DashboardNavigationBar.pillInset),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final innerWidth = constraints.maxWidth;
+                  final tabWidth = innerWidth / count;
+                  final maxLeft = math.max(0.0, innerWidth - tabWidth);
+                  final pillBox = LiquidGlassLens(
+                    surfaceKey: DashboardNavigationBar.pillKey,
+                    fill: pillFill,
+                    borderRadius: AppRadius.capsuleAll,
+                    borderColor: lensBorder,
+                    pressed: _dragging,
+                  );
+
+                  return GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragStart: (d) => _handleScrubStart(
+                      d,
+                      innerWidth: innerWidth,
+                      count: count,
+                      isRtl: isRtl,
+                      reduce: reduce,
                     ),
-                  ),
-              ],
+                    onHorizontalDragUpdate: (d) => _handleScrubUpdate(
+                      d,
+                      innerWidth: innerWidth,
+                      count: count,
+                      isRtl: isRtl,
+                      reduce: reduce,
+                    ),
+                    onHorizontalDragEnd: (d) => _handleScrubEnd(
+                      d,
+                      innerWidth: innerWidth,
+                      count: count,
+                      isRtl: isRtl,
+                      reduce: reduce,
+                    ),
+                    onHorizontalDragCancel: () =>
+                        _handleScrubCancel(reduce: reduce),
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: RepaintBoundary(
+                            child: AnimatedBuilder(
+                              animation: _pillController,
+                              child: pillBox,
+                              builder: (context, child) {
+                                final pos = (_pillController.isAnimating ||
+                                        _dragging)
+                                    ? _pillController.value
+                                    : _indexOf(widget.current).toDouble();
+                                final visualIndex =
+                                    isRtl ? (count - 1 - pos) : pos;
+                                final left = (visualIndex * tabWidth)
+                                    .clamp(0.0, maxLeft);
+                                final double stretch;
+                                if (reduce) {
+                                  stretch = 1.0;
+                                } else if (_dragging) {
+                                  stretch = 1.04;
+                                } else if (_pillController.isAnimating) {
+                                  stretch = 1.0 +
+                                      (_pillController.velocity.abs() * 0.006)
+                                          .clamp(
+                                        0.0,
+                                        DashboardNavigationBar.maxPillStretch,
+                                      );
+                                } else {
+                                  stretch = 1.0;
+                                }
+                                return Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    Positioned(
+                                      left: left,
+                                      top: 0,
+                                      bottom: 0,
+                                      width: tabWidth,
+                                      child: stretch == 1.0
+                                          ? child!
+                                          : Transform.scale(
+                                              scaleX: stretch,
+                                              scaleY: 1.0,
+                                              alignment: Alignment.center,
+                                              child: child,
+                                            ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            for (final (i, tab)
+                                in DashboardNavigationBar.order.indexed)
+                              Expanded(
+                                child: _NavButton(
+                                  label: _label(tab, l10n),
+                                  tabLabel:
+                                      MaterialLocalizations.of(context)
+                                          .tabLabel(
+                                    tabIndex: i + 1,
+                                    tabCount: count,
+                                  ),
+                                  selected: widget.current == tab,
+                                  compact: widget.compact,
+                                  duration: duration,
+                                  onTap: () {
+                                    if (tab != widget.current && !reduce) {
+                                      unawaited(
+                                          HapticFeedback.selectionClick());
+                                    }
+                                    widget.onChanged(tab);
+                                  },
+                                  icon: _NavIconWithBadge(
+                                    showBadge: _items[tab]!.comingSoon,
+                                    badgeColor: colors.primary,
+                                    child: SizedBox(
+                                      width: 44,
+                                      height: 28,
+                                      child: Center(
+                                        child: LivelyIcon(_items[tab]!.icon),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -214,54 +540,154 @@ class _NavButton extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: DecoratedBox(
-            key: selected ? DashboardNavigationBar.pillKey : null,
-            decoration: BoxDecoration(
-              color: selected
-                  ? DashboardNavigationBar.pillFill(c)
-                  : null,
-              borderRadius: AppRadius.capsuleAll,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: AppTouchTarget.min),
-              child: AnimatedPadding(
-                duration: duration,
-                curve: MotionCurves.standard,
-                padding: EdgeInsets.symmetric(vertical: compact ? 4 : 6),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconTheme.merge(
-                      data: IconThemeData(color: ink, size: 24),
-                      child: icon,
-                    ),
-                    // Labels fold away in the compact bar.
-                    ClipRect(
-                      child: AnimatedAlign(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: AppTouchTarget.min),
+            child: AnimatedPadding(
+              duration: duration,
+              curve: MotionCurves.standard,
+              padding: EdgeInsets.symmetric(vertical: compact ? 4 : 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconTheme.merge(
+                    data: IconThemeData(color: ink, size: 24),
+                    child: icon,
+                  ),
+                  // Labels fold away in the compact bar.
+                  ClipRect(
+                    child: AnimatedAlign(
+                      duration: duration,
+                      curve: MotionCurves.standard,
+                      alignment: Alignment.topCenter,
+                      heightFactor: compact ? 0 : 1,
+                      child: AnimatedOpacity(
                         duration: duration,
-                        curve: MotionCurves.standard,
-                        alignment: Alignment.topCenter,
-                        heightFactor: compact ? 0 : 1,
-                        child: AnimatedOpacity(
-                          duration: duration,
-                          opacity: compact ? 0 : 1,
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: style,
-                            ),
+                        opacity: compact ? 0 : 1,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style,
                           ),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Adaptive side navigation rail for medium (`>= 600dp`) and expanded
+/// (`>= 840dp`) screens. Shares tab order, icons, badges, labels, and WCAG AA
+/// ink/pill tokens with [DashboardNavigationBar].
+class DashboardNavigationRail extends StatelessWidget {
+  const DashboardNavigationRail({
+    super.key,
+    required this.railKey,
+    required this.current,
+    required this.onChanged,
+    required this.extended,
+  });
+
+  final Key railKey;
+  final DashboardTab current;
+  final ValueChanged<DashboardTab> onChanged;
+  final bool extended;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.sirati;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final baseStyle = DefaultTextStyle.of(context).style;
+    final selectedIndex = DashboardNavigationBar.order.indexOf(current);
+
+    return GlassSurface(
+      borderRadius: BorderRadius.zero,
+      elevated: false,
+      showBorder: false,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border(
+            right: isRtl
+                ? BorderSide.none
+                : BorderSide(color: colors.glassEdge, width: 0.5),
+            left: isRtl
+                ? BorderSide(color: colors.glassEdge, width: 0.5)
+                : BorderSide.none,
+          ),
+        ),
+        child: SafeArea(
+          left: !isRtl,
+          right: isRtl,
+          child: NavigationRail(
+            key: railKey,
+            extended: extended,
+            minExtendedWidth: 200,
+            backgroundColor: Colors.transparent, // ignore: hardcoded_color -- transparent Material over GlassSurface
+          selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
+          onDestinationSelected: (index) {
+            final tab = DashboardNavigationBar.order[index];
+            if (tab != current && !MotionSettings.reduce(context)) {
+              unawaited(HapticFeedback.selectionClick());
+            }
+            onChanged(tab);
+          },
+          labelType: extended
+              ? NavigationRailLabelType.none
+              : NavigationRailLabelType.all,
+          useIndicator: true,
+          indicatorColor: DashboardNavigationBar.pillFill(colors),
+          indicatorShape: const StadiumBorder(),
+          selectedIconTheme: IconThemeData(color: colors.primaryInk, size: 24),
+          unselectedIconTheme:
+              IconThemeData(color: colors.textPrimary, size: 24),
+          selectedLabelTextStyle: baseStyle.merge(
+            TextStyle(
+              color: colors.primaryInk,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              height: 1.2,
+            ),
+          ),
+          unselectedLabelTextStyle: baseStyle.merge(
+            TextStyle(
+              color: colors.textPrimary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              height: 1.2,
+            ),
+          ),
+          destinations: [
+            for (final tab in DashboardNavigationBar.order)
+              NavigationRailDestination(
+                icon: _NavIconWithBadge(
+                  showBadge: _items[tab]!.comingSoon,
+                  badgeColor: colors.primary,
+                  child: Icon(_items[tab]!.icon),
+                ),
+                selectedIcon: _NavIconWithBadge(
+                  showBadge: _items[tab]!.comingSoon,
+                  badgeColor: colors.primary,
+                  child: Icon(_items[tab]!.icon),
+                ),
+                label: Text(
+                  _label(tab, l10n),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                ),
+            ],
           ),
         ),
       ),

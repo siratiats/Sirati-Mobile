@@ -12,6 +12,7 @@ import 'package:sirati/features/dashboard/application/history_controllers.dart';
 import 'package:sirati/features/dashboard/domain/dashboard_summary.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_jobs_section.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_career_readiness_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_glass_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_intro.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_large_title.dart';
@@ -408,6 +409,18 @@ class _DashboardListState extends State<_DashboardList>
                         ),
                       );
                     },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: gutter,
+                  child: _enter(
+                    .42,
+                    .74,
+                    HomeCareerReadinessCard(
+                      summary: widget.summary,
+                      onNavigate: widget.onNavigate,
+                    ),
                   ),
                 ),
                 // Free accounts only; collapses to nothing for Premium.

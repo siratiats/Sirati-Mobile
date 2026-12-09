@@ -1,18 +1,36 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/cv_builder/presentation/widgets/skill_chips_selector.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/job_title.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 
-Widget _wrap(Widget child, {bool english = true}) {
+import '../../support/contrast_probe.dart';
+
+Widget _wrap(
+  Widget child, {
+  bool english = true,
+  bool dark = false,
+  bool disableAnimations = false,
+}) {
   return MaterialApp(
-    theme: AppTheme.light,
+    theme: dark
+        ? AppTheme.darkFor(arabic: !english)
+        : AppTheme.lightFor(arabic: !english),
     locale: Locale(english ? 'en' : 'ar'),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
+    builder: (context, inner) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        disableAnimations: disableAnimations,
+      ),
+      child: inner!,
+    ),
     home: Scaffold(
       body: SingleChildScrollView(child: child),
     ),
@@ -168,7 +186,10 @@ void main() {
       )));
       await tester.pumpAndSettle();
       return tester
-          .widgetList<ActionChip>(find.byType(ActionChip))
+          .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+          .where((c) =>
+              c.key is ValueKey<String> &&
+              (c.key! as ValueKey<String>).value.startsWith('suggested_skill_'))
           .map((c) => (c.key! as ValueKey<String>)
               .value
               .replaceFirst('suggested_skill_', ''))
@@ -275,5 +296,369 @@ void main() {
     await tester.pump();
     expect(calls, 3);
     expect(controller.text, isEmpty);
+  });
+
+  group('tactile living skill chips (Upgrade #5)', () {
+    const sampleTitle = JobTitle(
+      id: 10,
+      slug: 'flutter-engineer',
+      nameAr: 'مهندس فلاتر',
+      nameEn: 'Flutter Engineer',
+      category: 'software',
+      keywords: ['Dart', 'Bloc', 'GraphQL', 'CI/CD Pipelines'],
+      sortOrder: 1,
+    );
+
+    testWidgets(
+        'selected and suggested pills use PressScale + AnimatedContainer (expoOut, fast, zero shadow) and MotionMorph add <-> check',
+        (tester) async {
+      final controller = TextEditingController(text: 'Flutter');
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_wrap(
+        SkillChipsSelector(
+          controller: controller,
+          targetJobTitle: 'Flutter Engineer',
+          english: true,
+          allJobTitles: const [sampleTitle],
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Existing selected chip: PressScale -> AnimatedContainer + MotionMorph(check)
+      final selectedFinder = find.byKey(const ValueKey('selected_skill_0'));
+      expect(
+        find.ancestor(of: selectedFinder, matching: find.byType(PressScale)),
+        findsOneWidget,
+      );
+      final selectedContainer =
+          tester.widget<AnimatedContainer>(selectedFinder);
+      expect(selectedContainer.curve, MotionCurves.expoOut);
+      expect(selectedContainer.duration, MotionDurations.fast);
+      final selectedDecoration = selectedContainer.decoration! as BoxDecoration;
+      expect(selectedDecoration.border, isNull);
+      expect(selectedDecoration.boxShadow, isNull);
+      expect(selectedDecoration.borderRadius, AppRadius.capsuleAll);
+      expect(
+        find.descendant(
+          of: selectedFinder,
+          matching: find.byType(MotionMorph),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: selectedFinder,
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+      );
+
+      // Suggested chip: PressScale -> AnimatedContainer + MotionMorph(add)
+      final suggestedFinder = find.byKey(const ValueKey('suggested_skill_Bloc'));
+      expect(
+        find.ancestor(of: suggestedFinder, matching: find.byType(PressScale)),
+        findsOneWidget,
+      );
+      final suggestedContainer =
+          tester.widget<AnimatedContainer>(suggestedFinder);
+      expect(suggestedContainer.curve, MotionCurves.expoOut);
+      expect(suggestedContainer.duration, MotionDurations.fast);
+      final suggestedDecoration =
+          suggestedContainer.decoration! as BoxDecoration;
+      expect(suggestedDecoration.border, isNull);
+      expect(suggestedDecoration.boxShadow, isNull);
+      expect(suggestedDecoration.borderRadius, AppRadius.capsuleAll);
+      expect(
+        find.descendant(
+          of: suggestedFinder,
+          matching: find.byType(MotionMorph),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: suggestedFinder,
+          matching: find.byIcon(Icons.add_rounded),
+        ),
+        findsOneWidget,
+      );
+
+      // Selecting a suggested chip triggers pop + MotionMorph add -> check.
+      await tester.tap(suggestedFinder);
+      await tester.pump();
+      final addedFinder = find.byKey(const ValueKey('selected_skill_1'));
+      expect(addedFinder, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('skill-pop-bloc')),
+        findsOneWidget,
+      );
+      // First frame before post-frame morph starts from Icons.add_rounded.
+      expect(
+        find.descendant(
+          of: addedFinder,
+          matching: find.byIcon(Icons.add_rounded),
+        ),
+        findsOneWidget,
+      );
+      // Settle morph -> Icons.check_rounded.
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: addedFinder,
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: addedFinder,
+          matching: find.byIcon(Icons.add_rounded),
+        ),
+        findsNothing,
+      );
+
+      // Deselecting returns Bloc to suggested chips with Icons.add_rounded.
+      await tester.tap(find.descendant(
+        of: addedFinder,
+        matching: find.byIcon(Icons.close_rounded),
+      ));
+      await tester.pumpAndSettle();
+      final restoredSuggested =
+          find.byKey(const ValueKey('suggested_skill_Bloc'));
+      expect(restoredSuggested, findsOneWidget);
+      expect(
+        find.descendant(
+          of: restoredSuggested,
+          matching: find.byIcon(Icons.add_rounded),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+        'fires HapticFeedback.selectionClick on add, custom add, remove, and clear (and never when disabled)',
+        (tester) async {
+      final haptics = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') {
+          haptics.add('${call.arguments}');
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      final controller = TextEditingController(text: 'Flutter');
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_wrap(
+        SkillChipsSelector(
+          controller: controller,
+          targetJobTitle: 'Flutter Engineer',
+          english: true,
+          allJobTitles: const [sampleTitle],
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // 1. Tap suggested skill
+      await tester.tap(find.byKey(const ValueKey('suggested_skill_Dart')));
+      await tester.pumpAndSettle();
+      expect(haptics, ['HapticFeedbackType.selectionClick']);
+
+      // 2. Custom add skill
+      await tester.enterText(find.byType(TextField), 'Riverpod');
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(haptics.length, 2);
+      expect(haptics.last, 'HapticFeedbackType.selectionClick');
+
+      // 3. Remove skill
+      await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('selected_skill_0')),
+        matching: find.byIcon(Icons.close_rounded),
+      ));
+      await tester.pumpAndSettle();
+      expect(haptics.length, 3);
+      expect(haptics.last, 'HapticFeedbackType.selectionClick');
+
+      // 4. Clear all
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      expect(haptics.length, 4);
+      expect(haptics.last, 'HapticFeedbackType.selectionClick');
+
+      // Disabled selector emits zero haptics on tap.
+      haptics.clear();
+      controller.text = 'Flutter';
+      await tester.pumpWidget(_wrap(
+        SkillChipsSelector(
+          controller: controller,
+          targetJobTitle: 'Flutter Engineer',
+          english: true,
+          allJobTitles: const [sampleTitle],
+          enabled: false,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('suggested_skill_Dart')),
+        warnIfMissed: false,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('selected_skill_0')),
+          matching: find.byIcon(Icons.close_rounded),
+        ),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(haptics, isEmpty);
+    });
+
+    testWidgets(
+        'respects MotionSettings.reduce: Duration.zero, instant icon swap, no pop, no press scale',
+        (tester) async {
+      final controller = TextEditingController(text: 'Flutter');
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_wrap(
+        SkillChipsSelector(
+          controller: controller,
+          targetJobTitle: 'Flutter Engineer',
+          english: true,
+          allJobTitles: const [sampleTitle],
+        ),
+        disableAnimations: true,
+      ));
+      await tester.pumpAndSettle();
+
+      final selectedContainer = tester.widget<AnimatedContainer>(
+        find.byKey(const ValueKey('selected_skill_0')),
+      );
+      final suggestedContainer = tester.widget<AnimatedContainer>(
+        find.byKey(const ValueKey('suggested_skill_Bloc')),
+      );
+      expect(selectedContainer.duration, Duration.zero);
+      expect(suggestedContainer.duration, Duration.zero);
+
+      // MotionMorph does not mount AnimatedSwitcher under reduced motion.
+      expect(
+        find.descendant(
+          of: find.byType(MotionMorph),
+          matching: find.byType(AnimatedSwitcher),
+        ),
+        findsNothing,
+      );
+
+      // PressScale stays at 1.0 and uses Duration.zero while pressed.
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('suggested_skill_Bloc'))),
+      );
+      await tester.pump();
+      final pressScale = find.ancestor(
+        of: find.byKey(const ValueKey('suggested_skill_Bloc')),
+        matching: find.byType(PressScale),
+      );
+      final animatedScale = tester.widget<AnimatedScale>(
+        find.descendant(of: pressScale, matching: find.byType(AnimatedScale)),
+      );
+      expect(animatedScale.duration, Duration.zero);
+      expect(animatedScale.scale, 1.0);
+      await gesture.up();
+      await tester.pump();
+
+      // Newly selected chip snaps directly to Icons.check_rounded with no pop.
+      final addedFinder = find.byKey(const ValueKey('selected_skill_1'));
+      expect(addedFinder, findsOneWidget);
+      expect(find.byKey(const ValueKey('skill-pop-bloc')), findsNothing);
+      expect(
+        find.descendant(
+          of: addedFinder,
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    for (final english in [true, false]) {
+      for (final dark in [false, true]) {
+        final tag = '${english ? 'en' : 'ar'} ${dark ? 'dark' : 'light'} '
+            '320px 2.0x';
+        testWidgets(
+            'zero overflow and strict WCAG AA (>= 4.5:1) at $tag with long selected and suggested skills',
+            (tester) async {
+          AppLocale.languageCode.value = english ? 'en' : 'ar';
+          tester.view.physicalSize = const Size(320, 1600);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+          addTearDown(tester.view.reset);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+          final controller = TextEditingController(
+            text: english
+                ? 'Flutter, Distributed Cloud Architecture & Microservices'
+                : 'فلاتر, تصميم وتشغيل الأنظمة السحابية الموزعة',
+          );
+          addTearDown(controller.dispose);
+
+          const longSuggestions = JobTitle(
+            id: 99,
+            slug: 'architect',
+            nameAr: 'مهندس معماري',
+            nameEn: 'Cloud Architect',
+            category: 'software',
+            keywords: [
+              'Kubernetes Cluster Orchestration',
+              'تحليل البيانات المتقدم والذكاء الاصطناعي',
+              'Go',
+            ],
+            sortOrder: 1,
+          );
+
+          await tester.pumpWidget(_wrap(
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: SkillChipsSelector(
+                controller: controller,
+                targetJobTitle: 'Cloud Architect',
+                english: english,
+                allJobTitles: const [longSuggestions],
+              ),
+            ),
+            english: english,
+            dark: dark,
+          ));
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull, reason: tag);
+          expectAllTextAa(tag);
+
+          // Also strictly check leading icon contrast >= 4.5:1 on both chip fills.
+          final ctx = tester.element(find.byType(SkillChipsSelector));
+          final c = ctx.sirati;
+          expect(
+            AppContrast.ratio(c.primaryInk, c.primaryLight),
+            greaterThanOrEqualTo(4.5),
+            reason: '$tag selected chip ink/icon contrast',
+          );
+          expect(
+            AppContrast.ratio(c.textPrimary, PageSurface.fillOf(ctx)),
+            greaterThanOrEqualTo(4.5),
+            reason: '$tag suggested chip label contrast',
+          );
+          expect(
+            AppContrast.ratio(c.primaryInk, PageSurface.fillOf(ctx)),
+            greaterThanOrEqualTo(4.5),
+            reason: '$tag suggested chip icon contrast',
+          );
+        });
+      }
+    }
   });
 }

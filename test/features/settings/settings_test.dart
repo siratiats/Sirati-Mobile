@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/settings/application/settings_controllers.dart';
+import 'package:sirati/features/settings/presentation/settings/settings_widgets.dart';
 import 'package:sirati/features/settings/presentation/settings_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/auth_session.dart';
@@ -17,10 +18,14 @@ import 'package:sirati/shared/services/auth_api_service_provider.dart';
 import 'package:sirati/shared/services/local_session_cleanup.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/theme/app_theme_controller.dart';
 import 'package:sirati/shared/widgets/ambient_motion.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_list_tile.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
+import 'package:sirati/shared/widgets/lively_icon.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 
 import '../../support/contrast_probe.dart';
 
@@ -461,8 +466,11 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
+        final scaffoldFinder = find.byType(Scaffold).first;
+        final scaffold = tester.widget<Scaffold>(scaffoldFinder);
         expect(
-          tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
+          scaffold.backgroundColor ??
+              Theme.of(tester.element(scaffoldFinder)).scaffoldBackgroundColor,
           c.groupedBackground,
         );
         final tiles = find.byType(AppListTile);
@@ -528,6 +536,233 @@ void main() {
         await tester.tap(find.text(l10n.cancel));
         await tester.pumpAndSettle();
         AppLocale.languageCode.value = 'en';
+      });
+    }
+
+    testWidgets(
+        'theme segmented pill switches AppThemeController across all modes',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      AppThemeController.themeMode.value = ThemeMode.system;
+      addTearDown(() => AppThemeController.themeMode.value = ThemeMode.system);
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(app(_FakeAuth()));
+      await tester.pumpAndSettle();
+
+      final pill = find.byKey(SettingsScreen.themePillKey);
+      expect(pill, findsOneWidget);
+
+      await tester.tap(find.descendant(of: pill, matching: find.text('Light')));
+      await tester.pumpAndSettle();
+      expect(AppThemeController.themeMode.value, ThemeMode.light);
+
+      await tester.tap(find.descendant(of: pill, matching: find.text('Dark')));
+      await tester.pumpAndSettle();
+      expect(AppThemeController.themeMode.value, ThemeMode.dark);
+
+      await tester
+          .tap(find.descendant(of: pill, matching: find.text('System')));
+      await tester.pumpAndSettle();
+      expect(AppThemeController.themeMode.value, ThemeMode.system);
+    });
+
+    testWidgets(
+        'decorative motion live preview responds immediately when toggled',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      AmbientMotion.enabled.value = false;
+      LivelyIcon.debugResetTurns();
+      addTearDown(() {
+        AmbientMotion.enabled.value = false;
+        LivelyIcon.debugResetTurns();
+      });
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(app(_FakeAuth()));
+      await tester.pumpAndSettle();
+
+      final previewFinder = find.byKey(SettingsScreen.decorativeMotionPreviewKey);
+      expect(previewFinder, findsOneWidget);
+      expect(tester.widget<LivelyIcon>(previewFinder).life, IconLife.none);
+      expect(tester.state<LivelyIconState>(previewFinder).isMoving, isFalse);
+
+      final toggle = find.byKey(SettingsScreen.decorativeMotionKey);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(AmbientMotion.enabled.value, isTrue);
+      expect(tester.widget<LivelyIcon>(previewFinder).life, IconLife.twinkle);
+      expect(tester.state<LivelyIconState>(previewFinder).isMoving, isTrue);
+
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(AmbientMotion.enabled.value, isFalse);
+      expect(tester.widget<LivelyIcon>(previewFinder).life, IconLife.none);
+      expect(tester.state<LivelyIconState>(previewFinder).isMoving, isFalse);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'shows GlassSurface upgrade highlight for free users and LivelyIcon Pro badge for Pro users',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      // Free user: frosted GlassSurface highlight around subscription tile, no Pro badge.
+      await tester.pumpWidget(app(_FakeAuth()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(SettingsScreen.upgradeGlassKey), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(SettingsScreen.upgradeGlassKey),
+          matching: find.byKey(SettingsScreen.subscriptionKey),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(GlassSurface), findsWidgets);
+      expect(find.byKey(ProfileSummaryCard.proBadgeKey), findsNothing);
+
+      // Pro user: crisp LivelyIcon Pro badge in ProfileSummaryCard, no free upgrade glass.
+      await tester.pumpWidget(const SizedBox());
+      SessionCache.instance.clear();
+      final proAuth = _FakeAuth()
+        ..user = const AuthUser(
+          id: 2,
+          name: 'Sara Pro',
+          email: 'pro@x.io',
+          subscription: {
+            'is_subscribed': true,
+            'plan_id': 'com.sirati.pro.annual',
+          },
+        );
+      await tester.pumpWidget(app(proAuth));
+      await tester.pumpAndSettle();
+      expect(find.byKey(SettingsScreen.upgradeGlassKey), findsNothing);
+      final proBadge = find.byKey(ProfileSummaryCard.proBadgeKey);
+      expect(proBadge, findsOneWidget);
+      expect(
+        find.descendant(of: proBadge, matching: find.byType(LivelyIcon)),
+        findsOneWidget,
+      );
+      expect(find.byType(MotionReveal), findsNWidgets(6));
+    });
+
+    testWidgets('reduced motion snaps cleanly with zero active tickers',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      AppThemeController.themeMode.value = ThemeMode.system;
+      AmbientMotion.enabled.value = true;
+      addTearDown(() {
+        AppThemeController.themeMode.value = ThemeMode.system;
+        AmbientMotion.enabled.value = false;
+      });
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authApiServiceProvider.overrideWithValue(_FakeAuth()),
+            notificationPrefsGatewayProvider.overrideWithValue(_FakeGateway()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightFor(arabic: false),
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      await tester.tap(find.descendant(
+        of: find.byKey(SettingsScreen.themePillKey),
+        matching: find.text('Dark'),
+      ));
+      await tester.pump();
+      expect(AppThemeController.themeMode.value, ThemeMode.dark);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    for (final (mode, language) in [
+      ('light', 'en'),
+      ('light', 'ar'),
+      ('dark', 'en'),
+      ('dark', 'ar'),
+    ]) {
+      testWidgets(
+          'zero overflow and strict WCAG AA at 320px + 2.0x text scale ($mode, $language)',
+          (tester) async {
+        AppLocale.languageCode.value = language;
+        addTearDown(() => AppLocale.languageCode.value = 'en');
+        final arabic = language == 'ar';
+        final theme = mode == 'light'
+            ? AppTheme.lightFor(arabic: arabic)
+            : AppTheme.darkFor(arabic: arabic);
+        tester.view.physicalSize = const Size(320, 4000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final overflowErrors = <FlutterErrorDetails>[];
+        final prevOnError = FlutterError.onError;
+        FlutterError.onError = (details) {
+          overflowErrors.add(details);
+          prevOnError?.call(details);
+        };
+        addTearDown(() => FlutterError.onError = prevOnError);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authApiServiceProvider.overrideWithValue(
+                _FakeAuth()
+                  ..user = const AuthUser(
+                    id: 1,
+                    name: 'سارة المحمد Sara',
+                    email: 'sara.mohammed@example.com',
+                    subscription: {
+                      'is_subscribed': true,
+                      'plan_id': 'com.sirati.pro.annual',
+                    },
+                  ),
+              ),
+              notificationPrefsGatewayProvider
+                  .overrideWithValue(_FakeGateway()),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              locale: Locale(language),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: const TextScaler.linear(2.0),
+                ),
+                child: child!,
+              ),
+              home: const SettingsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(overflowErrors, isEmpty,
+            reason: 'layout errors at 320px 2.0x ($mode, $language)');
+        expectAllTextAa('320px 2.0x $mode $language');
+        expectAllIconsAa('320px 2.0x $mode $language');
       });
     }
   });

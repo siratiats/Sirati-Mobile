@@ -289,7 +289,7 @@ class _CvBuilderScreenState extends ConsumerState<CvBuilderScreen>
 
     if (_isLoading) {
       return Scaffold(
-        appBar: AppBar(title: Text(l10n.cvEditorTitle)),
+        appBar: GlassAppBar(title: Text(l10n.cvEditorTitle)),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -312,7 +312,7 @@ class _CvBuilderScreenState extends ConsumerState<CvBuilderScreen>
     final controller = _controller;
     if (_errorMessage != null || controller == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(l10n.cvEditorTitle)),
+        appBar: GlassAppBar(title: Text(l10n.cvEditorTitle)),
         body: Center(
           child: AppEmptyState(
             icon: Icons.error_outline,
@@ -352,8 +352,7 @@ class _CvBuilderScreenState extends ConsumerState<CvBuilderScreen>
           // track keeps its grey-on-white look.
           return GroupedSurface(
               child: Scaffold(
-            appBar: AppBar(
-              backgroundColor: AppTheme.barColor(c, c.pageBackground),
+            appBar: GlassAppBar(
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,

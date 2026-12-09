@@ -91,14 +91,31 @@ void main() {
             expect(PageSurface.of(body), PageSurfaceKind.grouped);
             expect(PageSurface.fillOf(body), c.groupedCard);
 
-            // The pane: text on it is painted on the opaque grouped
-            // background and nothing else, whatever is behind the sheet.
+            // The pane: in high-contrast/solid mode it is the opaque grouped
+            // background; in Liquid Glass mode it blends the translucent
+            // grouped tint over the frosted glass fill (tested over both pure
+            // black and pure white backdrops by paintedBackgroundsOf).
+            final expectedPaneColor = highContrast
+                ? c.groupedBackground
+                : c.groupedBackground.withValues(alpha: 0.38);
+            final expectedBackgrounds = highContrast
+                ? [c.groupedBackground]
+                : [
+                    Color.alphaBlend(
+                      Color.alphaBlend(expectedPaneColor, c.glassFill),
+                      const Color(0xFF000000),
+                    ),
+                    Color.alphaBlend(
+                      Color.alphaBlend(expectedPaneColor, c.glassFill),
+                      const Color(0xFFFFFFFF),
+                    ),
+                  ];
             expect(
                 paintedBackgroundsOf(tester.element(find.text('Sheet title'))),
-                [c.groupedBackground]);
+                expectedBackgrounds);
             // Taps on a row on the pane paint their ink on the pane.
             expect(Material.of(tester.element(find.text('Pane row'))).color,
-                c.groupedBackground);
+                expectedPaneColor);
             // The glass edge (firm in high contrast) still shows over it.
             final edge = tester
                 .widgetList<DecoratedBox>(

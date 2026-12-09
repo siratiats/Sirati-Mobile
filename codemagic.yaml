@@ -122,6 +122,19 @@ workflows:
             appl_*) ;;
             *) echo "REVENUECAT_IOS_KEY (appl_...) is missing from the sirati_ios group."; exit 1 ;;
           esac
+          case "$SIRATI_API_BASE_URL" in
+            https://siratie.com/*) ;;
+            *) echo "SIRATI_API_BASE_URL must target https://siratie.com/... (got: $SIRATI_API_BASE_URL)."; exit 1 ;;
+          esac
+          if ! grep -q "com.apple.developer.applesignin" ios/Runner/Release.entitlements || ! grep -q "<string>production</string>" ios/Runner/Release.entitlements; then
+            echo "ios/Runner/Release.entitlements is missing Sign in with Apple or production aps-environment."
+            exit 1
+          fi
+          if [ ! -f ios/Runner/GoogleService-Info.plist ] || ! grep -q "com.sirati.sirati" ios/Runner/GoogleService-Info.plist; then
+            echo "ios/Runner/GoogleService-Info.plist is missing or does not match com.sirati.sirati."
+            exit 1
+          fi
+          echo "SENTRY_DSN set: $([ -n "${SENTRY_DSN:-}" ] && echo yes || echo NO)"
       - name: Install CocoaPods
         script: |
           cd ios
@@ -155,11 +168,19 @@ workflows:
           # App Store Connect already has builds up to 23 from earlier uploads, ahead
           # of Codemagic's own counter, so offset it to stay above them.
           BUILD_NUM=$(( ${BUILD_NUMBER:-0} + 100 ))
+          APP_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
           flutter build ipa --release \
             --export-options-plist=/Users/builder/export_options.plist \
             --build-number=$BUILD_NUM \
+            --dart-define=FLAVOR=prod \
             --dart-define=SIRATI_API_BASE_URL=$SIRATI_API_BASE_URL \
-            --dart-define=REVENUECAT_IOS_KEY=$REVENUECAT_IOS_KEY
+            --dart-define=SIRATI_APP_VERSION=$APP_VERSION \
+            --dart-define=REVENUECAT_IOS_KEY=$REVENUECAT_IOS_KEY \
+            --dart-define=SIRATI_GOOGLE_SIGN_IN=true \
+            --dart-define=SIRATI_APPLE_SIGN_IN=true \
+            --dart-define=SENTRY_DSN=${SENTRY_DSN:-} \
+            --dart-define=SENTRY_ENVIRONMENT=production \
+            --dart-define=SENTRY_RELEASE=sirati@${APP_VERSION}+${BUILD_NUM}
     artifacts:
       - build/ios/ipa/*.ipa
     publishing:

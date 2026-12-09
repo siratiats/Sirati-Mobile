@@ -184,7 +184,35 @@ class SiratiColors extends ThemeExtension<SiratiColors> {
         alpha: surface.computeLuminance() > .5 ? .7 : .1,
       );
 
-  /// Soft lift under floating glass.
+  /// Top specular catchlight of a curved Liquid Glass rim (brightest edge).
+  Color get glassSpecularTop => onBrandSurface.withValues(
+        alpha: surface.computeLuminance() > .5 ? .92 : .24,
+      );
+
+  /// Mid-body refraction along the vertical sides of a Liquid Glass rim.
+  Color get glassSpecularMid => onBrandSurface.withValues(
+        alpha: surface.computeLuminance() > .5 ? .34 : .07,
+      );
+
+  /// Bottom rim refraction: a cool shadow whisper in light mode and a soft
+  /// secondary bounce in dark mode so curved glass separates cleanly.
+  Color get glassSpecularBottom => surface.computeLuminance() > .5
+      ? const Color(0xFF000000).withValues(alpha: .08)
+      : onBrandSurface.withValues(alpha: .12);
+
+  /// Directional top-to-bottom stops for the Liquid Glass specular rim.
+  List<Color> get glassSpecularRimColors => [
+        glassSpecularTop,
+        glassSpecularMid,
+        glassSpecularBottom,
+      ];
+
+  /// Crisp hairline bottom separator for scrolled edge-to-edge glass bars.
+  Color get glassBarHairline => surface.computeLuminance() > .5
+      ? const Color(0xFF000000).withValues(alpha: .10)
+      : onBrandSurface.withValues(alpha: .14);
+
+  /// Soft lift under regular elevated glass.
   List<BoxShadow> get glassShadow => [
         BoxShadow(
           color: const Color(0xFF000000).withValues(
@@ -194,6 +222,35 @@ class SiratiColors extends ThemeExtension<SiratiColors> {
           offset: const Offset(0, 8),
         ),
       ];
+
+  /// Deeper ambient + contact lift for floating Liquid Glass capsules and docks.
+  List<BoxShadow> get glassFloatingShadow => surface.computeLuminance() > .5
+      ? [
+          BoxShadow(
+            color: const Color(0xFF000000).withValues(alpha: .11),
+            blurRadius: 32,
+            spreadRadius: -2,
+            offset: const Offset(0, 12),
+          ),
+          BoxShadow(
+            color: const Color(0xFF000000).withValues(alpha: .06),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ]
+      : [
+          BoxShadow(
+            color: const Color(0xFF000000).withValues(alpha: .48),
+            blurRadius: 32,
+            spreadRadius: -2,
+            offset: const Offset(0, 12),
+          ),
+          BoxShadow(
+            color: const Color(0xFF000000).withValues(alpha: .28),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ];
 
   /// Text/icons sitting on [error] fills. Pick the ink with higher contrast.
   Color get onError {

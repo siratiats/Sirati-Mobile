@@ -1,19 +1,17 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Whether each third-party sign-in is offered on the login screen.
+/// Whether each third-party sign-in is offered on the login and register screens.
 ///
-/// On in debug builds so the providers can be tested; off in release and
-/// profile builds unless switched on with
-/// `--dart-define=SIRATI_GOOGLE_SIGN_IN=true` (and `SIRATI_APPLE_SIGN_IN`).
-/// Keep them off for any store build that ships before both work end to
-/// end: review rejects controls that don't work (App Store 2.1), and
-/// offering Google sign-in makes Sign in with Apple mandatory (App Store
-/// 4.8) — [SocialSignInOptions.fromBuild] enforces the latter on iOS.
+/// On by default in all builds (debug, profile, and release); pass
+/// `--dart-define=SIRATI_GOOGLE_SIGN_IN=false` (or `SIRATI_APPLE_SIGN_IN=false`)
+/// to disable a provider for a specific build.
+/// Offering Google sign-in on iOS makes Sign in with Apple mandatory (App Store
+/// 4.8) — [SocialSignInOptions.fromBuild] enforces that on non-debug iOS builds.
 const googleSignInEnabled =
-    bool.fromEnvironment('SIRATI_GOOGLE_SIGN_IN', defaultValue: kDebugMode);
+    bool.fromEnvironment('SIRATI_GOOGLE_SIGN_IN', defaultValue: true);
 const appleSignInEnabled =
-    bool.fromEnvironment('SIRATI_APPLE_SIGN_IN', defaultValue: kDebugMode);
+    bool.fromEnvironment('SIRATI_APPLE_SIGN_IN', defaultValue: true);
 const socialSignInEnabled = googleSignInEnabled || appleSignInEnabled;
 
 /// The Google OAuth **web** client id (project sirati-98cef). Android needs

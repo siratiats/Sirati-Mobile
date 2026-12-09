@@ -34,9 +34,11 @@ import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/services/in_app_review_service.dart';
 import 'package:sirati/shared/services/mobile_content_service_provider.dart';
 import 'package:sirati/shared/services/notification_engagement_service.dart';
-import 'package:sirati/shared/theme/page_surface.dart';
+import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/ai_cv_field.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/form_reveal.dart';
 import 'package:sirati/shared/widgets/language_toggle.dart';
 import 'package:sirati/shared/widgets/loading/ai_progress_overlay.dart';
@@ -56,6 +58,12 @@ class CvGeneratorScreen extends ConsumerStatefulWidget {
 
   /// Job to tailor a new CV for (from a job post). Ignored when editing.
   final CvTargetJob? targetJob;
+
+  /// Key of the floating frosted-glass auto-save confirmation pill.
+  static const autoSavePillKey = ValueKey('cv-autosave-pill');
+
+  /// How long the auto-save pill remains visible before fading out quietly.
+  static const autoSavePillDuration = Duration(milliseconds: 1800);
 
   @override
   ConsumerState<CvGeneratorScreen> createState() => _CvGeneratorScreenState();
@@ -97,6 +105,8 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
   /// Suppresses dirty tracking while the form is filled programmatically.
   bool _suppressDirtyTracking = false;
   Timer? _autosaveTimer;
+  Timer? _autoSavePillTimer;
+  bool _showAutoSaveIndicator = false;
 
   /// Create-mode draft offered by the restore banner, if any.
   SavedCvDraft? _pendingDraft;
@@ -140,6 +150,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
       writer.cancel();
     }
     _autosaveTimer?.cancel();
+    _autoSavePillTimer?.cancel();
     // Flush a pending create-mode draft so pop / background kill keeps data.
     // Read the form before the controllers are disposed below.
     if (!_isEditMode && _isDirty) {
@@ -197,9 +208,24 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
     });
   }
 
-  Future<void> _saveDraft() {
-    if (_isEditMode) return Future.value();
-    return _draftStore.save(_fields.read(language: _language), step: _step);
+  Future<void> _saveDraft({bool showIndicator = true}) async {
+    if (_isEditMode) return;
+    await _draftStore.save(_fields.read(language: _language), step: _step);
+    if (showIndicator && mounted) {
+      _showAutoSavePill();
+    }
+  }
+
+  void _showAutoSavePill() {
+    _autoSavePillTimer?.cancel();
+    if (!_showAutoSaveIndicator) {
+      setState(() => _showAutoSaveIndicator = true);
+    }
+    _autoSavePillTimer = Timer(CvGeneratorScreen.autoSavePillDuration, () {
+      if (mounted) {
+        setState(() => _showAutoSaveIndicator = false);
+      }
+    });
   }
 
   void _setLanguage(String code) {
@@ -297,6 +323,9 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
     if (!_validateCurrentStep()) return;
     unawaited(AnalyticsService.logWizardStepCompleted(step: _step));
     if (_step < _stepCount - 1) {
+      if (!MotionSettings.reduce(context)) {
+        unawaited(HapticFeedback.selectionClick());
+      }
       _goToStep(_step + 1);
     } else {
       unawaited(_submit());
@@ -336,7 +365,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
         if (mounted) Navigator.of(context).pop();
       case WizardExitAction.saveDraft:
         _autosaveTimer?.cancel();
-        await _saveDraft();
+        await _saveDraft(showIndicator: false);
         if (!mounted) return;
         _isDirty = false;
         unawaited(AnalyticsService.logDraftSaved());
@@ -712,7 +741,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
       // Forms sit on the grouped page (iOS 26 restyle).
       child: GroupedSurface(
         child: Scaffold(
-          appBar: AppBar(
+          appBar: GlassAppBar(
             title: Text(_isEditMode
                 ? AppLocalizations.of(context).cvGeneratorEditTitle
                 : AppLocalizations.of(context).cvGeneratorCreateTitle),
@@ -730,7 +759,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
           // (it folds its dot row when that room is short), the step in
           // between.
           body: CustomMultiChildLayout(
-            delegate: _WizardLayout(),
+            delegate: _WizardLayout(keyboardOpen: keyboardOpen),
             children: [
               LayoutId(
                 id: _WizardSlot.header,
@@ -744,31 +773,64 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
               ),
               LayoutId(
                 id: _WizardSlot.content,
-                child: MotionStepSwitcher(
-                  stepKey: _step,
-                  direction: _stepDirection,
-                  // PageStorageKey: going back to a step returns to where
-                  // the user was on it, not to the top.
-                  child: ListView(
-                    key: PageStorageKey('cv-step-$_step'),
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                    children: [
-                      MotionExpandSlot(
-                        child: pendingDraft != null && !_isEditMode
-                            ? DraftRestoreBanner(
-                                key: const ValueKey('draft-restore-banner'),
-                                english: english,
-                                savedAt: pendingDraft.savedAt,
-                                onStartFresh: () => unawaited(_startFresh()),
-                                onRestore: _restoreDraft,
-                              )
-                            : const SizedBox.shrink(
-                                key: ValueKey('draft-restore-empty'),
-                              ),
+                child: Stack(
+                  children: [
+                    _WizardStepTransition(
+                      stepKey: _step,
+                      direction: _stepDirection,
+                      // PageStorageKey: going back to a step returns to where
+                      // the user was on it, not to the top.
+                      child: ListView(
+                        key: PageStorageKey('cv-step-$_step'),
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          8,
+                          20,
+                          keyboardOpen
+                              ? 24
+                              : 24 + MediaQuery.paddingOf(context).bottom + 92,
+                        ),
+                        children: [
+                          MotionExpandSlot(
+                            child: pendingDraft != null && !_isEditMode
+                                ? DraftRestoreBanner(
+                                    key: const ValueKey('draft-restore-banner'),
+                                    english: english,
+                                    savedAt: pendingDraft.savedAt,
+                                    onStartFresh: () =>
+                                        unawaited(_startFresh()),
+                                    onRestore: _restoreDraft,
+                                  )
+                                : const SizedBox.shrink(
+                                    key: ValueKey('draft-restore-empty'),
+                                  ),
+                          ),
+                          _buildStep(english, enhancingField),
+                        ],
                       ),
-                      _buildStep(english, enhancingField),
-                    ],
-                  ),
+                    ),
+                    Positioned(
+                      top: 6,
+                      left: 16,
+                      right: 16,
+                      child: IgnorePointer(
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: MotionMorph(
+                            morphKey: _showAutoSaveIndicator
+                                ? 'autosave-shown'
+                                : 'autosave-hidden',
+                            pop: false,
+                            child: _showAutoSaveIndicator
+                                ? _AutoSavePill(english: english)
+                                : const SizedBox.shrink(
+                                    key: ValueKey('cv-autosave-empty'),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               LayoutId(
@@ -792,12 +854,112 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
   }
 }
 
+/// Directional shared-axis slide + fade for wizard step transitions.
+///
+/// Uses [MotionCurves.expoOut] (260ms), respects [Directionality] and
+/// [direction] (`+1` forward, `-1` backward), and snaps cleanly under
+/// [MotionSettings.reduce].
+class _WizardStepTransition extends StatelessWidget {
+  const _WizardStepTransition({
+    required this.stepKey,
+    required this.direction,
+    required this.child,
+  });
+
+  final int stepKey;
+  final int direction;
+  final Widget child;
+
+  static const duration = Duration(milliseconds: 260);
+  static const slide = 0.08;
+
+  @override
+  Widget build(BuildContext context) {
+    final keyed = KeyedSubtree(key: ValueKey(stepKey), child: child);
+    if (MotionSettings.reduce(context)) return keyed;
+
+    final endSign = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
+    final dir = direction >= 0 ? 1.0 : -1.0;
+
+    return AnimatedSwitcher(
+      duration: duration,
+      reverseDuration: MotionDurations.fast,
+      switchInCurve: MotionCurves.expoOut,
+      switchOutCurve: MotionCurves.exit,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          for (final old in previous) IgnorePointer(key: old.key, child: old),
+          if (current != null)
+            IgnorePointer(key: current.key, ignoring: false, child: current),
+        ],
+      ),
+      transitionBuilder: (child, animation) {
+        final isIncoming = child.key == keyed.key;
+        final offsetX = (isIncoming ? 1.0 : -1.0) * endSign * dir * slide;
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: Offset(offsetX, 0),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        );
+      },
+      child: keyed,
+    );
+  }
+}
+
+/// Floating frosted-glass pill confirming that the draft was auto-saved.
+class _AutoSavePill extends StatelessWidget {
+  const _AutoSavePill({required this.english});
+
+  final bool english;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final label = AppLocalizations.of(context).cvBuilderAutoSaved;
+    return Semantics(
+      liveRegion: true,
+      label: label,
+      child: GlassSurface(
+        key: CvGeneratorScreen.autoSavePillKey,
+        borderRadius: BorderRadius.circular(999),
+        elevated: false,
+        showBorder: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: c.primaryInk,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 enum _WizardSlot { header, content, footer }
 
-/// Lays out the wizard: footer (natural height) at the bottom, header
-/// (natural height, at most what the footer leaves) on top, the step's
-/// scroll view filling the rest.
+/// Lays out the wizard: footer (natural height) floating at the bottom, header
+/// (natural height, at most what the footer leaves) on top, and the step's
+/// scroll view extending behind the floating frosted footer so fields glide
+/// softly underneath it.
 class _WizardLayout extends MultiChildLayoutDelegate {
+  _WizardLayout({required this.keyboardOpen});
+
+  final bool keyboardOpen;
+
   @override
   void performLayout(Size size) {
     final footer = layoutChild(
@@ -812,11 +974,13 @@ class _WizardLayout extends MultiChildLayoutDelegate {
         maxHeight: (size.height - footer.height).clamp(0.0, size.height),
       ),
     );
-    final content =
-        (size.height - header.height - footer.height).clamp(0.0, size.height);
+    final contentHeight = (keyboardOpen
+            ? size.height - header.height - footer.height
+            : size.height - header.height)
+        .clamp(0.0, size.height);
     layoutChild(
       _WizardSlot.content,
-      BoxConstraints.tightFor(width: size.width, height: content),
+      BoxConstraints.tightFor(width: size.width, height: contentHeight),
     );
     positionChild(_WizardSlot.header, Offset.zero);
     positionChild(_WizardSlot.content, Offset(0, header.height));
@@ -824,5 +988,6 @@ class _WizardLayout extends MultiChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(_WizardLayout oldDelegate) => false;
+  bool shouldRelayout(_WizardLayout oldDelegate) =>
+      oldDelegate.keyboardOpen != keyboardOpen;
 }

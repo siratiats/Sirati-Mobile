@@ -3,36 +3,69 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/routing/app_routes.dart';
+import 'package:sirati/core/utils/app_format.dart';
+import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/job_match/application/job_match_controller.dart';
 import 'package:sirati/features/job_match/domain/job_match.dart';
 import 'package:sirati/features/job_match/domain/job_match_failure.dart';
 import 'package:sirati/features/job_match/presentation/job_match_messages.dart';
+import 'package:sirati/features/job_match/presentation/widgets/job_match_score_hero.dart';
 import 'package:sirati/features/job_match/presentation/widgets/job_match_suggestion_card.dart';
 import 'package:sirati/features/job_match/presentation/widgets/job_match_widgets.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/ai_status.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/motion/ai_specular_pass.dart';
 
 /// Score, keyword coverage, gaps and selectable edits for the match held by
 /// [jobMatchControllerProvider]. Pushed by `JobMatchScreen`, which keeps the
 /// controller alive underneath.
-class JobMatchResultScreen extends ConsumerWidget {
+class JobMatchResultScreen extends ConsumerStatefulWidget {
   const JobMatchResultScreen({super.key});
 
-  /// The docked apply bar.
+  /// The docked frosted-glass apply bar.
   static const applyBarKey = ValueKey('jm-apply-bar');
 
+  /// Keywords added when previewing the tailored (After) state.
+  static const addedKeywordsKey = ValueKey('jm-keywords-added');
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<JobMatchResultScreen> createState() =>
+      _JobMatchResultScreenState();
+}
+
+class _JobMatchResultScreenState extends ConsumerState<JobMatchResultScreen> {
+  JobMatchPreviewMode _previewMode = JobMatchPreviewMode.before;
+  int? _lastMatchId;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final state = ref.watch(jobMatchControllerProvider);
     final match = state.match;
 
+    if (match != null && match.id != _lastMatchId) {
+      _lastMatchId = match.id;
+      _previewMode = JobMatchPreviewMode.before;
+    }
+
+    final projection = match == null
+        ? null
+        : JobMatchScoreProjection.compute(
+            match,
+            selected: state.appliableSelections,
+          );
+    final effectiveMode = (projection?.hasPreview ?? false)
+        ? _previewMode
+        : JobMatchPreviewMode.before;
+
     return Scaffold(
-      appBar: AppBar(title: Text(l.jobMatchResultTitle)),
+      appBar: GlassAppBar(title: Text(l.jobMatchResultTitle)),
       body: match == null
           ? const SizedBox.shrink()
           : ListView(
@@ -43,12 +76,19 @@ class JobMatchResultScreen extends ConsumerWidget {
                 AppSpacing.xxl,
               ),
               children: [
-                _ScoreCard(
+                JobMatchScoreHero(
                   key: ValueKey('jm-score-${match.id}'),
                   match: match,
+                  projection: projection!,
+                  mode: effectiveMode,
+                  onModeChanged: (next) => setState(() => _previewMode = next),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                _KeywordsCard(match: match),
+                _KeywordsCard(
+                  match: match,
+                  projection: projection,
+                  mode: effectiveMode,
+                ),
                 const SizedBox(height: AppSpacing.md),
                 ConstrainedBox(
                   key: const ValueKey('jm-suggestions-region'),
@@ -76,8 +116,9 @@ class JobMatchResultScreen extends ConsumerWidget {
                 ],
               ],
             ),
-      bottomNavigationBar:
-          match == null ? null : _ApplyBar(state: state, match: match),
+      bottomNavigationBar: match == null
+          ? null
+          : _ApplyBar(state: state, match: match, projection: projection!),
     );
   }
 
@@ -252,112 +293,191 @@ class JobMatchResultScreen extends ConsumerWidget {
   }
 }
 
-class _ScoreCard extends StatefulWidget {
-  const _ScoreCard({super.key, required this.match});
+class _KeywordsCard extends StatelessWidget {
+  const _KeywordsCard({
+    required this.match,
+    required this.projection,
+    required this.mode,
+  });
 
   final JobMatch match;
-
-  @override
-  State<_ScoreCard> createState() => _ScoreCardState();
-}
-
-class _ScoreCardState extends State<_ScoreCard>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
+  final JobMatchScoreProjection projection;
+  final JobMatchPreviewMode mode;
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
-    final match = widget.match;
     final l = AppLocalizations.of(context);
     final c = context.sirati;
-    final secondary = AppTypography.of(
-      context,
-      AppTypography.bodySm,
-      color: c.textSecondary,
-    );
-    return JobMatchSection(
-      child: Row(
-        children: [
-          JobMatchScoreRing(score: match.scoreTotal),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l.jobMatchScoreLabel,
-                  style: AppTypography.of(context, AppTypography.titleMd),
-                ),
-                if (match.targetJobTitle.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xxs),
-                  JobMatchContentText(
-                    match.targetJobTitle,
-                    style: AppTypography.of(context, AppTypography.bodyMd),
+    final english = AppLocale.isEnglish(context);
+    final isAfter = mode == JobMatchPreviewMode.after && projection.hasPreview;
+    final missingTerms =
+        isAfter ? projection.remainingMissingKeywords : match.keywordsMissing;
+
+    return OneShotSpecularPass(
+      passKey: '${match.id}-${match.feedback != null}-${mode.name}',
+      borderRadius: AppRadius.cardAll,
+      child: JobMatchSection(
+        child: MotionMorph(
+        morphKey:
+            '${mode.name}-${projection.addedKeywords.length}-${missingTerms.length}',
+        pop: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l.jobMatchMatchedKeywords,
+              style: AppTypography.of(context, AppTypography.titleSm),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            JobMatchKeywordWrap(
+              key: const ValueKey('jm-keywords-matched'),
+              terms: match.keywordsFound,
+              kind: JobMatchKeywordKind.matched,
+            ),
+            if (isAfter && projection.addedKeywords.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  Icon(
+                    Icons.add_circle_outline_rounded,
+                    size: 16,
+                    color: c.primaryInk,
+                  ),
+                  const SizedBox(width: AppSpacing.xxs),
+                  Expanded(
+                    child: Text(
+                      english
+                          ? 'Added with tailored edits'
+                          : 'مضافة بالتعديلات المقترحة',
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.titleSm,
+                        color: c.primaryInk,
+                      ),
+                    ),
                   ),
                 ],
-                if (match.grade.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(l.jobMatchGrade(match.grade), style: secondary),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                key: JobMatchResultScreen.addedKeywordsKey,
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final term in projection.addedKeywords)
+                    _AddedKeywordChip(term: term),
                 ],
-                if (match.coverage != null) ...[
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(l.jobMatchCoverage(match.coverage!), style: secondary),
-                ],
-              ],
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              l.jobMatchMissingKeywords,
+              style: AppTypography.of(context, AppTypography.titleSm),
             ),
-          ),
-        ],
+            const SizedBox(height: AppSpacing.xs),
+            if (isAfter &&
+                missingTerms.isEmpty &&
+                match.keywordsMissing.isNotEmpty)
+              DecoratedBox(
+                key: const ValueKey('jm-keywords-missing'),
+                decoration: BoxDecoration(
+                  color: c.successLight,
+                  borderRadius: AppRadius.smAll,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: 18,
+                        color: c.onSuccessContainer,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          english
+                              ? 'All missing keywords covered'
+                              : 'تمت تغطية جميع الكلمات المفقودة',
+                          style: AppTypography.of(
+                            context,
+                            AppTypography.bodySm,
+                            color: c.onSuccessContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              JobMatchKeywordWrap(
+                key: const ValueKey('jm-keywords-missing'),
+                terms: missingTerms,
+                kind: JobMatchKeywordKind.missing,
+              ),
+          ],
+        ),
+      ),
       ),
     );
   }
 }
 
-class _KeywordsCard extends StatelessWidget {
-  const _KeywordsCard({required this.match});
+class _AddedKeywordChip extends StatelessWidget {
+  const _AddedKeywordChip({required this.term});
 
-  final JobMatch match;
+  final String term;
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    return JobMatchSection(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l.jobMatchMatchedKeywords,
-            style: AppTypography.of(context, AppTypography.titleSm),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          JobMatchKeywordWrap(
-            key: const ValueKey('jm-keywords-matched'),
-            terms: match.keywordsFound,
-            kind: JobMatchKeywordKind.matched,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            l.jobMatchMissingKeywords,
-            style: AppTypography.of(context, AppTypography.titleSm),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          JobMatchKeywordWrap(
-            key: const ValueKey('jm-keywords-missing'),
-            terms: match.keywordsMissing,
-            kind: JobMatchKeywordKind.missing,
-          ),
-        ],
+    final c = context.sirati;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.successLight,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: c.onSuccessContainer, width: 1),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xxs + 1,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.add_rounded, size: 14, color: c.onSuccessContainer),
+            const SizedBox(width: 2),
+            Flexible(
+              child: JobMatchContentText(
+                term,
+                style: AppTypography.of(
+                  context,
+                  AppTypography.labelMd,
+                  color: c.onSuccessContainer,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _ApplyBar extends ConsumerWidget {
-  const _ApplyBar({required this.state, required this.match});
+  const _ApplyBar({
+    required this.state,
+    required this.match,
+    required this.projection,
+  });
 
   final JobMatchState state;
   final JobMatch match;
+  final JobMatchScoreProjection projection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -374,59 +494,64 @@ class _ApplyBar extends ConsumerWidget {
     final c = context.sirati;
     final count = state.appliableSelections.length;
     final busy = state.applying || match.aiPending;
-    final content = ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: 48,
-        minWidth: double.infinity,
-      ),
-      child: ElevatedButton(
-        key: const ValueKey('jm-apply'),
-        style: ElevatedButton.styleFrom(
-          // Change fill and foreground together when entering busy/disabled state.
-          animationDuration: Duration.zero,
-          // The grey capsule on the white bar.
-          disabledBackgroundColor: c.cardFill,
-          disabledForegroundColor: c.textSecondary,
+    final content = PressScale(
+      enabled: !busy && count > 0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: 48,
+          minWidth: double.infinity,
         ),
-        onPressed: busy || count == 0 ? null : () => _apply(context, ref),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (busy) ...[
-              SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(
-                  key: const ValueKey('jm-apply-progress'),
-                  strokeWidth: 2,
-                  color: c.primaryInk,
+        child: ElevatedButton(
+          key: const ValueKey('jm-apply'),
+          style: ElevatedButton.styleFrom(
+            // Change fill and foreground together when entering busy/disabled state.
+            animationDuration: Duration.zero,
+            disabledBackgroundColor: c.cardFill,
+            disabledForegroundColor: c.textSecondary,
+          ),
+          onPressed: busy || count == 0 ? null : () => _apply(context, ref),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (busy) ...[
+                SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    key: const ValueKey('jm-apply-progress'),
+                    strokeWidth: 2,
+                    color: c.primaryInk,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Flexible(
+                child: Text(
+                  state.applying
+                      ? l.jobMatchApplying
+                      : count == 0
+                          ? l.jobMatchSelectToApply
+                          : l.jobMatchApplySelected(count),
+                  style: AppTypography.of(
+                    context,
+                    AppTypography.labelLg,
+                    color: busy || count == 0 ? c.textSecondary : c.onPrimary,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
             ],
-            Flexible(
-              child: Text(
-                state.applying
-                    ? l.jobMatchApplying
-                    : count == 0
-                        ? l.jobMatchSelectToApply
-                        : l.jobMatchApplySelected(count),
-                style: AppTypography.of(
-                  context,
-                  AppTypography.labelLg,
-                  color: busy || count == 0 ? c.textSecondary : c.onPrimary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
 
-    // The page colour, no edge: the button carries its own fill.
-    return ColoredBox(
+    return GlassSurface(
       key: JobMatchResultScreen.applyBarKey,
-      color: c.pageBackground,
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(AppRadius.xl),
+      ),
+      elevated: true,
+      showBorder: false,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -436,7 +561,57 @@ class _ApplyBar extends ConsumerWidget {
             AppSpacing.lg,
             AppSpacing.sm,
           ),
-          child: content,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (count > 0 && projection.delta > 0 && !busy) ...[
+                Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.successLight,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xxs,
+                      ),
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.trending_up_rounded,
+                              size: 14,
+                              color: c.onSuccessContainer,
+                            ),
+                            const SizedBox(width: AppSpacing.xxs),
+                            Flexible(
+                              child: Text(
+                                AppFormat.digits(
+                                  '${projection.baseScore} → ${projection.projectedScore} (+${projection.delta})',
+                                  english: true,
+                                ),
+                                style: AppTypography.of(
+                                  context,
+                                  AppTypography.labelSm,
+                                  color: c.onSuccessContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+              ],
+              content,
+            ],
+          ),
         ),
       ),
     );

@@ -98,7 +98,9 @@ void main() {
       );
     });
 
-    test('the plan comes from the last part of any product id', () {
+    test(
+        'the plan comes from the App Store suffix or Google Play '
+        'subscription:basePlan', () {
       const kinds = {
         'monthly': SubscriptionPlanKind.monthly,
         'semiannual': SubscriptionPlanKind.semiannual,
@@ -108,7 +110,7 @@ void main() {
         for (final MapEntry(key: suffix, value: kind) in kinds.entries) {
           for (final id in [
             '$prefix$suffix',
-            '$prefix${suffix.toUpperCase()}'
+            '$prefix${suffix.toUpperCase()}',
           ]) {
             expect(
               SubscriptionStatus.fromSubscription(
@@ -120,6 +122,25 @@ void main() {
           }
         }
       }
+      for (final (id, expected) in const [
+        ('com.sirati.pro:monthly', SubscriptionPlanKind.monthly),
+        (
+          'com.sirati.pro.semiannual:semiannual',
+          SubscriptionPlanKind.semiannual
+        ),
+        ('com.sirati.pro.annual:p1y', SubscriptionPlanKind.annual),
+        ('com.sirati.pro.monthly:annual', SubscriptionPlanKind.annual),
+        (' COM.SIRATI.PRO:SEMIANNUAL ', SubscriptionPlanKind.semiannual),
+        ('com.sirati.pro:p6m', null),
+      ]) {
+        expect(
+          SubscriptionStatus.fromSubscription(
+                  _state(subscribed: true, planId: id))
+              .plan,
+          expected,
+          reason: 'plan_id=$id',
+        );
+      }
       for (final id in <Object?>[
         null,
         '',
@@ -127,6 +148,11 @@ void main() {
         'com.sirati.pro.weekly',
         'com.sirati.pro.annual2',
         'monthly.plan',
+        'com.sirati.pro:weekly',
+        'a:b:monthly',
+        'com.sirati.pro:',
+        ':monthly',
+        'com.sirati.pro.monthly:',
         42,
       ]) {
         expect(
@@ -246,12 +272,15 @@ void main() {
     ];
 
     for (final language in ['en', 'ar']) {
-      for (final ios in [true, false]) {
+      for (final platform in [
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+        TargetPlatform.linux,
+      ]) {
         for (final (label, state, planName) in cases) {
-          testWidgets('$label ($language, iOS=$ios)', (tester) async {
+          testWidgets('$label ($language, ${platform.name})', (tester) async {
             AppLocale.languageCode.value = language;
-            debugDefaultTargetPlatformOverride =
-                ios ? TargetPlatform.iOS : TargetPlatform.android;
+            debugDefaultTargetPlatformOverride = platform;
             final l10n = await AppLocalizations.delegate.load(Locale(language));
             final status = SubscriptionStatus.fromSubscription(state);
             await pump(tester,
@@ -288,36 +317,57 @@ void main() {
                   findsOneWidget);
             }
 
+            final supportsManage = platform == TargetPlatform.iOS ||
+                platform == TargetPlatform.android;
             expect(cardBadge(), premium ? findsOneWidget : findsNothing);
             expect(find.byKey(SettingsScreen.manageSubscriptionKey),
-                premium && ios ? findsOneWidget : findsNothing);
+                premium && supportsManage ? findsOneWidget : findsNothing);
             debugDefaultTargetPlatformOverride = null;
           });
         }
       }
     }
 
-    testWidgets('Manage subscription only for App Store access',
+    testWidgets('Manage subscription only for store access on iOS and Android',
         (tester) async {
       AppLocale.languageCode.value = 'en';
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      for (final (source, shown) in <(Object?, bool)>[
-        ('store', true),
-        ('admin', false),
-        (null, true), // older server: keep Apple's page
-      ]) {
-        SessionCache.instance.clear();
-        final state = {
-          ..._state(subscribed: true, planId: 'com.sirati.pro.monthly'),
-          'source': source,
-        };
-        await pump(tester, app(_Auth(_user(subscription: state))));
-        expect(find.byKey(SettingsScreen.manageSubscriptionKey),
-            shown ? findsOneWidget : findsNothing,
-            reason: 'source=$source');
-        await tester.pumpWidget(const SizedBox());
+      for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+        debugDefaultTargetPlatformOverride = platform;
+        for (final (source, shown) in <(Object?, bool)>[
+          ('store', true),
+          ('admin', false),
+          (null, true), // older server: keep offering store settings
+        ]) {
+          SessionCache.instance.clear();
+          final state = {
+            ..._state(subscribed: true, planId: 'com.sirati.pro.monthly'),
+            'source': source,
+          };
+          await pump(tester, app(_Auth(_user(subscription: state))));
+          expect(find.byKey(SettingsScreen.manageSubscriptionKey),
+              shown ? findsOneWidget : findsNothing,
+              reason: '${platform.name} source=$source');
+          await tester.pumpWidget(const SizedBox());
+        }
       }
       debugDefaultTargetPlatformOverride = null;
+
+      expect(
+        SettingsScreen.manageSubscriptionsUrlFor(TargetPlatform.iOS),
+        SettingsScreen.appleManageSubscriptionsUrl,
+      );
+      final androidUrl =
+          SettingsScreen.manageSubscriptionsUrlFor(TargetPlatform.android);
+      expect(androidUrl, SettingsScreen.googlePlayManageSubscriptionsUrl);
+      expect(androidUrl?.queryParameters['package'], 'com.sirati.sirati');
+      for (final desktop in [
+        TargetPlatform.linux,
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.fuchsia,
+      ]) {
+        expect(SettingsScreen.manageSubscriptionsUrlFor(desktop), isNull);
+      }
     });
 
     testWidgets('the card shows the photo, newest upload first',

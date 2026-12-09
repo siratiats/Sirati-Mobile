@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sirati/core/utils/app_locale.dart';
+import 'package:sirati/features/auth/domain/social_sign_in.dart';
 import 'package:sirati/features/auth/presentation/email_verification_screen.dart';
 import 'package:sirati/features/auth/presentation/forgot_password_screen.dart';
+import 'package:sirati/features/auth/presentation/login_screen.dart';
 import 'package:sirati/features/auth/presentation/register_screen.dart';
+import 'package:sirati/features/auth/presentation/social_sign_in_section.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/job_title.dart';
 import 'package:sirati/shared/services/auth_api_service.dart';
@@ -13,6 +16,9 @@ import 'package:sirati/shared/services/auth_api_service_provider.dart';
 import 'package:sirati/shared/services/job_titles_provider.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/password_strength_meter.dart';
+
+import '../../support/contrast_probe.dart';
 
 class _FakeForgotAuth extends AuthApiService {
   @override
@@ -225,5 +231,325 @@ void main() {
           findsOneWidget);
       expect(find.byType(MotionExpandSlot), findsNWidgets(2));
     });
+  });
+
+  group('RegisterScreen living progress rail', () {
+    testWidgets('advances as required fields are filled and reaches 1.0',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        _app(
+          const RegisterScreen(),
+          overrides: [
+            jobTitlesProvider.overrideWith((ref) async => const <JobTitle>[]),
+            socialSignInOptionsProvider.overrideWithValue(
+              const SocialSignInOptions(google: true, apple: true),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      double railProgress() {
+        final rail = find.byKey(RegisterScreen.progressRailKey);
+        expect(rail, findsOneWidget);
+        final box = tester.widget<FractionallySizedBox>(
+          find.descendant(
+            of: rail,
+            matching: find.byType(FractionallySizedBox),
+          ),
+        );
+        return box.widthFactor ?? -1;
+      }
+
+      Finder field(String hint) => find.ancestor(
+            of: find.text(hint),
+            matching: find.byType(TextField),
+          );
+
+      expect(railProgress(), closeTo(0.0, 0.001));
+
+      // Invalid email does not advance progress.
+      await tester.enterText(field('example@mail.com'), 'not-an-email');
+      await tester.pumpAndSettle();
+      expect(railProgress(), closeTo(0.0, 0.001));
+
+      final steps = <(String, String)>[
+        ('Enter your full name', 'Sara Al-Qahtani'),
+        ('example@mail.com', 'sara@example.com'),
+        ('05XXXXXXXX', '0501234567'),
+        ('Riyadh, Saudi Arabia', 'Riyadh'),
+        ('••••••••', 'StrongP@ss1'),
+      ];
+
+      for (var i = 0; i < steps.length; i++) {
+        final (hint, value) = steps[i];
+        await tester.enterText(field(hint), value);
+        await tester.pumpAndSettle();
+        expect(
+          railProgress(),
+          closeTo((i + 1) / 6.0, 0.001),
+          reason: 'step ${i + 1} ($hint)',
+        );
+      }
+
+      // Agreeing to terms brings progress to 1.0.
+      await tester
+          .tap(find.text('I agree to Terms & Conditions', findRichText: true));
+      await tester.pumpAndSettle();
+      expect(railProgress(), closeTo(1.0, 0.001));
+
+      // Clearing a required field drops progress back below 1.0.
+      await tester.enterText(field('Riyadh, Saudi Arabia'), '');
+      await tester.pumpAndSettle();
+      expect(railProgress(), closeTo(5 / 6.0, 0.001));
+    });
+  });
+
+  group('SocialSignInSection one-shot specular sweep', () {
+    testWidgets('sweeps once and disposes cleanly mid-flight', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          const Scaffold(body: SocialSignInSection()),
+          overrides: [
+            socialSignInOptionsProvider.overrideWithValue(
+              const SocialSignInOptions(google: true, apple: true),
+            ),
+          ],
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('social-specular-sweep')),
+        findsNWidgets(2),
+      );
+
+      // Unmount during initial 600ms delay: zero pending timers/tickers.
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      // Mount again, advance into the active sweep, then unmount mid-sweep.
+      await tester.pumpWidget(
+        _app(
+          const Scaffold(body: SocialSignInSection()),
+          overrides: [
+            socialSignInOptionsProvider.overrideWithValue(
+              const SocialSignInOptions(google: true, apple: true),
+            ),
+          ],
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      // Mount again and verify one-shot completion via pumpAndSettle.
+      await tester.pumpWidget(
+        _app(
+          const Scaffold(body: SocialSignInSection()),
+          overrides: [
+            socialSignInOptionsProvider.overrideWithValue(
+              const SocialSignInOptions(google: true, apple: true),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('skips specular sweep under reduced motion', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          const Scaffold(body: SocialSignInSection()),
+          disableAnimations: true,
+          overrides: [
+            socialSignInOptionsProvider.overrideWithValue(
+              const SocialSignInOptions(google: true, apple: true),
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('social-specular-sweep')),
+        findsNothing,
+      );
+    });
+  });
+
+  group('Error banner gentle shake', () {
+    testWidgets('shakes LoginScreen banner on validation failure and snaps under reduced motion',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(_app(const LoginScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Sign in'));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('login-banner-shake-1')),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('login-form-error')), findsOneWidget);
+
+      // Reduced motion: no shake TweenAnimationBuilder wrapper.
+      await tester.pumpWidget(
+        _app(const LoginScreen(), disableAnimations: true),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Sign in'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('login-form-error')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('login-banner-shake-1')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('shakes RegisterScreen banner on validation failure',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        _app(
+          const RegisterScreen(),
+          overrides: [
+            jobTitlesProvider.overrideWith((ref) async => const <JobTitle>[]),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Create Account'));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('register-banner-shake-1')),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('register-form-error')),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('PasswordStrengthMeter living feedback', () {
+    testWidgets(
+        'morphs label and fires lightImpact once on strong band transition (skipped under reduced motion)',
+        (tester) async {
+      final haptics = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') {
+          haptics.add('${call.arguments}');
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      final password = ValueNotifier<String>('');
+      addTearDown(password.dispose);
+
+      Widget harness({required bool reduce}) => _app(
+            Scaffold(
+              body: ValueListenableBuilder<String>(
+                valueListenable: password,
+                builder: (_, value, __) => PasswordStrengthMeter(
+                  password: value,
+                  english: true,
+                ),
+              ),
+            ),
+            disableAnimations: reduce,
+          );
+
+      await tester.pumpWidget(harness(reduce: false));
+      await tester.pumpAndSettle();
+      expect(find.byType(MotionMorph), findsOneWidget);
+      expect(haptics, isEmpty);
+
+      password.value = 'abc'; // weak
+      await tester.pumpAndSettle();
+      expect(haptics, isEmpty);
+
+      password.value = 'abcdef12'; // medium
+      await tester.pumpAndSettle();
+      expect(haptics, isEmpty);
+
+      password.value = 'Abcdef12!'; // strong -> fires once
+      await tester.pumpAndSettle();
+      expect(haptics, ['HapticFeedbackType.lightImpact']);
+
+      password.value = 'Abcdef12!@#'; // still strong -> does not repeat
+      await tester.pumpAndSettle();
+      expect(haptics, ['HapticFeedbackType.lightImpact']);
+
+      // Under reduced motion, transitioning into strong does not fire haptic.
+      haptics.clear();
+      password.value = '';
+      await tester.pumpWidget(harness(reduce: true));
+      await tester.pump();
+      password.value = 'Abcdef12!';
+      await tester.pump();
+      expect(haptics, isEmpty);
+    });
+  });
+
+  group('LoginScreen 320px + 2.0x text scale WCAG AA & zero overflow', () {
+    for (final (lang, arabic) in [('en', false), ('ar', true)]) {
+      for (final (mode, theme) in [
+        ('light', AppTheme.lightFor(arabic: arabic)),
+        ('dark', AppTheme.darkFor(arabic: arabic)),
+      ]) {
+        testWidgets('no overflow and AA contrast in $lang $mode',
+            (tester) async {
+          AppLocale.languageCode.value = lang;
+          tester.view.physicalSize = const Size(320, 1200);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                socialSignInOptionsProvider.overrideWithValue(
+                  const SocialSignInOptions(google: true, apple: true),
+                ),
+              ],
+              child: MaterialApp(
+                theme: theme,
+                locale: Locale(lang),
+                supportedLocales: AppLocalizations.supportedLocales,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                builder: (context, body) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: body!,
+                ),
+                home: const LoginScreen(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expectAllTextAa('login 320px 2x $lang $mode');
+        });
+      }
+    }
   });
 }

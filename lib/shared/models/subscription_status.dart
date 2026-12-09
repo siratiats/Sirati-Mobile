@@ -87,23 +87,31 @@ class SubscriptionStatus {
   final int? analysisLimit;
   final int analysisUsed;
 
-  /// False for Premium given by an admin: Apple has nothing to manage.
+  /// False for Premium given by an admin: the store has nothing to manage.
   final bool managedByStore;
 
   /// A free account the free-plan limits apply to: the one to offer Premium.
   bool get isFreeTier => enforced && !isPremium;
 
-  /// Which paywall plan [planId] is, from its App Store product identifier.
+  /// Which paywall plan [planId] is, from its store product identifier
+  /// (App Store `com.sirati.pro.monthly` or Google Play `subscription:basePlan`).
   SubscriptionPlanKind? get plan {
-    final id = planId?.toLowerCase();
+    final id = planId?.trim().toLowerCase();
     if (id == null) return null;
-    final last = id.split('.').last;
-    return switch (last) {
-      'monthly' => SubscriptionPlanKind.monthly,
-      'semiannual' => SubscriptionPlanKind.semiannual,
-      'annual' => SubscriptionPlanKind.annual,
-      _ => null,
-    };
+    SubscriptionPlanKind? kindOf(String segment) => switch (segment) {
+          'monthly' => SubscriptionPlanKind.monthly,
+          'semiannual' => SubscriptionPlanKind.semiannual,
+          'annual' => SubscriptionPlanKind.annual,
+          _ => null,
+        };
+    final colonParts = id.split(':');
+    if (colonParts.length > 2) return null;
+    if (colonParts.length == 2) {
+      if (colonParts[0].isEmpty || colonParts[1].isEmpty) return null;
+      return kindOf(colonParts[1].split('.').last) ??
+          kindOf(colonParts[0].split('.').last);
+    }
+    return kindOf(id.split('.').last);
   }
 }
 

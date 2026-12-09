@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,17 +7,19 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
 /// Sirati's pull-to-refresh. Material's refresh logic (thresholds, semantics,
-/// the refresh call) with the app's own mark:
+/// the refresh call) with the app's own path-drawn mark:
 ///
-/// - While pulling, a ring fills with the pull distance.
-/// - At the point where letting go will refresh, it pops and gives a light
-///   click.
+/// - While pulling, a ring and Sirati's checkmark emblem path draw progressively
+///   (`PathMetrics` `0.0 -> 1.0`) coupled to pull distance.
+/// - At the point where letting go will refresh, it pops and fires a single
+///   [HapticFeedback.selectionClick].
 /// - While refreshing, the ring sweeps (only until the refresh ends, at most
 ///   [maxSpin]).
-/// - When done, a tick draws in, then the mark shrinks away.
+/// - When done, the checkmark emblem draws in via `PathMetrics`, then the mark
+///   shrinks away.
 ///
-/// With reduced motion the ring fills and shows a steady arc while loading,
-/// with no pop, spin or tick animation.
+/// With reduced motion the ring fills steadily and shows a steady arc while
+/// loading, with no pop, spin or tick animation.
 class SiratiRefreshIndicator extends StatefulWidget {
   const SiratiRefreshIndicator({
     super.key,
@@ -101,7 +104,7 @@ class SiratiRefreshIndicatorState extends State<SiratiRefreshIndicator>
         _pop.value = 0;
       case RefreshIndicatorStatus.armed:
         if (was != RefreshIndicatorStatus.armed) {
-          HapticFeedback.selectionClick();
+          unawaited(HapticFeedback.selectionClick());
           if (!_reduce) _pop.forward(from: 0);
         }
       // Material reports "snap" when the refresh starts and never reports
@@ -195,34 +198,46 @@ class SiratiRefreshIndicatorState extends State<SiratiRefreshIndicator>
                     builder: (context, _) {
                       final pulling = status == RefreshIndicatorStatus.drag ||
                           status == RefreshIndicatorStatus.armed;
+                      final reduce = _reduce;
                       // Comes down with the finger, then rests.
-                      final drop = pulling ? -12 * (1 - fill) : 0.0;
-                      final popScale = 1 + .18 * math.sin(math.pi * _pop.value);
+                      final drop =
+                          !reduce && pulling ? -12 * (1 - fill) : 0.0;
+                      final popScale = reduce
+                          ? 1.0
+                          : 1 + .18 * math.sin(math.pi * _pop.value);
                       final done = _done.value;
                       // Tick in the first half, shrink away in the second.
-                      final away = const Interval(.6, 1, curve: Curves.easeIn)
-                          .transform(done);
+                      final away = reduce
+                          ? 0.0
+                          : const Interval(.6, 1, curve: Curves.easeIn)
+                              .transform(done);
+                      final scale = reduce
+                          ? 1.0
+                          : (pulling ? .6 + .4 * fill : 1) *
+                              popScale *
+                              (1 - away);
                       return Transform.translate(
                         offset: Offset(0, drop),
                         child: Transform.scale(
-                          scale: (pulling ? .6 + .4 * fill : 1) *
-                              popScale *
-                              (1 - away),
+                          scale: scale,
                           child: Opacity(
                             opacity: pulling ? fill.clamp(.2, 1) : 1,
                             child: CustomPaint(
                               key: SiratiRefreshIndicator.markKey,
                               size: const Size.square(
                                   SiratiRefreshIndicator.size),
-                              painter: RefreshMarkPainter(
+                              painter: SiratiRefreshMarkPainter(
                                 fill: fill,
                                 spinning: loading,
-                                turn: _spin.value,
+                                turn: reduce ? 0 : _spin.value,
                                 tick: done > 0
-                                    ? const Interval(0, .5,
-                                            curve: MotionCurves.standard)
-                                        .transform(done)
+                                    ? (reduce
+                                        ? 1.0
+                                        : const Interval(0, .5,
+                                                curve: MotionCurves.standard)
+                                            .transform(done))
                                     : 0,
+                                reduceMotion: reduce,
                                 ink: c.primaryInk,
                                 track: c.primaryLight,
                                 surface: c.surface,
@@ -243,11 +258,15 @@ class SiratiRefreshIndicatorState extends State<SiratiRefreshIndicator>
   }
 }
 
-/// The round refresh mark: a surface bubble with a ring that fills, sweeps
-/// or carries a tick.
+/// Backwards-compatible alias for tests referencing the previous painter name.
 @visibleForTesting
-class RefreshMarkPainter extends CustomPainter {
-  RefreshMarkPainter({
+typedef RefreshMarkPainter = SiratiRefreshMarkPainter;
+
+/// The round refresh mark: a surface bubble with a ring and Sirati's checkmark
+/// emblem path that draws progressively via [PathMetrics] (`0.0 -> 1.0`) while
+/// pulling, sweeps while refreshing, and completes with a path-drawn tick.
+class SiratiRefreshMarkPainter extends CustomPainter {
+  SiratiRefreshMarkPainter({
     required this.fill,
     required this.spinning,
     required this.turn,
@@ -256,18 +275,49 @@ class RefreshMarkPainter extends CustomPainter {
     required this.track,
     required this.surface,
     required this.shadow,
+    this.reduceMotion = false,
   });
 
+  /// Pull progress `0.0 -> 1.0` (`1.0` = armed to refresh).
   final double fill;
   final bool spinning;
   final double turn;
 
-  /// How much of the done tick is drawn, 0 → 1.
+  /// How much of the completion checkmark emblem is drawn, `0.0 -> 1.0`.
   final double tick;
   final Color ink;
   final Color track;
   final Color surface;
   final List<BoxShadow> shadow;
+  final bool reduceMotion;
+
+  /// Builds the Sirati checkmark emblem path centered inside [size].
+  static Path buildEmblemPath(Size size) {
+    final center = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    final a = center + Offset(-r * .22, 0);
+    final b = center + Offset(-r * .06, r * .16);
+    final e = center + Offset(r * .24, -r * .18);
+    return Path()
+      ..moveTo(a.dx, a.dy)
+      ..lineTo(b.dx, b.dy)
+      ..lineTo(e.dx, e.dy);
+  }
+
+  /// Extracts the progressive sub-path from `0.0` to `progress` (`0.0 -> 1.0`)
+  /// across every contour of [fullPath] using [Path.computeMetrics].
+  static Path extractProgressivePath(Path fullPath, double progress) {
+    final clamped = progress.clamp(0.0, 1.0);
+    final out = Path();
+    if (clamped <= 0) return out;
+    for (final metric in fullPath.computeMetrics()) {
+      final length = metric.length * clamped;
+      if (length > 0) {
+        out.addPath(metric.extractPath(0, length), Offset.zero);
+      }
+    }
+    return out;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -281,42 +331,59 @@ class RefreshMarkPainter extends CustomPainter {
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
     canvas.drawArc(ring, 0, 2 * math.pi, false, stroke..color = track);
+
+    final emblemPath = buildEmblemPath(size);
     if (tick > 0) {
       canvas.drawArc(ring, 0, 2 * math.pi, false, stroke..color = ink);
-      // A tick drawn from its short arm to the end of its long arm.
-      final a = center + Offset(-r * .22, 0);
-      final b = center + Offset(-r * .06, r * .16);
-      final e = center + Offset(r * .24, -r * .18);
-      final path = Path()..moveTo(a.dx, a.dy);
-      final firstLeg = (tick / .4).clamp(0.0, 1.0);
-      path.lineTo(
-          a.dx + (b.dx - a.dx) * firstLeg, a.dy + (b.dy - a.dy) * firstLeg);
-      if (tick > .4) {
-        final second = ((tick - .4) / .6).clamp(0.0, 1.0);
-        path.lineTo(
-            b.dx + (e.dx - b.dx) * second, b.dy + (e.dy - b.dy) * second);
-      }
-      canvas.drawPath(path, stroke..color = ink);
+      final drawn = extractProgressivePath(emblemPath, tick);
+      canvas.drawPath(drawn, stroke..color = ink);
       return;
     }
     if (spinning) {
-      canvas.drawArc(ring, -math.pi / 2 + 2 * math.pi * turn, math.pi * .6,
-          false, stroke..color = ink);
+      final startAngle =
+          reduceMotion ? -math.pi / 2 : -math.pi / 2 + 2 * math.pi * turn;
+      canvas.drawArc(
+        ring,
+        startAngle,
+        math.pi * .6,
+        false,
+        stroke..color = ink,
+      );
       return;
     }
-    if (fill > 0) {
+    final clampedFill = fill.clamp(0.0, 1.0);
+    if (clampedFill > 0) {
       canvas.drawArc(
-          ring, -math.pi / 2, 2 * math.pi * fill, false, stroke..color = ink);
+        ring,
+        -math.pi / 2,
+        2 * math.pi * clampedFill,
+        false,
+        stroke..color = ink,
+      );
+      // Couple the Sirati checkmark emblem path directly to pull progress via
+      // PathMetrics (starts drawing smoothly once pull begins, completing at 1.0).
+      final emblemStroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = ink.withValues(alpha: 0.45 + 0.55 * clampedFill);
+      final drawnEmblem = extractProgressivePath(emblemPath, clampedFill);
+      canvas.drawPath(drawnEmblem, emblemStroke);
     }
   }
 
   @override
-  bool shouldRepaint(RefreshMarkPainter old) =>
+  bool shouldRepaint(SiratiRefreshMarkPainter old) =>
       old.fill != fill ||
       old.spinning != spinning ||
       old.turn != turn ||
       old.tick != tick ||
-      old.ink != ink;
+      old.ink != ink ||
+      old.track != track ||
+      old.surface != surface ||
+      old.reduceMotion != reduceMotion;
 }

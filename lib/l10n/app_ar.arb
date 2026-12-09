@@ -669,6 +669,16 @@
       }
     }
   },
+  "premiumGateTrialBadge": "تجربة مجانية {duration}",
+  "@premiumGateTrialBadge": {
+    "description": "Compact pill badge on a plan card that includes a free trial; duration is a premiumGateTrial* phrase.",
+    "placeholders": {
+      "duration": {
+        "type": "String",
+        "example": "3 أيام"
+      }
+    }
+  },
   "premiumGateTrialDays": "{count, plural, =1{يوم واحد} =2{يومين} few{{count} أيام} other{{count} يوماً}}",
   "@premiumGateTrialDays": {
     "placeholders": {
@@ -705,9 +715,9 @@
       }
     }
   },
-  "premiumGateOtherAccount": "اشتراك App Store هذا مرتبط بحساب آخر في سيرتي. سجّل الدخول بذلك الحساب لاستخدامه. لا تستطيع الوصول إليه؟ راسلنا على {email} وسنساعدك.",
+  "premiumGateOtherAccount": "اشتراك المتجر هذا مرتبط بحساب آخر في سيرتي. سجّل الدخول بذلك الحساب لاستخدامه. لا تستطيع الوصول إليه؟ راسلنا على {email} وسنساعدك.",
   "@premiumGateOtherAccount": {
-    "description": "Shown when the Apple ID's subscription belongs to another Siratie account.",
+    "description": "Shown when the store account's subscription belongs to another Siratie account.",
     "placeholders": {
       "email": {
         "type": "String",
@@ -723,7 +733,7 @@
   "premiumGateStartTrial": "ابدأ التجربة المجانية",
   "premiumGateSubscribe": "اشترك الآن",
   "premiumGatePurchasing": "جارٍ الاشتراك...",
-  "premiumGateRenewNotice": "{price} {period}. يتجدد تلقائياً ويمكن الإلغاء في أي وقت من إعدادات Apple ID.",
+  "premiumGateRenewNotice": "{price} {period}. يتجدد تلقائياً ويمكن الإلغاء في أي وقت من إعدادات حساب المتجر.",
   "@premiumGateRenewNotice": {
     "placeholders": {
       "price": {
@@ -736,7 +746,7 @@
       }
     }
   },
-  "premiumGateRenewNoticeTrial": "{price} {period} بعد التجربة المجانية. يتجدد تلقائياً ويمكن الإلغاء في أي وقت من إعدادات Apple ID.",
+  "premiumGateRenewNoticeTrial": "{price} {period} بعد التجربة المجانية. يتجدد تلقائياً ويمكن الإلغاء في أي وقت من إعدادات حساب المتجر.",
   "@premiumGateRenewNoticeTrial": {
     "placeholders": {
       "price": {
@@ -753,7 +763,7 @@
   "premiumGateTerms": "شروط الاستخدام",
   "premiumGatePurchaseFailed": "تعذّر إتمام الشراء. حاول مرة أخرى.",
   "premiumGatePurchasePending": "عملية الشراء بانتظار الموافقة. سيُفتح الاشتراك المميز بعد الموافقة.",
-  "premiumGateStorePricesFailed": "تعذّر تحميل الأسعار من App Store.",
+  "premiumGateStorePricesFailed": "تعذّر تحميل الأسعار من المتجر.",
   "premiumGateSuccessTitle": "أصبحت مشتركاً في سيرتي المميز",
   "premiumGateSuccessBody": "تم فتح كل الميزات. يمكنك الآن تحميل سيرتك بدون علامة مائية.",
   "registerInterest": "سجّل اهتمامك",
@@ -4111,7 +4121,7 @@
     }
   },
   "subscriptionManage": "إدارة الاشتراك",
-  "subscriptionManageHint": "غيّر الخطة أو ألغِ الاشتراك من إعدادات Apple ID",
+  "subscriptionManageHint": "غيّر الخطة أو ألغِ الاشتراك من إعدادات حساب المتجر",
   "premiumChipLabel": "مميز",
   "premiumFeatureLabel": "ميزة مميزة",
   "premiumFeatureDownloadTitle": "حمّل سيرتك PDF بدون علامة مائية",
@@ -4196,5 +4206,35 @@
         "example": "سارة"
       }
     }
+  },
+  "cvBuilderAutoSaved": "تم الحفظ تلقائياً ✓",
+  "@cvBuilderAutoSaved": {
+    "description": "Floating pill confirming CV draft auto-save."
+  },
+  "jobMatchPasteButton": "لصق",
+  "@jobMatchPasteButton": {
+    "description": "Button that pastes clipboard text into the job description field."
+  },
+  "educationReadingTimeOne": "1 دقيقة",
+  "@educationReadingTimeOne": {
+    "description": "Estimated reading time pill when the article takes one minute."
+  },
+  "educationReadingTimeMinutes": "{minutes} دقائق",
+  "@educationReadingTimeMinutes": {
+    "description": "Estimated reading time pill when the article takes multiple minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "notificationsSmartSaudiTitle": "تنبيهات الوظائف السعودية الذكية (+75%)",
+  "@notificationsSmartSaudiTitle": {
+    "description": "Title of the smart job alerts callout on the empty notifications screen."
+  },
+  "notificationsSmartSaudiBody": "عند توفر وظيفة سعودية جديدة تطابق 75% أو أكثر من مهارات سيرتك، ننبّهك هنا لتفصيل سيرتك والتقديم أولاً.",
+  "@notificationsSmartSaudiBody": {
+    "description": "Body of the smart job alerts callout on the empty notifications screen."
   }
 }

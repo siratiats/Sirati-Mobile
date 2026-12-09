@@ -7,13 +7,12 @@ import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/submit_button.dart';
 
-/// Fixed Back / Next-or-Generate bar, outside the scroll view so it stays put
+/// Floating frosted-glass Back / Next-or-Generate dock, outside the scroll
+/// view so scrolling fields glide softly behind the glass and it stays put
 /// across step transitions and above the keyboard.
 ///
-/// A glass bar along the bottom edge (no shadow: it sits on an edge) with a
-/// teal Next capsule and a grey Back capsule. The capsules inside use the
-/// card-contents fill ([NestedFillScope]) so Back keeps its grey on the
-/// near-white glass.
+/// The capsules inside use the card-contents fill ([NestedFillScope]) so Back
+/// keeps its grey on the near-white glass.
 class WizardFooter extends StatelessWidget {
   const WizardFooter({
     super.key,
@@ -57,8 +56,9 @@ class WizardFooter extends StatelessWidget {
           keyboardOpen ? WizardHeader.maxChromeTextScale : double.infinity,
       child: GlassSurface(
         key: glassKey,
-        borderRadius: BorderRadius.zero,
-        elevated: false,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        elevated: true,
+        showBorder: true,
         child: SafeArea(
           top: false,
           child: NestedFillScope(
@@ -148,7 +148,7 @@ class WizardFooter extends StatelessWidget {
                   return TweenAnimationBuilder<double>(
                     tween: Tween<double>(end: showBack ? 1.0 : 0.0),
                     duration: MotionDurations.medium,
-                    curve: MotionCurves.enter,
+                    curve: MotionCurves.expoOut,
                     builder: (_, t, __) => buildRow(t),
                   );
                 },

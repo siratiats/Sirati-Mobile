@@ -47,7 +47,7 @@ class AnimatedAtsScoreBar extends StatefulWidget {
     this.celebrateOnComplete = false,
     this.celebrateFullOverlay = false,
     this.onAnimationComplete,
-    this.duration = const Duration(milliseconds: 1100),
+    this.duration = MotionDurations.scoreBar,
   });
 
   @override
@@ -155,12 +155,11 @@ class _AnimatedAtsScoreBarState extends State<AnimatedAtsScoreBar>
     _hasCompleted = false;
     _celebrateArmed = widget.celebrateOnComplete;
 
-    // elasticOut overshoots past [target] then settles — satisfying snap-back.
-    // widthFactor is clamped to 1.0 so a 100% score still fills the track cleanly.
+    // Exponential ease-out arrives crisply without elastic bounce.
     _animation = Tween<double>(begin: 0, end: target).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: Curves.elasticOut,
+        curve: MotionCurves.expoOut,
       ),
     );
 
@@ -237,10 +236,12 @@ class _Bar extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               ColoredBox(color: trackColor),
-              // Start edge: LTR left / RTL right.
-              FractionallySizedBox(
-                widthFactor: progress.clamp(0.0, 1.0),
-                alignment: AlignmentDirectional.centerStart,
+              // Paint-only horizontal scale from the start edge (LTR left / RTL right)
+              // to avoid per-frame layout passes on 90Hz/120Hz Android displays.
+              Transform.scale(
+                scaleX: progress.clamp(0.0, 1.0),
+                alignment: AlignmentDirectional.centerStart
+                    .resolve(Directionality.of(context)),
                 child: ColoredBox(color: color),
               ),
             ],

@@ -10,6 +10,7 @@ import 'package:sirati/features/dashboard/data/subscription_plans_repository.dar
 import 'package:sirati/features/dashboard/domain/subscription_offer.dart';
 import 'package:sirati/features/dashboard/presentation/not_found_screen.dart';
 import 'package:sirati/features/dashboard/presentation/premium_gate_screen.dart';
+import 'package:sirati/features/jobs/presentation/job_news_loader_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/routing/app_router.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
@@ -61,6 +62,62 @@ void main() {
       final parsed = AppRouter.parse('/premium');
       expect(parsed.requiresEntitlement, isTrue);
       expect(parsed.unknown, isFalse);
+    });
+
+    test('parses /job-news/:id and /jobs/:id preserving ?action=match', () {
+      for (final raw in [
+        '/job-news/42',
+        '/jobs/42',
+        'sirati://app/job-news/42',
+        'sirati://job-news/42',
+        'sirati://jobs/42',
+        'https://siratie.com/job-news/42',
+      ]) {
+        final parsed = AppRouter.parse(raw);
+        expect(parsed.unknown, isFalse, reason: raw);
+        expect(parsed.ignored, isFalse, reason: raw);
+        expect(parsed.id, 42, reason: raw);
+        expect(parsed.name, AppRoutes.jobNewsItem(42), reason: raw);
+        expect(parsed.queryParameters['action'], isNull, reason: raw);
+      }
+
+      for (final raw in [
+        '/job-news/99?action=match',
+        '/jobs/99?action=match',
+        'sirati://app/job-news/99?action=match',
+        'sirati://jobs/99?action=match',
+        'https://siratie.com/job-news/99?action=match',
+      ]) {
+        final parsed = AppRouter.parse(raw);
+        expect(parsed.unknown, isFalse, reason: raw);
+        expect(parsed.ignored, isFalse, reason: raw);
+        expect(parsed.id, 99, reason: raw);
+        expect(parsed.name, AppRoutes.jobNewsItem(99, match: true), reason: raw);
+        expect(parsed.queryParameters['action'], 'match', reason: raw);
+      }
+
+      for (final invalid in ['/job-news/0', '/job-news/-3', '/jobs/abc']) {
+        final parsed = AppRouter.parse(invalid);
+        expect(parsed.unknown, isTrue, reason: invalid);
+      }
+    });
+
+    test('ignores external non-app URL schemes (OAuth callbacks)', () {
+      for (final oauthUri in [
+        'com.googleusercontent.apps.123456-abc:/oauth2redirect?code=xyz',
+        'com.googleusercontent.apps.987654-def://oauth2redirect',
+        'signinwithapple://callback?state=abc',
+        'fb123456789://authorize',
+      ]) {
+        final parsed = AppRouter.parse(oauthUri);
+        expect(parsed.ignored, isTrue, reason: oauthUri);
+        expect(parsed.unknown, isFalse, reason: oauthUri);
+        expect(AppRouter.handleIncoming(oauthUri), isFalse, reason: oauthUri);
+        expect(AppRouter.pendingLocation, isNull, reason: oauthUri);
+
+        AppRouter.onGenerateInitialRoutes(oauthUri);
+        expect(AppRouter.pendingLocation, isNull, reason: oauthUri);
+      }
     });
   });
 
@@ -148,6 +205,36 @@ void main() {
       );
       expect(built, isA<CvAnalysisLoaderScreen>());
       expect((built as CvAnalysisLoaderScreen).analysisId, 42);
+    });
+
+    testWidgets('job-news deep link routes to JobNewsLoaderScreen with match flag',
+        (tester) async {
+      late Widget plainBuilt;
+      late Widget matchBuilt;
+      await tester.pumpWidget(
+        Builder(
+          builder: (context) {
+            final plainRoute = AppRouter.onGenerateRoute(
+              const RouteSettings(name: '/jobs/17'),
+            ) as MaterialPageRoute;
+            plainBuilt = plainRoute.builder(context);
+
+            final matchRoute = AppRouter.onGenerateRoute(
+              const RouteSettings(name: '/job-news/17?action=match'),
+            ) as MaterialPageRoute;
+            matchBuilt = matchRoute.builder(context);
+            return const SizedBox();
+          },
+        ),
+      );
+
+      expect(plainBuilt, isA<JobNewsLoaderScreen>());
+      expect((plainBuilt as JobNewsLoaderScreen).jobId, 17);
+      expect((plainBuilt as JobNewsLoaderScreen).emphasizeTailorCv, isFalse);
+
+      expect(matchBuilt, isA<JobNewsLoaderScreen>());
+      expect((matchBuilt as JobNewsLoaderScreen).jobId, 17);
+      expect((matchBuilt as JobNewsLoaderScreen).emphasizeTailorCv, isTrue);
     });
   });
 }

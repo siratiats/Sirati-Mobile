@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/ats_scanner/domain/score_band.dart';
 import 'package:sirati/features/ats_scanner/presentation/analysis_result/keyword_group.dart';
 import 'package:sirati/features/ats_scanner/presentation/analysis_result/keyword_source_badge.dart';
@@ -12,6 +13,7 @@ import 'package:sirati/shared/models/cv_analysis.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/animated_ats_score_bar.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/motion/signature_paper_motion.dart';
 
 /// First tab: score hero, per-criterion breakdown, and keyword coverage.
 class ScoreTab extends StatelessWidget {
@@ -49,11 +51,14 @@ class ScoreTab extends StatelessWidget {
       key: const ValueKey('analysis-score-tab-list'),
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
       children: [
-        _ScoreHero(
-          analysis: analysis,
-          english: english,
-          reveal: revealScore,
-          previousScore: previousScore,
+        MotionReveal(
+          order: 0,
+          child: _ScoreHero(
+            analysis: analysis,
+            english: english,
+            reveal: revealScore,
+            previousScore: previousScore,
+          ),
         ),
         const SizedBox(height: 24),
         if (analysis.hasKeywordSummary)
@@ -97,8 +102,11 @@ class ScoreTab extends StatelessWidget {
             ),
           ),
         if (analysis.hidden.keywordsMissing > 0) ...[
-          const SizedBox(height: 8),
-          HiddenItemsNote(count: analysis.hidden.keywordsMissing),
+          const SizedBox(height: 12),
+          MotionReveal(
+            order: 3,
+            child: HiddenItemsNote(count: analysis.hidden.keywordsMissing),
+          ),
         ],
         if (trailing != null) trailing!,
       ],
@@ -147,35 +155,39 @@ class _ScoreHero extends StatelessWidget {
               reveal: reveal,
               child: Column(
                 children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: band.container(c),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          band.icon,
-                          key: ScoreTab.bandIconKey,
-                          size: 18,
-                          color: band.onContainer(c),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            AppLocalizations.of(context).atsGradeLabel(
-                                AtsGrade.of(analysis.scoreTotal).label),
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: band.onContainer(c),
+                  MotionMorph(
+                    morphKey: '${band.name}-${analysis.scoreTotal}',
+                    pop: reveal,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: band.container(c),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            band.icon,
+                            key: ScoreTab.bandIconKey,
+                            size: 18,
+                            color: band.onContainer(c),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              AppLocalizations.of(context).atsGradeLabel(
+                                  AtsGrade.of(analysis.scoreTotal).label),
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: band.onContainer(c),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -206,6 +218,14 @@ class _ScoreHero extends StatelessWidget {
                         height: 1.4,
                       ),
                       textAlign: TextAlign.center,
+                    ),
+                  ],
+                  if (analysis.scoreTotal >= 80) ...[
+                    const SizedBox(height: 12),
+                    ExecutiveSealStamp(
+                      label: AppLocale.isEnglish(context)
+                          ? 'ATS Ready'
+                          : 'جاهزة لـ ATS',
                     ),
                   ],
                 ],

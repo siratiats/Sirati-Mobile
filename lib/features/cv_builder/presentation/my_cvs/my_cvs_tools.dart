@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
+import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/rolling_number.dart';
 
@@ -113,44 +118,48 @@ class MyCvsSlimHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.sirati;
     final gutter = AppSpacing.pageGutter(MediaQuery.sizeOf(context).width);
-    return ColoredBox(
-      color: Color.alphaBlend(c.glassFill, PageSurface.fillOf(context)),
-      child: SafeArea(
-        bottom: false,
-        child: SizedBox(
-          height: barHeight,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: gutter),
-            child: Row(
-              children: [
-                // Balances the bell, so the title sits in the middle.
-                const SizedBox(width: AppTouchTarget.min),
-                Expanded(
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: AppTypography.of(
-                          context,
-                          AppTypography.headline,
-                          color: c.textPrimary,
+    return RepaintBoundary(
+      child: GlassSurface(
+        elevated: false,
+        showBorder: false,
+        borderRadius: BorderRadius.zero,
+        child: SafeArea(
+          bottom: false,
+          child: SizedBox(
+            height: barHeight,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: gutter),
+              child: Row(
+                children: [
+                  // Balances the bell, so the title sits in the middle.
+                  const SizedBox(width: AppTouchTarget.min),
+                  Expanded(
+                    child: Padding(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: AppTypography.of(
+                            context,
+                            AppTypography.headline,
+                            color: c.textPrimary,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                _HeaderBell(
-                  bellKey: bellKey,
-                  unreadCount: unreadCount,
-                  onTap: onNotifications,
-                ),
-              ],
+                  _HeaderBell(
+                    bellKey: bellKey,
+                    unreadCount: unreadCount,
+                    onTap: onNotifications,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -175,58 +184,68 @@ class _HeaderBell extends StatelessWidget {
     final c = context.sirati;
     final l10n = AppLocalizations.of(context);
     final ink = c.textPrimary;
-    return Semantics(
-      button: true,
-      label: unreadCount > 0
-          ? l10n.sharedNotificationsUnread(unreadCount)
-          : l10n.sharedNotifications,
-      excludeSemantics: true,
-      child: Material(
-        type: MaterialType.transparency,
-        shape: const CircleBorder(),
-        child: InkWell(
-          key: bellKey,
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox.square(
-            dimension: AppTouchTarget.min,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Center(
-                  child: Icon(Icons.notifications_none_rounded, color: ink),
-                ),
-                if (unreadCount > 0)
-                  PositionedDirectional(
-                    top: 4,
-                    end: 4,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: c.error,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: ConstrainedBox(
-                        constraints:
-                            const BoxConstraints(minWidth: 16, minHeight: 16),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 4, vertical: 1),
-                          // Gated pair: onError on error.
-                          child: RollingNumber(
-                            value: unreadCount,
-                            cap: 9,
-                            textAlign: TextAlign.center,
-                            style: AppTypography.of(
-                              context,
-                              AppTypography.labelSm,
-                              color: c.onError,
+    return PressScale(
+      child: Semantics(
+        button: true,
+        label: unreadCount > 0
+            ? l10n.sharedNotificationsUnread(unreadCount)
+            : l10n.sharedNotifications,
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: const CircleBorder(),
+          child: InkWell(
+            key: bellKey,
+            customBorder: const CircleBorder(),
+            onTap: () {
+              if (!MotionSettings.reduce(context)) {
+                unawaited(HapticFeedback.selectionClick());
+              }
+              onTap();
+            },
+            child: SizedBox.square(
+              dimension: AppTouchTarget.min,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Center(
+                    child: LivelyIcon(
+                      Icons.notifications_none_rounded,
+                      color: ink,
+                    ),
+                  ),
+                  if (unreadCount > 0)
+                    PositionedDirectional(
+                      top: 4,
+                      end: 4,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: c.error,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: ConstrainedBox(
+                          constraints:
+                              const BoxConstraints(minWidth: 16, minHeight: 16),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 1),
+                            // Gated pair: onError on error.
+                            child: RollingNumber(
+                              value: unreadCount,
+                              cap: 9,
+                              textAlign: TextAlign.center,
+                              style: AppTypography.of(
+                                context,
+                                AppTypography.labelSm,
+                                color: c.onError,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -356,7 +375,12 @@ class _ToolTile extends StatelessWidget {
           shape: const RoundedRectangleBorder(borderRadius: radius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: onTap,
+            onTap: () {
+              if (!MotionSettings.reduce(context)) {
+                unawaited(HapticFeedback.selectionClick());
+              }
+              onTap();
+            },
             highlightColor: c.pressOverlay(fill),
             splashFactory: NoSplash.splashFactory,
             child: Padding(
@@ -374,7 +398,7 @@ class _ToolTile extends StatelessWidget {
                           color: iconFill,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(icon, size: 22, color: iconInk),
+                        child: LivelyIcon(icon, size: 22, color: iconInk),
                       ),
                       const Spacer(),
                       DirectionalIcon(
@@ -448,7 +472,8 @@ class MyCvsListHeading extends StatelessWidget {
   }
 }
 
-/// No saved CVs yet: illustration, a create button and an upload button.
+/// No saved CVs yet: frosted glass card with a calm living document icon,
+/// a create button and an upload button.
 class MyCvsEmptyCard extends StatelessWidget {
   const MyCvsEmptyCard({
     super.key,
@@ -456,6 +481,7 @@ class MyCvsEmptyCard extends StatelessWidget {
     required this.onUpload,
   });
 
+  static const glassKey = ValueKey('my-cvs-empty-glass');
   static const createKey = ValueKey('my-cvs-empty-create');
   static const uploadKey = ValueKey('my-cvs-empty-upload');
 
@@ -464,22 +490,129 @@ class MyCvsEmptyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.sirati;
     final l = AppLocalizations.of(context);
-    // The shared calm state. Create and upload are the two equal ways to a
-    // first CV, so upload stays as the quieter second action.
-    return AppEmptyState(
-      icon: Icons.description_outlined,
-      title: l.cvListEmptyTitle,
-      subtitle: l.myCvsEmptyBody,
-      actionKey: createKey,
-      actionLabel: l.myCvsEmptyCreate,
-      onAction: onCreate,
-      actionIcon: Icons.add_rounded,
-      secondaryActionKey: uploadKey,
-      secondaryActionLabel: l.myCvsEmptyUpload,
-      onSecondaryAction: onUpload,
-      secondaryActionIcon: Icons.upload_file_rounded,
-      scrollable: false,
+    final reduce = MotionSettings.reduce(context);
+
+    void triggerHaptic() {
+      if (!reduce) {
+        unawaited(HapticFeedback.selectionClick());
+      }
+    }
+
+    return GlassSurface(
+      key: glassKey,
+      borderRadius: AppRadius.cardAll,
+      elevated: false,
+      showBorder: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.xl,
+        ),
+        child: Semantics(
+          container: true,
+          label: l.cvListEmptyTitle,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: AppStateIcon.size,
+                  height: AppStateIcon.size,
+                  decoration: BoxDecoration(
+                    color: c.primaryLight,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: LivelyIcon(
+                      Icons.description_outlined,
+                      size: 34,
+                      color: c.primaryInk,
+                      life: IconLife.float,
+                      plays: 2,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md + 2),
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppEmptyState.textMaxWidth,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      l.cvListEmptyTitle,
+                      // The card's semantic label already announces the title.
+                      semanticsLabel: '',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.titleLg,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      l.myCvsEmptyBody,
+                      textAlign: TextAlign.center,
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.bodyMd,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              PressScale(
+                child: FilledButton.icon(
+                  key: createKey,
+                  onPressed: () {
+                    triggerHaptic();
+                    onCreate();
+                  },
+                  icon: const LivelyIcon(Icons.add_rounded, size: 18),
+                  label: Text(l.myCvsEmptyCreate),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: c.primary,
+                    foregroundColor: c.onPrimary,
+                    minimumSize: const Size(0, AppTouchTarget.min),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 12,
+                    ),
+                    shape: const StadiumBorder(),
+                    textStyle: AppTypography.of(context, AppTypography.labelLg),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              PressScale(
+                child: TextButton.icon(
+                  key: uploadKey,
+                  onPressed: () {
+                    triggerHaptic();
+                    onUpload();
+                  },
+                  icon: const LivelyIcon(Icons.upload_file_rounded, size: 18),
+                  label: Text(l.myCvsEmptyUpload),
+                  style: TextButton.styleFrom(
+                    foregroundColor: c.primaryInk,
+                    minimumSize: const Size(0, AppTouchTarget.min),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: const StadiumBorder(),
+                    textStyle: AppTypography.of(context, AppTypography.labelLg),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

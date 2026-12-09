@@ -8,6 +8,7 @@ import 'package:sirati/features/job_match/presentation/job_match_screen.dart';
 import 'package:sirati/features/job_match/presentation/widgets/job_match_suggestion_card.dart';
 import 'package:sirati/features/job_match/presentation/widgets/job_match_widgets.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 
 import '../../support/contrast_probe.dart';
 import 'job_match_test_support.dart';
@@ -215,9 +216,10 @@ void main() {
           _expectSections(tester, c.cardFill, '$label $status');
           _expectOwnFills('$label $status');
           if (status == 'completed') {
-            final bar = tester.widget<ColoredBox>(
+            final bar = tester.widget<GlassSurface>(
                 find.byKey(JobMatchResultScreen.applyBarKey));
-            expect(bar.color, c.pageBackground, reason: label);
+            expect(bar.elevated, isTrue, reason: label);
+            expect(bar.showBorder, isFalse, reason: label);
           }
           expectAllTextAa('$label $status');
           expectAllIconsAa('$label $status');

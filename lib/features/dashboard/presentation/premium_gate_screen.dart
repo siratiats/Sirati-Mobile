@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,12 +20,22 @@ import 'package:sirati/shared/services/session_user_provider.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_list_tile.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/motion/ai_specular_pass.dart';
 
-/// Apple's standard licence agreement, linked as the paywall's Terms of Use.
+/// Apple's standard licence agreement, linked as the paywall's Terms of Use on iOS.
 const appleStandardEulaUrl =
     'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+
+/// Siratie's Terms of Service, linked as the paywall's Terms of Use off iOS.
+const siratieTermsUrl = 'https://siratie.com/terms/';
+
+/// Paywall Terms of Use URL for [platform].
+String paywallTermsUrlFor(TargetPlatform platform) =>
+    platform == TargetPlatform.iOS ? appleStandardEulaUrl : siratieTermsUrl;
 
 /// Premium gate: benefits, server plans, App Store purchase and restore.
 ///
@@ -63,7 +74,10 @@ class PremiumGateScreen extends ConsumerStatefulWidget {
   static const noticeKey = ValueKey('premium-notice');
   static const benefitsKey = ValueKey('premium-benefits');
   static const heroKey = ValueKey('premium-hero');
+  static const trialNoticeKey = ValueKey('premium-trial-notice');
   static Key planKey(String key) => ValueKey('premium-plan-$key');
+  static Key trialBadgeKey(String key) =>
+      ValueKey('premium-plan-trial-badge-$key');
 
   @override
   ConsumerState<PremiumGateScreen> createState() => _PremiumGateScreenState();
@@ -348,14 +362,114 @@ class _PremiumGateScreenState extends ConsumerState<PremiumGateScreen> {
       children = _informationalChildren(context, offer, active);
     }
 
+    final buyDock = (_successConfirmed == null && storeAvailable && !active)
+        ? _storeBuyDock(context, offer)
+        : null;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final textScale =
+        (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, 2.5);
+    final listPadding = buyDock == null
+        ? padding
+        : EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xxl + (80 * textScale) + bottomInset,
+          );
+
     // Grouped grey page: benefits are an inset-grouped section, plans and
-    // notices borderless fills.
+    // notices borderless fills. extendBody lets content scroll behind the
+    // frosted-glass buy dock so its BackdropFilter genuinely blurs cards.
     return GroupedSurface(
       child: Scaffold(
-        appBar: AppBar(title: Text(l.premiumGateAppBar)),
+        extendBody: buyDock != null,
+        appBar: GlassAppBar(title: Text(l.premiumGateAppBar)),
+        bottomNavigationBar: buyDock,
         body: SafeArea(
+          bottom: buyDock == null,
+          child: ListView(
+            padding: listPadding,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Sticky frosted-glass subscribe dock so the primary CTA stays above the
+  /// fold on 360x800 Android phones while users compare plans.
+  Widget? _storeBuyDock(
+    BuildContext context,
+    AsyncValue<SubscriptionOffer> offerAsync,
+  ) {
+    final storeCatalogAsync = ref.watch(storeCatalogProvider);
+    if (offerAsync.hasError || storeCatalogAsync.hasError) return null;
+    final offer = offerAsync.value;
+    final catalog = storeCatalogAsync.value;
+    if (offer == null || catalog == null) return null;
+    final plans = [
+      for (final plan in offer.plans)
+        if (catalog.offers.containsKey(plan.key)) plan,
+    ];
+    if (plans.isEmpty) return null;
+
+    String keyOr(String? wanted, String fallback) =>
+        plans.any((p) => p.key == wanted) ? wanted! : fallback;
+    final selectedKey =
+        keyOr(_selectedPlan, keyOr(offer.defaultPlan?.key, plans.first.key));
+    final selectedPlan = plans.firstWhere((p) => p.key == selectedKey);
+    final selectedOffer = catalog.offers[selectedKey]!;
+    final trial = _effectiveTrial(selectedPlan, selectedOffer);
+    final l = AppLocalizations.of(context);
+    final c = context.sirati;
+    final reduceMotion = MotionSettings.reduce(context);
+    final ctaLabel = MotionMorph(
+      morphKey: trial != null,
+      pop: false,
+      child: Text(
+        trial != null ? l.premiumGateStartTrial : l.premiumGateSubscribe,
+        textAlign: TextAlign.center,
+      ),
+    );
+
+    return RepaintBoundary(
+      child: GlassSurface(
+        elevated: false,
+        showBorder: false,
+        borderRadius: BorderRadius.zero,
+        child: SafeArea(
           top: false,
-          child: ListView(padding: padding, children: children),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            child: ElevatedButton(
+              key: PremiumGateScreen.buyKey,
+              style: ElevatedButton.styleFrom(
+                animationDuration: Duration.zero,
+                disabledBackgroundColor: c.surface,
+                disabledForegroundColor: c.textSecondary,
+              ),
+              onPressed: _busy ? null : () => _buy(catalog, selectedKey),
+              child: _purchasing
+                  ? _BusyLabel(l.premiumGatePurchasing)
+                  : reduceMotion
+                      ? ctaLabel
+                      : AnimatedSize(
+                          duration: MotionDurations.medium,
+                          curve: MotionCurves.enter,
+                          child: ctaLabel,
+                        ),
+            ),
+          ),
         ),
       ),
     );
@@ -460,7 +574,8 @@ class _PremiumGateScreenState extends ConsumerState<PremiumGateScreen> {
       const SizedBox(height: AppSpacing.md),
       _Footer(
         onPrivacy: () => Navigator.of(context).pushNamed(AppRoutes.privacy),
-        onTerms: () => launchSafeExternalUrl(appleStandardEulaUrl),
+        onTerms: () =>
+            launchSafeExternalUrl(paywallTermsUrlFor(defaultTargetPlatform)),
         onRestore: _busy ? null : _restore,
       ),
     ];
@@ -522,7 +637,7 @@ class _PremiumGateScreenState extends ConsumerState<PremiumGateScreen> {
         keyOr(_selectedPlan, keyOr(offer.defaultPlan?.key, plans.first.key));
     final selectedPlan = plans.firstWhere((p) => p.key == selectedKey);
     final selectedOffer = data.offers[selectedKey]!;
-    final trial = selectedOffer.trial;
+    final trial = _effectiveTrial(selectedPlan, selectedOffer);
     final period = _periodLabel(l, selectedPlan.periodMonths);
 
     return Column(
@@ -539,6 +654,7 @@ class _PremiumGateScreenState extends ConsumerState<PremiumGateScreen> {
                 key: PremiumGateScreen.planKey(plan.key),
                 plan: plan,
                 english: english,
+                storeOffers: data.offers,
                 storePrice: data.offers[plan.key]!.priceString,
                 selected: plan.key == selectedKey,
                 onSelect: _busy
@@ -555,41 +671,34 @@ class _PremiumGateScreenState extends ConsumerState<PremiumGateScreen> {
               ),
           ],
         ),
-        if (trial != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            l.premiumGateTrial(_trialDuration(l, trial)),
-            textAlign: TextAlign.center,
-            style: AppTypography.of(context, AppTypography.titleSm,
-                color: c.primaryInk),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        ElevatedButton(
-          key: PremiumGateScreen.buyKey,
-          style: ElevatedButton.styleFrom(
-            animationDuration: Duration.zero,
-            disabledBackgroundColor: c.surface,
-            disabledForegroundColor: c.textSecondary,
-          ),
-          onPressed: _busy ? null : () => _buy(data, selectedKey),
-          child: _purchasing
-              ? _BusyLabel(l.premiumGatePurchasing)
-              : Text(
-                  trial != null
-                      ? l.premiumGateStartTrial
-                      : l.premiumGateSubscribe,
-                  textAlign: TextAlign.center,
-                ),
+        MotionExpandSlot(
+          child: trial != null
+              ? Padding(
+                  key: ValueKey(
+                      'trial-notice-${trial.unit.name}-${trial.count}'),
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Text(
+                    l.premiumGateTrial(_trialDuration(l, trial)),
+                    key: PremiumGateScreen.trialNoticeKey,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.of(context, AppTypography.titleSm,
+                        color: c.primaryInk),
+                  ),
+                )
+              : const SizedBox.shrink(key: ValueKey('trial-notice-empty')),
         ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          trial != null
-              ? l.premiumGateRenewNoticeTrial(selectedOffer.priceString, period)
-              : l.premiumGateRenewNotice(selectedOffer.priceString, period),
-          textAlign: TextAlign.center,
-          style: AppTypography.of(context, AppTypography.bodySm,
-              color: c.textSecondary),
+        const SizedBox(height: AppSpacing.sm),
+        MotionExpandSlot(
+          child: Text(
+            trial != null
+                ? l.premiumGateRenewNoticeTrial(
+                    selectedOffer.priceString, period)
+                : l.premiumGateRenewNotice(selectedOffer.priceString, period),
+            key: ValueKey('renew-notice-$selectedKey-${trial != null}'),
+            textAlign: TextAlign.center,
+            style: AppTypography.of(context, AppTypography.bodySm,
+                color: c.textSecondary),
+          ),
         ),
       ],
     );
@@ -719,6 +828,15 @@ String _currencyLabel(AppLocalizations l, String code) =>
 String _periodLabel(AppLocalizations l, int months) =>
     months == 12 ? l.premiumGatePeriodYear : l.premiumGatePeriod(months);
 
+/// Effective free trial for [plan] paired with its [storeOffer].
+///
+/// Plans with `trialDays <= 0` never advertise a free trial, even if the store
+/// carries stale introductory-offer metadata. When a plan allows a trial, the
+/// store's confirmed eligibility (`storeOffer.trial`) still governs whether the
+/// signed-in account is eligible and supplies the store's own calendar unit.
+StoreTrial? _effectiveTrial(SubscriptionPlan plan, StoreOffer storeOffer) =>
+    plan.hasTrial ? storeOffer.trial : null;
+
 /// The trial length in the store's own unit (a month is never "30 days").
 String _trialDuration(AppLocalizations l, StoreTrial trial) =>
     switch (trial.unit) {
@@ -754,7 +872,7 @@ class _Hero extends StatelessWidget {
             Icon(
               Icons.workspace_premium_rounded,
               size: 40,
-              color: c.primary,
+              color: c.primaryInk,
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
@@ -908,6 +1026,7 @@ class _PlanCard extends StatelessWidget {
     required this.plan,
     required this.english,
     this.storePrice,
+    this.storeOffers,
     this.selected,
     this.onSelect,
   });
@@ -918,6 +1037,9 @@ class _PlanCard extends StatelessWidget {
   /// The App Store price; when set the card is a purchase choice.
   final String? storePrice;
 
+  /// Store offers by plan id; when set, trial eligibility is confirmed by the store.
+  final Map<String, StoreOffer>? storeOffers;
+
   /// Null for an informational card, else whether this plan is chosen.
   final bool? selected;
   final VoidCallback? onSelect;
@@ -926,21 +1048,41 @@ class _PlanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = context.sirati;
+    final SubscriptionPlan(key: planId) = plan;
     final currency = _currencyLabel(l, plan.currency);
     final badge = plan.badge(english: english);
     final period = _periodLabel(l, plan.periodMonths);
     final price =
         storePrice ?? l.premiumGatePrice(formatPlanPrice(plan.price), currency);
+    final String? trialBadge;
+    if (storeOffers != null) {
+      final storeOffer = storeOffers![planId];
+      final effectiveTrial =
+          storeOffer != null ? _effectiveTrial(plan, storeOffer) : null;
+      trialBadge = effectiveTrial != null
+          ? l.premiumGateTrialBadge(_trialDuration(l, effectiveTrial))
+          : null;
+    } else {
+      trialBadge = plan.hasTrial
+          ? l.premiumGateTrialBadge(l.premiumGateTrialDays(plan.trialDays))
+          : null;
+    }
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
           spacing: AppSpacing.xs,
           runSpacing: AppSpacing.xxs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(plan.name(english: english),
                 style: AppTypography.of(context, AppTypography.titleMd)),
             if (badge != null) _Badge(badge),
+            if (trialBadge != null)
+              _TrialBadge(
+                key: PremiumGateScreen.trialBadgeKey(planId),
+                label: trialBadge,
+              ),
           ],
         ),
         const SizedBox(height: AppSpacing.xxs),
@@ -992,7 +1134,7 @@ class _PlanCard extends StatelessWidget {
                     isSelected
                         ? Icons.radio_button_checked_rounded
                         : Icons.radio_button_unchecked_rounded,
-                    color: isSelected ? c.primary : c.textSecondary,
+                    color: isSelected ? c.primaryInk : c.textSecondary,
                   ),
                 ),
               ],
@@ -1035,6 +1177,52 @@ class _Badge extends StatelessWidget {
   }
 }
 
+class _TrialBadge extends StatelessWidget {
+  const _TrialBadge({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.successLight,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: 2,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.auto_awesome_rounded,
+                size: 14,
+                color: c.onSuccessContainer,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xxs),
+            Flexible(
+              child: Text(
+                label,
+                style: AppTypography.of(
+                  context,
+                  AppTypography.labelSm,
+                  color: c.onSuccessContainer,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ActiveCard extends StatelessWidget {
   const _ActiveCard({required this.onContinue});
 
@@ -1044,53 +1232,56 @@ class _ActiveCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = context.sirati;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.successLight,
-        borderRadius: AppRadius.cardAll,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.verified_rounded, color: c.onSuccessContainer),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(
-                    l.premiumGateActiveTitle,
-                    style: AppTypography.of(
-                      context,
-                      AppTypography.titleMd,
-                      color: c.onSuccessContainer,
+    return OneShotSpecularPass(
+      borderRadius: AppRadius.cardAll,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.successLight,
+          borderRadius: AppRadius.cardAll,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.verified_rounded, color: c.onSuccessContainer),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      l.premiumGateActiveTitle,
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.titleMd,
+                        color: c.onSuccessContainer,
+                      ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                l.premiumGateActiveBody,
+                style: AppTypography.of(
+                  context,
+                  AppTypography.bodySm,
+                  color: c.onSuccessContainer,
                 ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              l.premiumGateActiveBody,
-              style: AppTypography.of(
-                context,
-                AppTypography.bodySm,
-                color: c.onSuccessContainer,
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            OutlinedButton(
-              key: PremiumGateScreen.continueKey,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: c.onSuccessContainer,
-                side: BorderSide(color: c.onSuccessContainer),
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton(
+                key: PremiumGateScreen.continueKey,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: c.onSuccessContainer,
+                  side: BorderSide(color: c.onSuccessContainer),
+                ),
+                onPressed: onContinue,
+                child: Text(l.premiumGateContinue),
               ),
-              onPressed: onContinue,
-              child: Text(l.premiumGateContinue),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

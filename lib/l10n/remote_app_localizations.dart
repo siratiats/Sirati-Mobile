@@ -1926,6 +1926,18 @@ class RemoteAppLocalizations extends AppLocalizations {
       _base.premiumGateTrial(duration);
 
   @override
+  String premiumGateTrialBadge(String duration) =>
+      remote.format(
+        'premiumGateTrialBadge',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'duration': duration},
+        ),
+      ) ??
+      _base.premiumGateTrialBadge(duration);
+
+  @override
   String premiumGateTrialDays(int count) =>
       remote.format(
         'premiumGateTrialDays',
@@ -6806,6 +6818,40 @@ class RemoteAppLocalizations extends AppLocalizations {
       ) ??
       _base.coreGreetingEvening(name);
 
+  @override
+  String get cvBuilderAutoSaved =>
+      remote.text('cvBuilderAutoSaved') ?? _base.cvBuilderAutoSaved;
+
+  @override
+  String get jobMatchPasteButton =>
+      remote.text('jobMatchPasteButton') ?? _base.jobMatchPasteButton;
+
+  @override
+  String get educationReadingTimeOne =>
+      remote.text('educationReadingTimeOne') ?? _base.educationReadingTimeOne;
+
+  @override
+  String educationReadingTimeMinutes(int minutes) =>
+      remote.format(
+        'educationReadingTimeMinutes',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'minutes': minutes},
+        ),
+      ) ??
+      _base.educationReadingTimeMinutes(minutes);
+
+  @override
+  String get notificationsSmartSaudiTitle =>
+      remote.text('notificationsSmartSaudiTitle') ??
+      _base.notificationsSmartSaudiTitle;
+
+  @override
+  String get notificationsSmartSaudiBody =>
+      remote.text('notificationsSmartSaudiBody') ??
+      _base.notificationsSmartSaudiBody;
+
   /// Placeholder Dart types of every label, in parameter order.
   @visibleForTesting
   static const debugPlaceholderTypes = <String, List<String>>{
@@ -7243,6 +7289,7 @@ class RemoteAppLocalizations extends AppLocalizations {
     'premiumGateAvailabilityNote': [],
     'premiumGateChoosePlan': [],
     'premiumGateTrial': ['String'],
+    'premiumGateTrialBadge': ['String'],
     'premiumGateTrialDays': ['int'],
     'premiumGateTrialWeeks': ['int'],
     'premiumGateTrialMonths': ['int'],
@@ -8172,6 +8219,12 @@ class RemoteAppLocalizations extends AppLocalizations {
     'coreGreetingMorning': ['String'],
     'coreGreetingAfternoon': ['String'],
     'coreGreetingEvening': ['String'],
+    'cvBuilderAutoSaved': [],
+    'jobMatchPasteButton': [],
+    'educationReadingTimeOne': [],
+    'educationReadingTimeMinutes': ['int'],
+    'notificationsSmartSaudiTitle': [],
+    'notificationsSmartSaudiBody': [],
   };
 
   /// Calls label [key] on [l] with positional args [a].
@@ -8625,6 +8678,7 @@ class RemoteAppLocalizations extends AppLocalizations {
         'premiumGateAvailabilityNote' => l.premiumGateAvailabilityNote,
         'premiumGateChoosePlan' => l.premiumGateChoosePlan,
         'premiumGateTrial' => l.premiumGateTrial(a[0] as String),
+        'premiumGateTrialBadge' => l.premiumGateTrialBadge(a[0] as String),
         'premiumGateTrialDays' => l.premiumGateTrialDays(a[0] as int),
         'premiumGateTrialWeeks' => l.premiumGateTrialWeeks(a[0] as int),
         'premiumGateTrialMonths' => l.premiumGateTrialMonths(a[0] as int),
@@ -9652,6 +9706,13 @@ class RemoteAppLocalizations extends AppLocalizations {
         'coreGreetingMorning' => l.coreGreetingMorning(a[0] as String),
         'coreGreetingAfternoon' => l.coreGreetingAfternoon(a[0] as String),
         'coreGreetingEvening' => l.coreGreetingEvening(a[0] as String),
+        'cvBuilderAutoSaved' => l.cvBuilderAutoSaved,
+        'jobMatchPasteButton' => l.jobMatchPasteButton,
+        'educationReadingTimeOne' => l.educationReadingTimeOne,
+        'educationReadingTimeMinutes' =>
+          l.educationReadingTimeMinutes(a[0] as int),
+        'notificationsSmartSaudiTitle' => l.notificationsSmartSaudiTitle,
+        'notificationsSmartSaudiBody' => l.notificationsSmartSaudiBody,
         _ => throw ArgumentError.value(key, 'key'),
       };
 }

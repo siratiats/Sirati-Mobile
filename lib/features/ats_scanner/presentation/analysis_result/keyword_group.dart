@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/app_sheet.dart';
@@ -175,7 +178,7 @@ void _showKeywordAdvice(BuildContext context, String keyword) {
                     ),
                     child: Icon(
                       Icons.lightbulb_outline_rounded,
-                      color: c.primary,
+                      color: c.primaryInk,
                       size: 20,
                     ),
                   ),
@@ -184,9 +187,9 @@ void _showKeywordAdvice(BuildContext context, String keyword) {
                     child: Text(
                       AppLocalizations.of(context)
                           .atsKeywordDialogTitle(keyword),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.titleMd,
                         color: c.textPrimary,
                       ),
                     ),
@@ -196,19 +199,36 @@ void _showKeywordAdvice(BuildContext context, String keyword) {
               const SizedBox(height: 14),
               Text(
                 AppLocalizations.of(context).atsKeywordDialogBody(keyword),
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.55,
+                style: AppTypography.of(
+                  context,
+                  AppTypography.bodyMd,
                   color: c.textSecondary,
                 ),
               ),
               const SizedBox(height: 18),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(AppLocalizations.of(context).atsGotIt),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: keyword));
+                      if (!context.mounted) return;
+                      if (!MotionSettings.reduce(context)) {
+                        unawaited(HapticFeedback.selectionClick());
+                      }
+                      Navigator.of(context).pop();
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    label: Text(
+                      MaterialLocalizations.of(context).copyButtonLabel,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(AppLocalizations.of(context).atsGotIt),
+                  ),
+                ],
               ),
             ],
           ),

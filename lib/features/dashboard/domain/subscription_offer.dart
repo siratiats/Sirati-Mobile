@@ -11,6 +11,7 @@ class SubscriptionPlan {
     this.badgeEn,
     this.isDefault = false,
     this.pricePerMonth,
+    this.trialDays = 0,
   });
 
   final String key;
@@ -23,6 +24,9 @@ class SubscriptionPlan {
   final String? badgeEn;
   final bool isDefault;
   final double? pricePerMonth;
+  final int trialDays;
+
+  bool get hasTrial => trialDays > 0;
 
   String name({required bool english}) {
     final preferred = english ? nameEn : nameAr;
@@ -41,6 +45,7 @@ class SubscriptionPlan {
     if (key == null || months == null || months <= 0) return null;
     if (price == null || price <= 0) return null;
     final perMonth = _double(json['price_per_month']);
+    final rawTrial = _int(json['trial_days']) ?? 0;
     return SubscriptionPlan(
       key: key,
       periodMonths: months,
@@ -52,6 +57,7 @@ class SubscriptionPlan {
       badgeEn: _string(json['badge_en']),
       isDefault: json['is_default'] == true,
       pricePerMonth: perMonth != null && perMonth > 0 ? perMonth : null,
+      trialDays: rawTrial < 0 ? 0 : rawTrial,
     );
   }
 }

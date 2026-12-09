@@ -4,6 +4,7 @@ import 'package:sirati/core/l10n/remote_l10n.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/app_button.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
 /// Shows any dialog the Sirati way: it fades in and grows from 96% over
@@ -59,12 +60,11 @@ class SiratiDialogRoute<T> extends DialogRoute<T> {
       curve: MotionCurves.enter,
       reverseCurve: MotionCurves.exit,
     );
-    return FadeTransition(
-      opacity: a,
-      child: ScaleTransition(
-        scale: Tween<double>(begin: scaleFrom, end: 1).animate(a),
-        child: child,
-      ),
+    // Use ScaleTransition without an ancestor FadeTransition/Opacity so the
+    // dialog's BackdropFilter blur is never starved by a saveLayer during motion.
+    return ScaleTransition(
+      scale: Tween<double>(begin: scaleFrom, end: 1).animate(a),
+      child: child,
     );
   }
 }
@@ -78,44 +78,89 @@ Future<T?> showAppDialog<T>({
   VoidCallback? onConfirm,
   bool destructive = false,
 }) {
-  final c = context.sirati;
   return showSiratiDialog<T>(
     context: context,
     builder: (context) {
-      return AlertDialog(
-        backgroundColor: c.surface,
+      final c = context.sirati;
+      final resolvedConfirm = confirmLabel ??
+          (Localizations.of<AppLocalizations>(
+                    context,
+                    AppLocalizations,
+                  ) ??
+                  RemoteL10n.current)
+              .sharedOk;
+      return Dialog(
+        backgroundColor: c.surface.withValues(alpha: 0),
+        surfaceTintColor: c.surface.withValues(alpha: 0),
+        elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.xlAll),
-        title: Text(title,
-            style: AppTypography.of(context, AppTypography.titleLg)),
-        content: Text(
-          body,
-          style: AppTypography.of(context, AppTypography.bodyMd,
-              color: c.textSecondary),
-        ),
-        actions: [
-          if (cancelLabel != null)
-            AppButton.text(
-              label: cancelLabel,
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          AppButton(
-            label: confirmLabel ??
-                (Localizations.of<AppLocalizations>(
+        child: Semantics(
+          scopesRoute: true,
+          explicitChildNodes: true,
+          namesRoute: true,
+          label: MaterialLocalizations.of(context).alertDialogLabel,
+          child: GlassSurface(
+            variant: GlassVariant.floating,
+            borderRadius: AppRadius.xlAll,
+            elevated: true,
+            showBorder: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.xl,
+                AppSpacing.xl,
+                AppSpacing.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    style: AppTypography.of(context, AppTypography.titleLg),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Text(
+                        body,
+                        style: AppTypography.of(
                           context,
-                          AppLocalizations,
-                        ) ??
-                        RemoteL10n.current)
-                    .sharedOk,
-            variant: destructive
-                ? AppButtonVariant.destructive
-                : AppButtonVariant.primary,
-            expand: false,
-            onPressed: () {
-              Navigator.of(context).pop();
-              onConfirm?.call();
-            },
+                          AppTypography.bodyMd,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    spacing: AppSpacing.xs,
+                    overflowSpacing: AppSpacing.xs,
+                    children: [
+                      if (cancelLabel != null)
+                        AppButton.text(
+                          label: cancelLabel,
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      AppButton(
+                        label: resolvedConfirm,
+                        variant: destructive
+                            ? AppButtonVariant.destructive
+                            : AppButtonVariant.primary,
+                        expand: false,
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          onConfirm?.call();
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
       );
     },
   );

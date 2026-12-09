@@ -300,7 +300,7 @@ void main() {
     ));
     await settle(tester);
     // Home's "Target a job" (returning user) is the way into job match.
-    await tapVisible(tester, find.text(l10n(tester).homeHeroTargetJob));
+    await tapVisible(tester, find.text(l10n(tester).homeHeroTargetJob).first);
     await settle(tester);
     expect(find.byType(JobMatchScreen), findsOneWidget);
     expect(find.text(l10n(tester).jobMatchPaywallTitle), findsOneWidget);

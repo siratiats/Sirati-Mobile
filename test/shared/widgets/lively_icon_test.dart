@@ -60,7 +60,7 @@ void main() {
 
   group('press', () {
     for (final hold in const [30, 60, 90]) {
-      testWidgets('a quick ${hold}ms tap still bounces visibly',
+      testWidgets('a quick ${hold}ms tap squishes and settles crisply',
           (tester) async {
         await _pump(
             tester, const LivelyIcon(Icons.star, key: _key, size: _size),
@@ -69,15 +69,17 @@ void main() {
             tester.getCenter(find.byKey(const ValueKey('target'))));
         await tester.pump();
         await tester.pump(Duration(milliseconds: hold));
+        final held = _drawn(tester).width;
+        expect(held, lessThan(_size), reason: 'squishes while held');
         await g.up();
         final frames = await _record(tester);
         final peak = frames.map((r) => r.width).reduce((a, b) => a > b ? a : b);
-        expect(peak / _size, inInclusiveRange(1.03, 1.15));
+        expect(peak / _size, inInclusiveRange(1.0, 1.05));
         expect(_same(frames.last, _rest), isTrue);
       });
     }
 
-    testWidgets('squishes while held, bounces past rest, settles exactly',
+    testWidgets('squishes while held, settles crisply without rubbery wobble',
         (tester) async {
       await _pump(tester, const LivelyIcon(Icons.star, key: _key, size: _size),
           settle: true);
@@ -93,9 +95,9 @@ void main() {
       await g.up();
       final frames = await _record(tester);
       final peak = frames.map((r) => r.width).reduce((a, b) => a > b ? a : b);
-      // A bounce you can see, but not a wobble.
-      expect(peak / _size, inInclusiveRange(1.04, 1.15),
-          reason: 'it springs visibly past its size');
+      // High-damping spring settles cleanly at rest without rubbery bounce.
+      expect(peak / _size, inInclusiveRange(1.0, 1.05),
+          reason: 'crisp release settles cleanly without wobble');
       expect(_same(frames.last, _rest), isTrue);
       expect(frames.length * 16, lessThanOrEqualTo(500),
           reason: 'settles within half a second');

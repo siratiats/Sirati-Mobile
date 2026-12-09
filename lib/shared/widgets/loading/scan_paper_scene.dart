@@ -86,12 +86,23 @@ class ScanPaperSceneState extends State<ScanPaperScene>
   void initState() {
     super.initState();
     _from = widget.stage;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _runBeam();
   }
 
+  bool get _motionAllowed =>
+      !MotionSettings.reduce(context) && TickerMode.valuesOf(context).enabled;
+
   void _runBeam() {
-    if (widget.stage == ScanStage.done) {
+    if (widget.stage == ScanStage.done || !_motionAllowed) {
       _beam.stop();
+      if (!_motionAllowed && _stage.value != 1) {
+        _stage.value = 1;
+      }
       return;
     }
     if (_beam.isAnimating) return;
@@ -115,6 +126,12 @@ class ScanPaperSceneState extends State<ScanPaperScene>
       _runBeam();
     }
     if (oldWidget.stage == widget.stage) return;
+    if (!_motionAllowed) {
+      _from = widget.stage;
+      _stage.value = 1;
+      _runBeam();
+      return;
+    }
     // Two stages in quick succession: blend on from whichever look was
     // mostly showing, instead of jumping back.
     _from = _stage.isAnimating && _stage.value < .5 ? _from : oldWidget.stage;

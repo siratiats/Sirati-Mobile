@@ -114,7 +114,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xxl),
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xxl,
+          ),
           children: [
             // Always one slot: inserting a child would shift the fields'
             // positions and drop their state (and their error text).

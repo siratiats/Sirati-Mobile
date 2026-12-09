@@ -15,6 +15,9 @@ import 'package:sirati/shared/services/notification_service.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
+import 'package:sirati/shared/widgets/lively_icon.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 
 import '../../support/contrast_probe.dart';
 
@@ -26,6 +29,8 @@ NotificationItem _item(
   bool read = false,
   DateTime? at,
   String? title,
+  int? matchPercent,
+  int? jobId,
 }) =>
     NotificationItem.fromJson({
       'id': id,
@@ -36,6 +41,8 @@ NotificationItem _item(
       'created_at': at?.toIso8601String(),
       'action_type': actionType,
       'action_url': url,
+      if (matchPercent != null) 'match_percent': matchPercent,
+      if (jobId != null) 'job_id': jobId,
     });
 
 /// Every server type the backend sends today, with the url it sends.
@@ -240,6 +247,9 @@ void main() {
     String language = 'en',
     bool dark = false,
     List<NotificationItem>? opened,
+    List<NotificationItem>? markedRead,
+    bool disableAnimations = false,
+    double textScale = 1.0,
   }) =>
       MaterialApp(
         theme: dark
@@ -248,6 +258,13 @@ void main() {
         locale: Locale(language),
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: disableAnimations,
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: child!,
+        ),
         // The grey grouped page, as NotificationsScreen paints it.
         home: Builder(
           builder: (context) => Scaffold(
@@ -257,6 +274,8 @@ void main() {
               now: now,
               onRefresh: () async {},
               onOpen: (item) => opened?.add(item),
+              onMarkRead:
+                  markedRead == null ? null : (item) => markedRead.add(item),
             ),
           ),
         ),
@@ -269,7 +288,8 @@ void main() {
   }
 
   for (final language in ['en', 'ar']) {
-    testWidgets('each chip shows exactly its rows ($language)', (tester) async {
+    testWidgets('each filter pill shows exactly its rows ($language)',
+        (tester) async {
       tallView(tester);
       AppLocale.languageCode.value = language;
       final items = mixed();
@@ -277,6 +297,15 @@ void main() {
       await tester.pumpAndSettle();
       final l10n =
           AppLocalizations.of(tester.element(find.byType(NotificationInbox)));
+
+      expect(find.byKey(NotificationsScreen.filterStripKey), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(NotificationsScreen.filterStripKey),
+          matching: find.byType(PressScale),
+        ),
+        findsNWidgets(4),
+      );
 
       Future<void> expectShown(
           String chip, bool Function(NotificationItem) keep) async {
@@ -289,16 +318,19 @@ void main() {
         }
       }
 
-      final present = items.map((i) => i.category).toSet();
-      for (final c in NotificationCategory.values) {
-        final label = notificationCategoryLabel(l10n, c);
-        expect(find.widgetWithText(NotificationFilterChip, label),
-            present.contains(c) ? findsOneWidget : findsNothing,
-            reason: 'chip for $c only when it has rows');
-        if (present.contains(c)) {
-          await expectShown(label, (i) => i.category == c);
-        }
-      }
+      final smartJobsLabel = language == 'en' ? 'Smart Jobs' : 'وظائف ذكية';
+      final cvsAtsLabel = language == 'en' ? 'CVs & ATS' : 'سيري و ATS';
+
+      await expectShown(
+        smartJobsLabel,
+        (i) => i.category == NotificationCategory.jobs || i.matchPercent != null,
+      );
+      await expectShown(
+        cvsAtsLabel,
+        (i) =>
+            i.category == NotificationCategory.cv ||
+            i.category == NotificationCategory.analysis,
+      );
       await expectShown(l10n.settingsNotificationsUnread, (i) => !i.isRead);
       await expectShown(l10n.settingsNotificationsFilterAll, (_) => true);
       expect(tester.takeException(), isNull);
@@ -320,18 +352,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nothing in this section yet.'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(NotificationFilterChip, 'Jobs'));
+    await tester
+        .tap(find.widgetWithText(NotificationFilterChip, 'Smart Jobs'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(inbox([
       for (final i in read)
         if (i.category != NotificationCategory.jobs) i
     ]));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(NotificationFilterChip, 'Jobs'), findsNothing);
+    expect(find.text('Nothing in this section yet.'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(NotificationFilterChip, 'All'));
+    await tester.pumpAndSettle();
     for (final i
         in read.where((i) => i.category != NotificationCategory.jobs)) {
-      expect(find.text(i.title), findsOneWidget,
-          reason: 'a vanished category falls back to All');
+      expect(find.text(i.title), findsOneWidget);
     }
   });
 
@@ -591,9 +626,172 @@ void main() {
         testWidgets('empty state is AA ($mode)', (tester) async {
           NotificationService.instance.onNotificationTap = (_) {};
           await open(tester, language: language, dark: dark);
+          expect(find.byKey(NotificationsScreen.emptyCalloutKey),
+              findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byKey(NotificationsScreen.emptyCalloutKey),
+              matching: find.byType(GlassSurface),
+            ),
+            findsNothing,
+            reason: 'emptyCalloutKey is the GlassSurface itself',
+          );
+          expect(
+            tester.widget<GlassSurface>(
+                find.byKey(NotificationsScreen.emptyCalloutKey)),
+            isA<GlassSurface>(),
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(NotificationsScreen.emptyCalloutKey),
+              matching: find.byType(LivelyIcon),
+            ),
+            findsOneWidget,
+          );
           expectAllTextAa('empty inbox $mode');
           expectAllIconsAa('empty inbox $mode');
           expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+
+  group('smart job card, swipe-to-read, and 320px/2.0x invariants', () {
+    for (final language in ['en', 'ar']) {
+      testWidgets(
+          'smart job card shows 3dp start accent, match pill, and Tailor CV action ($language)',
+          (tester) async {
+        tallView(tester);
+        AppLocale.languageCode.value = language;
+        final opened = <NotificationItem>[];
+        final smart = _item(
+          41,
+          type: 'smart_job_alert',
+          actionType: 'job_news',
+          url: 'job-news/41?action=match',
+          at: now,
+          title: 'Senior Flutter Engineer in Riyadh',
+          matchPercent: 89,
+          jobId: 41,
+        );
+        final regular = _item(
+          42,
+          type: 'cv_ready',
+          url: 'my-cvs/42',
+          at: now,
+          title: 'CV Ready',
+        );
+
+        await tester.pumpWidget(
+          inbox([smart, regular], language: language, opened: opened),
+        );
+        await tester.pumpAndSettle();
+
+        final accentFinder =
+            find.byKey(const ValueKey('notification-smart-accent-41'));
+        expect(accentFinder, findsOneWidget);
+        expect(find.byKey(const ValueKey('notification-smart-accent-42')),
+            findsNothing);
+
+        final decorated = tester.widget<DecoratedBox>(accentFinder);
+        final decoration = decorated.decoration as BoxDecoration;
+        final border = decoration.border as BorderDirectional;
+        expect(border.start.width, 3);
+        expect(decoration.boxShadow, anyOf(isNull, isEmpty));
+
+        final tailorFinder = find.byKey(const ValueKey('notification-tailor-41'));
+        expect(tailorFinder, findsOneWidget);
+        expect(find.byKey(const ValueKey('notification-tailor-42')),
+            findsNothing);
+        expect(
+          find.descendant(of: tailorFinder, matching: find.byType(PressScale)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(language == 'en' ? 'Tailor CV' : 'فصّل سيرتي'),
+          findsOneWidget,
+        );
+
+        await tester.tap(tailorFinder);
+        await tester.pumpAndSettle();
+        expect(opened.map((e) => e.id), [41]);
+      });
+    }
+
+    testWidgets(
+        'swiping an unread card marks it read without deleting; read cards are not dismissible',
+        (tester) async {
+      tallView(tester);
+      AppLocale.languageCode.value = 'en';
+      final marked = <NotificationItem>[];
+      final items = [
+        _item(10, type: 'job_match', url: 'job-news/10', at: now, read: false),
+        _item(11, type: 'job_match', url: 'job-news/11', at: now, read: true),
+      ];
+
+      await tester.pumpWidget(inbox(items, markedRead: marked));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('notification-swipe-10')),
+          findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('notification-swipe-11')), findsNothing);
+      expect(find.byType(AnimatedScale), findsWidgets);
+      expect(find.byType(AnimatedOpacity), findsWidgets);
+
+      await tester.drag(
+        find.byKey(const ValueKey('notification-swipe-10')),
+        const Offset(500, 0),
+      );
+      await tester.pumpAndSettle();
+
+      expect(marked.map((e) => e.id), [10]);
+      expect(find.byKey(const ValueKey('notification-card-10')),
+          findsOneWidget,
+          reason: 'confirmDismiss returns false so row is not deleted');
+    });
+
+    for (final language in ['en', 'ar']) {
+      for (final dark in [false, true]) {
+        testWidgets(
+            'zero overflow and strict WCAG AA at 320px + 2.0x text scale ($language, dark=$dark)',
+            (tester) async {
+          tester.view.physicalSize = const Size(320, 1400);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          AppLocale.languageCode.value = language;
+
+          final items = [
+            _item(
+              90,
+              type: 'smart_job_alert',
+              actionType: 'job_news',
+              url: 'job-news/90?action=match',
+              at: now,
+              title: language == 'en'
+                  ? 'Principal Staff Mobile Architect in Riyadh'
+                  : 'مهندس تطبيقات أول في الرياض',
+              matchPercent: 92,
+              jobId: 90,
+            ),
+            ...mixed(),
+          ];
+
+          await tester.pumpWidget(
+            inbox(
+              items,
+              language: language,
+              dark: dark,
+              markedRead: [],
+              disableAnimations: true,
+              textScale: 2.0,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expectAllTextAa('320px 2x inbox $language dark=$dark');
+          expectAllIconsAa('320px 2x inbox $language dark=$dark');
         });
       }
     }

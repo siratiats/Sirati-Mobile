@@ -86,6 +86,33 @@ class _FakeAuth extends AuthApiService {
 }
 
 void main() {
+  group('SocialSignInOptions release defaults & App Store 4.8', () {
+    test('release defaults enable Apple and Google on iOS and Android', () {
+      for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+        final o = SocialSignInOptions.fromBuild(
+          debug: false,
+          platform: platform,
+        );
+        expect(o.apple, isTrue, reason: '$platform');
+        expect(o.google, isTrue, reason: '$platform');
+        expect(o.any, isTrue, reason: '$platform');
+      }
+    });
+
+    test('disabling Apple on non-debug iOS suppresses Google (App Store 4.8)',
+        () {
+      final o = SocialSignInOptions.fromBuild(
+        google: true,
+        apple: false,
+        debug: false,
+        platform: TargetPlatform.iOS,
+      );
+      expect(o.apple, isFalse);
+      expect(o.google, isFalse);
+      expect(o.any, isFalse);
+    });
+  });
+
   group('appleNonce', () {
     test('is long, URL-safe and different every attempt', () {
       final seen = <String>{};

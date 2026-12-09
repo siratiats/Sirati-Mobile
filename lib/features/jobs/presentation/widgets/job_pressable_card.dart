@@ -77,11 +77,11 @@ class JobPressSurface extends StatelessWidget {
       ],
     );
 
-    // Press: down quickly, back with a small spring overshoot.
+    // Press: down quickly, release crisply with exponential ease-out.
     return AnimatedScale(
       scale: pressed && !reduce ? pressedScale : 1,
       duration: pressed ? MotionDurations.press : MotionDurations.medium,
-      curve: pressed ? MotionCurves.standard : MotionCurves.pop,
+      curve: pressed ? MotionCurves.standard : MotionCurves.expoOut,
       child: card,
     );
   }
@@ -153,6 +153,63 @@ class JobCardInk extends StatelessWidget {
         onHighlightChanged: onPressedChanged,
         onFocusChange: onFocusChanged,
         child: child,
+      ),
+    );
+  }
+}
+
+/// Collision-safe spatial [Hero] wrapper for a job posting's title between
+/// Jobs list cards and `JobNewsDetailScreen`.
+///
+/// Wraps the in-flight shuttle in `Material(type: MaterialType.transparency)`
+/// so text preserves its typography and never loses styling during flight.
+/// Respects [MotionSettings.reduce] and disables Hero participation via
+/// [HeroMode] when [enabled] is false (e.g. Expanded Master-Detail mode or
+/// offstage dashboard tabs) so duplicate Hero tags can never collide.
+class JobTitleHero extends StatelessWidget {
+  const JobTitleHero({
+    super.key,
+    required this.jobId,
+    required this.child,
+    this.enabled = true,
+  });
+
+  /// Canonical collision-safe Hero tag for a job news title.
+  static String tagFor(int jobId) => 'job-news-title-$jobId';
+
+  final int jobId;
+  final Widget child;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = enabled && !MotionSettings.reduce(context);
+    return HeroMode(
+      enabled: active,
+      child: Hero(
+        tag: tagFor(jobId),
+        flightShuttleBuilder: _flightShuttleBuilder,
+        child: Material(
+          type: MaterialType.transparency,
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  static Widget _flightShuttleBuilder(
+    BuildContext flightContext,
+    Animation<double> animation,
+    HeroFlightDirection flightDirection,
+    BuildContext fromHeroContext,
+    BuildContext toHeroContext,
+  ) {
+    final destination = (toHeroContext.widget as Hero).child;
+    return Material(
+      type: MaterialType.transparency,
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: destination,
       ),
     );
   }

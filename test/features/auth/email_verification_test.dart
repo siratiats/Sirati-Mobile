@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sirati/core/network/api_exception.dart';
@@ -14,6 +15,7 @@ import 'package:sirati/shared/services/auth_api_service.dart';
 import 'package:sirati/shared/services/auth_api_service_provider.dart';
 import 'package:sirati/shared/services/local_session_cleanup.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/submit_button.dart';
 
 import '../../support/contrast_probe.dart';
@@ -21,9 +23,11 @@ import '../../support/contrast_probe.dart';
 class _FakeAuth extends AuthApiService {
   final codes = <String>[];
   Completer<void>? gate;
+  Completer<void>? resendGate;
   Object? verifyError = const ApiException('wrong code');
   Object? logoutError;
   int logouts = 0;
+  int resends = 0;
 
   @override
   Future<AuthUser> verifyEmail({required String code}) async {
@@ -39,13 +43,25 @@ class _FakeAuth extends AuthApiService {
   }
 
   @override
+  Future<void> resendVerification() async {
+    resends++;
+    await resendGate?.future;
+  }
+
+  @override
   Future<void> logout() async {
     logouts++;
     if (logoutError != null) throw logoutError!;
   }
 }
 
-Widget _app(_FakeAuth auth, {String lang = 'en', ThemeData? theme}) {
+Widget _app(
+  _FakeAuth auth, {
+  String lang = 'en',
+  ThemeData? theme,
+  bool disableAnimations = false,
+  double textScale = 1.0,
+}) {
   AppLocale.languageCode.value = lang;
   return ProviderScope(
     overrides: [authApiServiceProvider.overrideWithValue(auth)],
@@ -54,6 +70,13 @@ Widget _app(_FakeAuth auth, {String lang = 'en', ThemeData? theme}) {
       locale: Locale(lang),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
+      builder: (context, body) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations: disableAnimations,
+          textScaler: TextScaler.linear(textScale),
+        ),
+        child: body!,
+      ),
       home: const EmailVerificationScreen(email: 'sara@x.io'),
     ),
   );
@@ -192,5 +215,158 @@ void main() {
       await tester.pump();
       expectAllTextAa('verify email $mode');
     });
+  }
+
+  testWidgets(
+      'OTP digit entry uses AnimatedScale pop and selectionClick haptic (skipped under reduced motion)',
+      (tester) async {
+    final haptics = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') {
+        haptics.add('${call.arguments}');
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    await tester.pumpWidget(_app(_FakeAuth()));
+    await tester.pumpAndSettle();
+
+    final dotsRow = find.byKey(const ValueKey('otp-progress-dots'));
+    final scales = tester
+        .widgetList<AnimatedScale>(
+          find.descendant(of: dotsRow, matching: find.byType(AnimatedScale)),
+        )
+        .toList();
+    expect(scales, hasLength(6));
+    expect(scales.every((s) => s.curve == MotionCurves.pop), isTrue);
+
+    await tester.enterText(_codeField(), '1');
+    await tester.pump();
+    expect(haptics, ['HapticFeedbackType.selectionClick']);
+
+    await tester.enterText(_codeField(), '12');
+    await tester.pump();
+    expect(haptics, [
+      'HapticFeedbackType.selectionClick',
+      'HapticFeedbackType.selectionClick',
+    ]);
+
+    // Deleting a digit does not fire another entry click.
+    await tester.enterText(_codeField(), '1');
+    await tester.pump();
+    expect(haptics, hasLength(2));
+
+    // Reduced motion: no entry haptic and dots snap at scale 1.0.
+    haptics.clear();
+    await tester.pumpWidget(_app(_FakeAuth(), disableAnimations: true));
+    await tester.pump();
+    final reducedScales = tester
+        .widgetList<AnimatedScale>(
+          find.descendant(of: dotsRow, matching: find.byType(AnimatedScale)),
+        )
+        .toList();
+    expect(reducedScales.every((s) => s.duration == Duration.zero), isTrue);
+    expect(reducedScales.every((s) => s.scale == 1.0), isTrue);
+
+    await tester.enterText(_codeField(), '45');
+    await tester.pump();
+    expect(haptics, isEmpty);
+  });
+
+  testWidgets(
+      'invalid OTP triggers horizontal shake and snaps cleanly under reduced motion',
+      (tester) async {
+    await tester.pumpWidget(_app(_FakeAuth()));
+    await tester.pumpAndSettle();
+
+    // Validation error shake (empty code).
+    await tester.tap(find.byType(SubmitButton));
+    await tester.pump();
+    final shake1 = find.byKey(EmailVerificationScreen.errorShakeKey(1));
+    expect(shake1, findsOneWidget);
+    expect(
+      tester.widget<TweenAnimationBuilder<double>>(shake1).duration,
+      MotionDurations.shake,
+    );
+    await tester.pumpAndSettle();
+
+    // Server error shake (invalid 6-digit code).
+    await tester.enterText(_codeField(), '123456');
+    await tester.pump();
+    expect(
+      find.byKey(EmailVerificationScreen.errorShakeKey(2)),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle();
+
+    // Reduced motion: no shake TweenAnimationBuilder mounted.
+    await tester.pumpWidget(_app(_FakeAuth(), disableAnimations: true));
+    await tester.pump();
+    await tester.tap(find.byType(SubmitButton));
+    await tester.pump();
+    expect(
+      find.byKey(EmailVerificationScreen.errorShakeKey(1)),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+      'resend button uses MotionMorph across cooldown, ready, and sending states',
+      (tester) async {
+    final auth = _FakeAuth()..resendGate = Completer<void>();
+    await tester.pumpWidget(_app(auth));
+    await tester.pumpAndSettle();
+
+    MotionMorph morph() => tester.widget<MotionMorph>(
+          find.byKey(EmailVerificationScreen.resendMorphKey),
+        );
+
+    expect(morph().morphKey, 'cooldown');
+
+    // Cooldown expires -> morphs to ready.
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pumpAndSettle();
+    expect(morph().morphKey, 'ready');
+
+    // Tap resend -> morphs to sending, then back to cooldown on completion.
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(EmailVerificationScreen)),
+    );
+    await tester.tap(find.text(l10n.authResendCode));
+    await tester.pump();
+    expect(auth.resends, 1);
+    expect(morph().morphKey, 'sending');
+
+    auth.resendGate!.complete();
+    await tester.pumpAndSettle();
+    expect(morph().morphKey, 'cooldown');
+  });
+
+  for (final (lang, arabic) in [('en', false), ('ar', true)]) {
+    for (final (mode, theme) in [
+      ('light', AppTheme.lightFor(arabic: arabic)),
+      ('dark', AppTheme.darkFor(arabic: arabic)),
+    ]) {
+      testWidgets(
+          '320px + 2.0x text scale has zero overflow and AA contrast ($lang $mode)',
+          (tester) async {
+        tester.view.physicalSize = const Size(320, 1200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          _app(_FakeAuth(), lang: lang, theme: theme, textScale: 2.0),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expectAllTextAa('email verification 320px 2x $lang $mode');
+        expectAllIconsAa('email verification 320px 2x $lang $mode');
+      });
+    }
   }
 }

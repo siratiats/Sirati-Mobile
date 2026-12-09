@@ -19,8 +19,14 @@ class MotionDurations {
   /// Press feedback (scale down while a finger is on a card or button).
   static const press = Duration(milliseconds: 150);
 
-  /// Bottom sheets sliding up (DGA design system: 300ms).
+  /// Bottom sheets sliding up (spatial Liquid Glass rise).
+  static const sheetOpen = Duration(milliseconds: 380);
+
+  /// Bottom sheets dismissing (DGA design system: 300ms).
   static const sheet = Duration(milliseconds: 300);
+
+  /// Criterion ATS score bars revealing on exponential ease-out.
+  static const scoreBar = Duration(milliseconds: 480);
 
   /// The bottom bar's selection pill sliding between tabs.
   static const navIndicator = Duration(milliseconds: 280);
@@ -41,7 +47,7 @@ class MotionDurations {
   static const shake = Duration(milliseconds: 360);
 
   /// A control changing into its result (a button turning into a tick).
-  static const morph = Duration(milliseconds: 600);
+  static const morph = Duration(milliseconds: 220);
 
   /// Moving forward to the next step of a flow.
   static const step = Duration(milliseconds: 280);
@@ -56,6 +62,13 @@ class MotionDurations {
 }
 
 class MotionCurves {
+  /// Crisp exponential ease-out with zero bounce/overshoot: default for
+  /// interactive state changes, cards, chips, and score bars.
+  static const expoOut = Cubic(0.16, 1, 0.3, 1);
+
+  /// Smooth spatial curve for sheets, routes, and depth transitions.
+  static const spatial = enter;
+
   static const enter = Cubic(0.22, 1, 0.36, 1);
   static const state = Cubic(0.25, 1, 0.5, 1);
   static const exit = Curves.easeInCubic;
@@ -296,13 +309,14 @@ class ErrorShakeState extends State<ErrorShake>
     super.didUpdateWidget(oldWidget);
     final error = widget.errorKey;
     if (error == null || error == oldWidget.errorKey) return;
-    if (MotionSettings.reduce(context)) return;
     // Another field already shook for this same submit: stay still.
     final now = SchedulerBinding.instance.currentFrameTimeStamp;
     final last = ErrorShake._lastShakeAt;
     if (last != null && now - last < MotionDurations.shake) return;
     ErrorShake._lastShakeAt = now;
+    // Per haptic contract: error haptic still fires under reduced motion.
     unawaited(HapticFeedback.selectionClick());
+    if (MotionSettings.reduce(context)) return;
     _shake.forward(from: 0);
   }
 
@@ -625,7 +639,9 @@ class MotionSegmentedPill<T> extends StatelessWidget {
                           reduce: reduce,
                           onTap: () {
                             if (options[i].value != value) {
-                              unawaited(HapticFeedback.selectionClick());
+                              if (!reduce) {
+                                unawaited(HapticFeedback.selectionClick());
+                              }
                               onChanged(options[i].value);
                             }
                           },
@@ -948,24 +964,37 @@ class PressScale extends StatefulWidget {
 class _PressScaleState extends State<PressScale> {
   bool _pressed = false;
 
+  @override
+  void didUpdateWidget(covariant PressScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _pressed) {
+      _pressed = false;
+    }
+  }
+
   void _setPressed(bool value) {
-    if (_pressed == value || !widget.enabled) return;
+    if (value && !widget.enabled) return;
+    if (_pressed == value) return;
     setState(() => _pressed = value);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (MotionSettings.reduce(context) || !widget.enabled) return widget.child;
+    final reduced = MotionSettings.reduce(context);
+    final active = widget.enabled && !reduced;
 
     return Listener(
-      onPointerDown: (_) => _setPressed(true),
+      onPointerDown: active ? (_) => _setPressed(true) : null,
       onPointerUp: (_) => _setPressed(false),
       onPointerCancel: (_) => _setPressed(false),
       child: AnimatedScale(
-        scale: _pressed ? widget.pressedScale : 1,
-        duration: MotionDurations.press,
+        scale: active && _pressed ? widget.pressedScale : 1.0,
+        duration: reduced ? Duration.zero : MotionDurations.press,
         curve: MotionCurves.standard,
-        child: IconPressHost(pressed: _pressed, child: widget.child),
+        child: IconPressHost(
+          pressed: active && _pressed,
+          child: widget.child,
+        ),
       ),
     );
   }

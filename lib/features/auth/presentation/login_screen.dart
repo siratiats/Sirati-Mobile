@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +35,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _obscurePassword = true;
   bool _submitted = false;
   bool _showFormBanner = false;
+  int _bannerShakeCount = 0;
 
   @override
   void initState() {
@@ -63,7 +65,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _showFormBanner = false;
     });
     if (!validateAndReveal(_formKey)) {
-      setState(() => _showFormBanner = true);
+      setState(() {
+        _showFormBanner = true;
+        _bannerShakeCount++;
+      });
       unawaited(HapticFeedback.selectionClick());
       return;
     }
@@ -124,10 +129,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           children: [
             MotionExpandSlot(
               child: _showFormBanner
-                  ? AppFormErrorBanner(
-                      key: const ValueKey('login-form-error'),
-                      message: l10n.authFixHighlightedFields,
-                      onDismiss: () => setState(() => _showFormBanner = false),
+                  ? _LoginBannerShake(
+                      key: const ValueKey('login-form-error-slot'),
+                      trigger: _bannerShakeCount,
+                      child: AppFormErrorBanner(
+                        key: const ValueKey('login-form-error'),
+                        message: l10n.authFixHighlightedFields,
+                        onDismiss: () =>
+                            setState(() => _showFormBanner = false),
+                      ),
                     )
                   : const SizedBox.shrink(
                       key: ValueKey('login-form-error-empty'),
@@ -254,6 +264,36 @@ class _AuthLabel extends StatelessWidget {
           color: context.sirati.textSecondary,
         ),
       ),
+    );
+  }
+}
+
+class _LoginBannerShake extends StatelessWidget {
+  const _LoginBannerShake({
+    super.key,
+    required this.trigger,
+    required this.child,
+  });
+
+  final int trigger;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MotionSettings.reduce(context) || trigger == 0) {
+      return child;
+    }
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('login-banner-shake-$trigger'),
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: MotionDurations.shake,
+      builder: (context, t, child) {
+        final dx = (t == 0 || t == 1)
+            ? 0.0
+            : ErrorShake.amplitude * math.sin(2 * 2 * math.pi * t) * (1 - t);
+        return Transform.translate(offset: Offset(dx, 0), child: child);
+      },
+      child: child,
     );
   }
 }

@@ -22,6 +22,8 @@ import 'package:sirati/shared/services/cv_api_service_provider.dart';
 import 'package:sirati/shared/services/notification_engagement_service.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/form_reveal.dart';
 import 'package:sirati/shared/widgets/loading/ai_progress_overlay.dart';
 import 'package:sirati/shared/widgets/motion.dart';
@@ -61,6 +63,9 @@ class CvAnalysisScreen extends ConsumerStatefulWidget {
 
   /// The check on the chosen CV source.
   static const selectedSourceCheckKey = ValueKey('ats-source-selected-check');
+
+  /// Frosted Liquid Glass container for the PDF/TXT upload dropzone.
+  static const dropzoneGlassKey = ValueKey('ats-upload-dropzone-glass');
 
   /// Source tab selected on open (the upload tile opens on [AnalysisCvSource.upload]).
   final AnalysisCvSource initialSource;
@@ -157,6 +162,7 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
           AppLocalizations.of(context).atsUnsupportedFileType,
         );
       case null:
+        unawaited(HapticFeedback.lightImpact());
         setState(() => _uploadedFile = file);
     }
   }
@@ -419,11 +425,15 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
       }
     }
 
+    final toolbarHeight =
+        56 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2).toDouble();
+    final topInset = MediaQuery.paddingOf(context).top + toolbarHeight;
+
     return GroupedSurface(
       child: Scaffold(
-        appBar: AppBar(
-          toolbarHeight:
-              56 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
+        extendBodyBehindAppBar: true,
+        appBar: GlassAppBar(
+          toolbarHeight: toolbarHeight,
           title: Text(l.atsInputTitle),
         ),
         bottomNavigationBar: Padding(
@@ -448,7 +458,7 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
         body: Form(
           key: _formKey,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+            padding: EdgeInsets.fromLTRB(16, topInset + 20, 16, 32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -615,20 +625,36 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
                                   ],
                                 ],
                               )
-                            : (file == null
-                                ? UploadDropZone(
-                                    key: const ValueKey(
-                                        'ats-source-upload-drop'),
-                                    onTap: () => unawaited(_pickFile()),
-                                  )
-                                : SelectedFileTile(
-                                    key: ValueKey(
-                                      'ats-source-upload-file-${file.name}',
-                                    ),
-                                    fileName: file.name,
-                                    onRemove: () =>
-                                        setState(() => _uploadedFile = null),
-                                  )),
+                            : PressScale(
+                                enabled: !_isLoading && file == null,
+                                child: GlassSurface(
+                                  key: CvAnalysisScreen.dropzoneGlassKey,
+                                  borderRadius: AppRadius.cardAll,
+                                  elevated: true,
+                                  showBorder: true,
+                                  child: MotionMorph(
+                                    morphKey: file == null
+                                        ? 'upload-empty'
+                                        : 'upload-ready-${file.name}-${file.size}',
+                                    pop: false,
+                                    child: file == null
+                                        ? UploadDropZone(
+                                            key: const ValueKey(
+                                                'ats-source-upload-drop'),
+                                            onTap: () => unawaited(_pickFile()),
+                                          )
+                                        : SelectedFileTile(
+                                            key: ValueKey(
+                                              'ats-source-upload-file-${file.name}',
+                                            ),
+                                            fileName: file.name,
+                                            fileSizeBytes: file.size,
+                                            onRemove: () => setState(
+                                                () => _uploadedFile = null),
+                                          ),
+                                  ),
+                                ),
+                              ),
                       ),
                     ],
                   ),

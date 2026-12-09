@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sirati/core/utils/app_format.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/cv_builder/domain/cv_list.dart';
@@ -149,22 +152,31 @@ class CvDocumentCard extends StatelessWidget {
                             children: [
                               _NotScannedChip(label: l.cvCardNotScanned),
                               if (editable)
-                                TextButton(
-                                  key: scanKey(item.id),
-                                  onPressed: onScan,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: colors.primaryInk,
-                                    minimumSize: const Size(0, 48),
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8),
-                                    textStyle: AppTypography.of(
-                                      context,
-                                      AppTypography.labelLg,
-                                    ).copyWith(
-                                      decoration: TextDecoration.underline,
+                                PressScale(
+                                  child: TextButton(
+                                    key: scanKey(item.id),
+                                    onPressed: () {
+                                      if (!MotionSettings.reduce(context)) {
+                                        unawaited(
+                                          HapticFeedback.selectionClick(),
+                                        );
+                                      }
+                                      onScan();
+                                    },
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: colors.primaryInk,
+                                      minimumSize: const Size(0, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                      textStyle: AppTypography.of(
+                                        context,
+                                        AppTypography.labelLg,
+                                      ).copyWith(
+                                        decoration: TextDecoration.underline,
+                                      ),
                                     ),
+                                    child: Text(l.cvCardScanNow),
                                   ),
-                                  child: Text(l.cvCardScanNow),
                                 ),
                             ],
                           ),
@@ -172,23 +184,33 @@ class CvDocumentCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   // A tinted teal capsule: the grey secondary capsule would
                   // vanish into the grey card.
-                  OutlinedButton(
-                    key: openKey(item.id),
-                    onPressed: editable ? onOpen : null,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.primaryInk,
-                      backgroundColor: colors.primaryLight,
-                      disabledBackgroundColor: colors.pageBackground,
-                      disabledForegroundColor: colors.textSecondary,
-                      side: BorderSide.none,
-                      minimumSize: const Size(76, 48),
-                      shape: const StadiumBorder(),
-                      textStyle: AppTypography.of(
-                        context,
-                        AppTypography.labelLg,
+                  PressScale(
+                    enabled: editable,
+                    child: OutlinedButton(
+                      key: openKey(item.id),
+                      onPressed: editable
+                          ? () {
+                              if (!MotionSettings.reduce(context)) {
+                                unawaited(HapticFeedback.selectionClick());
+                              }
+                              onOpen();
+                            }
+                          : null,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: colors.primaryInk,
+                        backgroundColor: colors.primaryLight,
+                        disabledBackgroundColor: colors.pageBackground,
+                        disabledForegroundColor: colors.textSecondary,
+                        side: BorderSide.none,
+                        minimumSize: const Size(76, 48),
+                        shape: const StadiumBorder(),
+                        textStyle: AppTypography.of(
+                          context,
+                          AppTypography.labelLg,
+                        ),
                       ),
+                      child: Text(l.cvCardOpen),
                     ),
-                    child: Text(l.cvCardOpen),
                   ),
                 ],
               ),
@@ -290,10 +312,23 @@ class _CardMenu extends StatelessWidget {
               curve: MotionCurves.standard,
             ),
       icon: Icon(Icons.more_horiz_rounded, color: colors.textSecondary),
-      onSelected: (action) => switch (action) {
-        _CardAction.edit => onEdit(),
-        _CardAction.download => onDownload(),
-        _CardAction.delete => onDelete(),
+      onOpened: () {
+        if (!MotionSettings.reduce(context)) {
+          unawaited(HapticFeedback.selectionClick());
+        }
+      },
+      onSelected: (action) {
+        if (!MotionSettings.reduce(context)) {
+          unawaited(HapticFeedback.selectionClick());
+        }
+        switch (action) {
+          case _CardAction.edit:
+            onEdit();
+          case _CardAction.download:
+            onDownload();
+          case _CardAction.delete:
+            onDelete();
+        }
       },
       itemBuilder: (_) => [
         entry(_CardAction.edit, Icons.edit_outlined, l.cvCardEdit,

@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/utils/app_locale.dart';
+import 'package:sirati/features/auth/presentation/sign_in_required_screen.dart';
 import 'package:sirati/features/dashboard/application/education_interest_controller.dart';
+import 'package:sirati/features/dashboard/presentation/education_detail_screen.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_glass_header.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/navigation/dashboard_scroll_end.dart';
 import 'package:sirati/shared/services/session_cache.dart';
@@ -24,16 +28,43 @@ class EducationScreen extends ConsumerWidget {
   /// The "What's coming" section, for tests.
   static const upcomingKey = ValueKey('education-upcoming');
 
+  /// Key for the reading-time pill on the [index]-th upcoming row.
+  static ValueKey<String> readingTimeKeyFor(int index) =>
+      ValueKey('education-reading-time-$index');
+
   Future<void> _onNotifyMe(BuildContext context, WidgetRef ref) async {
+    if (!MotionSettings.reduce(context)) {
+      unawaited(HapticFeedback.selectionClick());
+    }
+    if (SessionCache.instance.user.value == null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const SignInRequiredScreen(),
+        ),
+      );
+      if (context.mounted && SessionCache.instance.user.value != null) {
+        ref.invalidate(educationInterestProvider);
+      }
+      return;
+    }
+
     final l10n = AppLocalizations.of(context);
-    await ref.read(educationInterestProvider.notifier).register();
-    if (!context.mounted) return;
-    // Honest copy: there is no launch-notification pipeline behind this yet,
-    // so it must not promise one.
-    AppSnackBar.success(
-      context,
-      l10n.dashboardEducationInterestThanks,
-    );
+    try {
+      final ok = await ref.read(educationInterestProvider.notifier).register();
+      if (!context.mounted) return;
+      if (ok) {
+        AppSnackBar.success(
+          context,
+          l10n.dashboardEducationInterestThanks,
+        );
+      }
+    } catch (_) {
+      if (!context.mounted) return;
+      AppSnackBar.error(
+        context,
+        l10n.sharedErrorNetworkSubtitle,
+      );
+    }
   }
 
   @override
@@ -50,6 +81,7 @@ class EducationScreen extends ConsumerWidget {
       color: context.sirati.groupedBackground,
       child: GroupedSurface(
         child: SafeArea(
+          top: false,
           bottom: false,
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -65,73 +97,111 @@ class EducationScreen extends ConsumerWidget {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxContentWidth),
-                  child: ListView(
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPadding,
-                      18,
-                      horizontalPadding,
-                      dashboardScrollEnd(context),
-                    ),
-                    children: [
-                      ScreenHeader(
-                        english: english,
-                        title: l10n.dashboardEducationTitle,
-                        subtitle: l10n.dashboardEducationSubtitle,
-                        icon: Icons.school_rounded,
-                        unreadCount: SessionCache.instance.unreadCount,
-                        // Named routes, so guests get the sign-in invitation.
-                        onNotifications: () => Navigator.of(context)
-                            .pushNamed(AppRoutes.notifications),
-                        onAvatarTap: () =>
-                            Navigator.of(context).pushNamed(AppRoutes.settings),
-                      ),
-                      const SizedBox(height: 18),
-                      MotionReveal(
-                        order: 0,
-                        child: _ComingSoonHero(
-                          notified: notified,
-                          onNotify: () => unawaited(_onNotifyMe(context, ref)),
+                  child: CustomScrollView(
+                    slivers: [
+                      PinnedHeaderSliver(
+                        child: HomeGlassHeader(
+                          child: SafeArea(
+                            bottom: false,
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                horizontalPadding,
+                                14,
+                                horizontalPadding,
+                                AppSpacing.xs,
+                              ),
+                              child: ScreenHeader(
+                                english: english,
+                                title: l10n.dashboardEducationTitle,
+                                subtitle: l10n.dashboardEducationSubtitle,
+                                icon: Icons.school_rounded,
+                                unreadCount: SessionCache.instance.unreadCount,
+                                // Named routes, so guests get the sign-in invitation.
+                                onNotifications: () => Navigator.of(context)
+                                    .pushNamed(AppRoutes.notifications),
+                                onAvatarTap: () => Navigator.of(context)
+                                    .pushNamed(AppRoutes.settings),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      // Three upcoming features as one inset-grouped section,
-                      // each icon routed through a palette pair (icon
-                      // foreground + soft container) so they adapt to dark mode
-                      // and inherit any brand re-tune (SIRATI-101).
-                      MotionReveal(
-                        order: 1,
-                        child: AppListSection(
-                          key: EducationScreen.upcomingKey,
-                          header: l10n.dashboardEducationWhatsComing,
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          12,
+                          horizontalPadding,
+                          dashboardScrollEnd(context),
+                        ),
+                        sliver: SliverList.list(
                           children: [
-                            _UpcomingFeatureRow(
-                              icon: Icons.auto_stories_rounded,
-                              iconColor: context.sirati.info,
-                              iconBg: context.sirati.infoLight,
-                              title: l10n.dashboardEducationCoursesTitle,
-                              description: l10n.dashboardEducationCoursesBody,
+                            MotionReveal(
+                              order: 0,
+                              child: _ComingSoonHero(
+                                notified: notified,
+                                onNotify: () =>
+                                    unawaited(_onNotifyMe(context, ref)),
+                              ),
                             ),
-                            _UpcomingFeatureRow(
-                              icon: Icons.record_voice_over_rounded,
-                              iconColor: context.sirati.primaryInk,
-                              iconBg: context.sirati.primaryLight,
-                              title: l10n.dashboardEducationInterviewTitle,
-                              description: l10n.dashboardEducationInterviewBody,
+                            const SizedBox(height: 24),
+                            // Three upcoming features as one inset-grouped section,
+                            // each icon routed through a palette pair (icon
+                            // foreground + soft container) so they adapt to dark mode
+                            // and inherit any brand re-tune (SIRATI-101).
+                            AppListSection(
+                              key: EducationScreen.upcomingKey,
+                              header: l10n.dashboardEducationWhatsComing,
+                              children: [
+                                MotionReveal(
+                                  order: 1,
+                                  child: _UpcomingFeatureRow(
+                                    index: 0,
+                                    english: english,
+                                    icon: Icons.auto_stories_rounded,
+                                    iconColor: context.sirati.info,
+                                    iconBg: context.sirati.infoLight,
+                                    title: l10n.dashboardEducationCoursesTitle,
+                                    description:
+                                        l10n.dashboardEducationCoursesBody,
+                                  ),
+                                ),
+                                MotionReveal(
+                                  order: 2,
+                                  child: _UpcomingFeatureRow(
+                                    index: 1,
+                                    english: english,
+                                    icon: Icons.record_voice_over_rounded,
+                                    iconColor: context.sirati.primaryInk,
+                                    iconBg: context.sirati.primaryLight,
+                                    title:
+                                        l10n.dashboardEducationInterviewTitle,
+                                    description:
+                                        l10n.dashboardEducationInterviewBody,
+                                  ),
+                                ),
+                                MotionReveal(
+                                  order: 3,
+                                  child: _UpcomingFeatureRow(
+                                    index: 2,
+                                    english: english,
+                                    icon: Icons.verified_rounded,
+                                    iconColor: context.sirati.tertiary,
+                                    iconBg: context.sirati.tertiaryLight,
+                                    title:
+                                        l10n.dashboardEducationAtsGuidesTitle,
+                                    description:
+                                        l10n.dashboardEducationAtsGuidesBody,
+                                  ),
+                                ),
+                              ],
                             ),
-                            _UpcomingFeatureRow(
-                              icon: Icons.verified_rounded,
-                              iconColor: context.sirati.tertiary,
-                              iconBg: context.sirati.tertiaryLight,
-                              title: l10n.dashboardEducationAtsGuidesTitle,
-                              description: l10n.dashboardEducationAtsGuidesBody,
+                            const SizedBox(height: 24),
+                            const MotionReveal(
+                              order: 4,
+                              child: _CvCtaCard(),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 24),
-                      const MotionReveal(
-                        order: 2,
-                        child: _CvCtaCard(),
                       ),
                     ],
                   ),
@@ -275,6 +345,8 @@ class _ComingSoonHero extends StatelessWidget {
 /// One flat row of the "What's coming" section: icon box, title and the
 /// full description (never truncated; it is the only copy).
 class _UpcomingFeatureRow extends StatelessWidget {
+  final int index;
+  final bool english;
   final IconData icon;
   final Color iconColor;
   final Color iconBg;
@@ -282,6 +354,8 @@ class _UpcomingFeatureRow extends StatelessWidget {
   final String description;
 
   const _UpcomingFeatureRow({
+    required this.index,
+    required this.english,
     required this.icon,
     required this.iconColor,
     required this.iconBg,
@@ -291,41 +365,91 @@ class _UpcomingFeatureRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: AppListSection.rowPadding,
-          vertical: 12,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: AppListIcon(icon, background: iconBg, color: iconColor),
-            ),
-            const SizedBox(width: AppListTileMetrics.gap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    textAlign: TextAlign.start,
-                    style: AppTextStyles.titleSm(context.sirati),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    description,
-                    textAlign: TextAlign.start,
-                    style: AppTextStyles.bodySm(context.sirati).copyWith(
-                      color: context.sirati.textSecondary,
-                      height: 1.45,
-                    ),
-                  ),
-                ],
+    final c = context.sirati;
+    final l10n = AppLocalizations.of(context);
+    final readingMinutes =
+        EducationDetailScreen.estimateReadingMinutes('$title $description');
+
+    return PressScale(
+      child: MergeSemantics(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppListSection.rowPadding,
+            vertical: 12,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: AppListIcon(icon, background: iconBg, color: iconColor),
               ),
-            ),
-          ],
+              const SizedBox(width: AppListTileMetrics.gap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          title,
+                          textAlign: TextAlign.start,
+                          style: AppTextStyles.titleSm(c),
+                        ),
+                        if (readingMinutes != null)
+                          Container(
+                            key: EducationScreen.readingTimeKeyFor(index),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.primaryLight,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.schedule_rounded,
+                                  size: 13,
+                                  color: c.primaryInk,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    readingMinutes <= 1
+                                        ? l10n.educationReadingTimeOne
+                                        : l10n.educationReadingTimeMinutes(
+                                            readingMinutes),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.primaryInk,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      description,
+                      textAlign: TextAlign.start,
+                      style: AppTextStyles.bodySm(c).copyWith(
+                        color: c.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -369,8 +493,12 @@ class _CvCtaCard extends StatelessWidget {
           ),
           PressScale(
             child: ElevatedButton(
-              onPressed: () =>
-                  Navigator.of(context).pushNamed(AppRoutes.createCv),
+              onPressed: () {
+                if (!MotionSettings.reduce(context)) {
+                  unawaited(HapticFeedback.selectionClick());
+                }
+                Navigator.of(context).pushNamed(AppRoutes.createCv);
+              },
               style: ElevatedButton.styleFrom(
                 backgroundColor: context.sirati.primary,
                 foregroundColor: context.sirati.onPrimary,

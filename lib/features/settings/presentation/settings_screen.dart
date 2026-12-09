@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/network/api_config.dart';
 import 'package:sirati/core/network/api_exception.dart';
@@ -26,8 +27,13 @@ import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_list_tile.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/app_dialog.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
+import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
+import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -37,7 +43,34 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
   /// The "Decorative motion" switch.
   static const decorativeMotionKey = ValueKey('settings-decorative-motion');
+
+  /// Live [LivelyIcon] preview beside [decorativeMotionKey].
+  static const decorativeMotionPreviewKey =
+      ValueKey('settings-decorative-motion-preview');
+
   static const manageSubscriptionKey = ValueKey('settings-manage-subscription');
+
+  /// Tactile 3-way Light / System / Dark segmented pill.
+  static const themePillKey = ValueKey('settings-theme-pill');
+
+  /// Subtle frosted [GlassSurface] highlight for free-plan upgrade row.
+  static const upgradeGlassKey = ValueKey('settings-upgrade-glass');
+
+  /// Apple's own page for changing or cancelling App Store subscriptions.
+  static final appleManageSubscriptionsUrl =
+      Uri.parse('https://apps.apple.com/account/subscriptions');
+
+  /// Google Play's page for changing or cancelling Siratie subscriptions.
+  static final googlePlayManageSubscriptionsUrl = Uri.parse(
+      'https://play.google.com/store/account/subscriptions?package=com.sirati.sirati');
+
+  /// Store subscription management page for [platform], or null when unsupported.
+  static Uri? manageSubscriptionsUrlFor(TargetPlatform platform) =>
+      switch (platform) {
+        TargetPlatform.iOS => appleManageSubscriptionsUrl,
+        TargetPlatform.android => googlePlayManageSubscriptionsUrl,
+        _ => null,
+      };
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -45,10 +78,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _loggingOut = false;
-
-  /// Apple's own page for changing or cancelling App Store subscriptions.
-  static final manageSubscriptionsUrl =
-      Uri.parse('https://apps.apple.com/account/subscriptions');
 
   void _push(Widget screen) {
     unawaited(Navigator.of(context).push(
@@ -71,10 +100,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _manageSubscription() async {
+    final url = SettingsScreen.manageSubscriptionsUrlFor(defaultTargetPlatform);
+    if (url == null) return;
     var launched = false;
     try {
       launched = await launchUrl(
-        manageSubscriptionsUrl,
+        url,
         mode: LaunchMode.externalApplication,
       );
     } catch (_) {}
@@ -196,12 +227,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final userAsync = ref.watch(settingsUserProvider);
     final notifications = ref.watch(notificationPreferenceProvider);
     final cachedUser = SessionCache.instance.user.value;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
 
     Widget body;
     if (userAsync.isLoading && !userAsync.hasValue && cachedUser == null) {
-      body = const Padding(
-        padding: EdgeInsets.all(AppSpacing.lg),
-        child: AppSkeletonScope(
+      body = Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          topInset + AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
+        child: const AppSkeletonScope(
           child: Column(
             children: [
               AppSkeleton(width: 72, height: 72, radius: 36),
@@ -221,13 +258,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         !userAsync.hasValue &&
         cachedUser == null) {
       final error = userAsync.error;
-      body = AppErrorState(
-        english: english,
-        message: error is ApiException
-            ? error.displayMessage
-            : l10n.couldNotLoadProfile,
-        onRetry: () => ref.invalidate(settingsUserProvider),
-        exception: error is ApiException ? error : null,
+      body = Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: AppErrorState(
+          english: english,
+          message: error is ApiException
+              ? error.displayMessage
+              : l10n.couldNotLoadProfile,
+          onRetry: () => ref.invalidate(settingsUserProvider),
+          exception: error is ApiException ? error : null,
+        ),
       );
     } else {
       final user = userAsync.value ?? cachedUser;
@@ -235,10 +275,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           user?.subscriptionStatus ?? const SubscriptionStatus.free();
       final premium = subscription.isPremium;
       final c = context.sirati;
+      final reduce = MotionSettings.reduce(context);
       // Switch rows line up with AppListTile rows inside a section.
       Widget switchRow({
         Key? key,
         required IconData icon,
+        Widget? secondary,
         required String title,
         String? subtitle,
         required bool value,
@@ -251,180 +293,275 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             horizontalTitleGap: AppListTileMetrics.gap,
             minLeadingWidth: AppListTileMetrics.groupedIcon,
-            secondary: AppListIcon(icon),
+            secondary: secondary ?? AppListIcon(icon),
             title: Text(title),
             subtitle: subtitle == null ? null : Text(subtitle),
             value: value,
             onChanged: onChanged,
           );
+      final subscriptionTile = AppListTile(
+        key: SettingsScreen.subscriptionKey,
+        leading: Container(
+          width: AppListTileMetrics.groupedIcon,
+          height: AppListTileMetrics.groupedIcon,
+          decoration: BoxDecoration(
+            color: premium ? c.amberLight : c.primaryLight,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: LivelyIcon(
+            Icons.workspace_premium_rounded,
+            color: premium ? c.onWarningContainer : c.primaryInk,
+            size: 18,
+            life: premium ? IconLife.twinkle : IconLife.none,
+            plays: premium ? 2 : 0,
+          ),
+        ),
+        title: premium ? l10n.premiumGateAppBar : l10n.subscriptionFreePlan,
+        subtitle: _subscriptionSubtitle(subscription),
+        trailing: premium
+            ? null
+            : ExcludeSemantics(
+                child: DirectionalIcon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 14,
+                  color: c.primaryInk,
+                ),
+              ),
+        onTap: () => unawaited(_openPremium()),
+      );
       body = ListView(
-        padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xxl),
+        padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg, topInset + AppSpacing.md, AppSpacing.lg, AppSpacing.xxl),
         children: [
-          ProfileSummaryCard(user: user),
+          MotionReveal(
+            order: 0,
+            child: ProfileSummaryCard(user: user),
+          ),
           const SizedBox(height: AppSpacing.xl),
-          AppListSection(
-            header: l10n.subscriptionSection,
-            children: [
-              AppListTile(
-                key: SettingsScreen.subscriptionKey,
-                leadingIcon: Icons.workspace_premium_rounded,
-                leadingBackground: premium ? c.amberLight : null,
-                leadingIconColor: premium ? c.onWarningContainer : null,
-                title: premium
-                    ? l10n.premiumGateAppBar
-                    : l10n.subscriptionFreePlan,
-                subtitle: _subscriptionSubtitle(subscription),
-                onTap: () => unawaited(_openPremium()),
-              ),
-              // Store subscriptions are changed and cancelled in Apple's
-              // settings.
-              if (premium &&
-                  subscription.managedByStore &&
-                  defaultTargetPlatform == TargetPlatform.iOS)
+          MotionReveal(
+            order: 1,
+            child: AppListSection(
+              header: l10n.subscriptionSection,
+              children: [
+                if (premium)
+                  subscriptionTile
+                else
+                  GlassSurface(
+                    key: SettingsScreen.upgradeGlassKey,
+                    borderRadius: AppRadius.cardAll,
+                    elevated: false,
+                    child: subscriptionTile,
+                  ),
+                // Store subscriptions are changed and cancelled in the store's
+                // account settings.
+                if (premium &&
+                    subscription.managedByStore &&
+                    !kIsWeb &&
+                    SettingsScreen.manageSubscriptionsUrlFor(
+                            defaultTargetPlatform) !=
+                        null)
+                  AppListTile(
+                    key: SettingsScreen.manageSubscriptionKey,
+                    leadingIcon: Icons.manage_accounts_outlined,
+                    title: l10n.subscriptionManage,
+                    subtitle: l10n.subscriptionManageHint,
+                    onTap: () => unawaited(_manageSubscription()),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          MotionReveal(
+            order: 2,
+            child: AppListSection(
+              header: l10n.accountSection,
+              children: [
                 AppListTile(
-                  key: SettingsScreen.manageSubscriptionKey,
-                  leadingIcon: Icons.manage_accounts_outlined,
-                  title: l10n.subscriptionManage,
-                  subtitle: l10n.subscriptionManageHint,
-                  onTap: () => unawaited(_manageSubscription()),
+                  leadingIcon: Icons.person_outline_rounded,
+                  title: l10n.editProfile,
+                  onTap: () => unawaited(_editProfile()),
                 ),
-            ],
+                // Google/Apple-only accounts have no current password to
+                // change; "Forgot password" on the login screen can set one.
+                if (user?.hasPassword ?? true)
+                  AppListTile(
+                    leadingIcon: Icons.lock_outline_rounded,
+                    title: l10n.changePassword,
+                    onTap: () => _push(const ChangePasswordScreen()),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.xl),
-          AppListSection(
-            header: l10n.accountSection,
-            children: [
-              AppListTile(
-                leadingIcon: Icons.person_outline_rounded,
-                title: l10n.editProfile,
-                onTap: () => unawaited(_editProfile()),
-              ),
-              // Google/Apple-only accounts have no current password to
-              // change; "Forgot password" on the login screen can set one.
-              if (user?.hasPassword ?? true)
+          MotionReveal(
+            order: 3,
+            child: AppListSection(
+              header: l10n.preferencesSection,
+              children: [
                 AppListTile(
-                  leadingIcon: Icons.lock_outline_rounded,
-                  title: l10n.changePassword,
-                  onTap: () => _push(const ChangePasswordScreen()),
+                  leadingIcon: Icons.language_rounded,
+                  title: l10n.language,
+                  subtitle: currentLanguageName(),
+                  onTap: () => unawaited(showLanguagePicker(context)),
                 ),
-            ],
+                ValueListenableBuilder<ThemeMode>(
+                  valueListenable: AppThemeController.themeMode,
+                  builder: (context, mode, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppListTile(
+                        leading: Container(
+                          width: AppListTileMetrics.groupedIcon,
+                          height: AppListTileMetrics.groupedIcon,
+                          decoration: BoxDecoration(
+                            color: c.primaryLight,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: MotionMorph(
+                            morphKey: mode,
+                            child: Icon(
+                              switch (mode) {
+                                ThemeMode.light => Icons.light_mode_rounded,
+                                ThemeMode.dark => Icons.dark_mode_rounded,
+                                ThemeMode.system =>
+                                  Icons.brightness_auto_rounded,
+                              },
+                              color: c.primaryInk,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                        title: l10n.appearance,
+                        subtitle: switch (mode) {
+                          ThemeMode.light => l10n.themeLight,
+                          ThemeMode.dark => l10n.themeDark,
+                          ThemeMode.system => l10n.themeSystem,
+                        },
+                        showChevron: false,
+                        onTap: null,
+                      ),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          AppListSection.rowPadding,
+                          0,
+                          AppListSection.rowPadding,
+                          AppSpacing.sm,
+                        ),
+                        child: ThemeModeSelector(
+                          key: SettingsScreen.themePillKey,
+                          mode: mode,
+                          onChanged: (m) =>
+                              unawaited(AppThemeController.setMode(m)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                switchRow(
+                  icon: Icons.notifications_none_rounded,
+                  title: l10n.pushNotifications,
+                  value: notifications.value ?? true,
+                  // Wait for the persisted value before accepting changes.
+                  onChanged: notifications.hasValue
+                      ? (value) => unawaited(_toggleNotifications(value))
+                      : null,
+                ),
+                // Lets anyone stop the motion that plays by itself (shines,
+                // floating pictures, glows); motion that answers a tap stays.
+                ValueListenableBuilder<bool>(
+                  valueListenable: AmbientMotion.enabled,
+                  builder: (context, on, _) => switchRow(
+                    key: SettingsScreen.decorativeMotionKey,
+                    icon: Icons.auto_awesome_outlined,
+                    secondary: AnimatedContainer(
+                      duration: reduce ? Duration.zero : MotionDurations.medium,
+                      curve: MotionCurves.expoOut,
+                      width: AppListTileMetrics.groupedIcon,
+                      height: AppListTileMetrics.groupedIcon,
+                      decoration: BoxDecoration(
+                        color: on ? c.primaryLight : c.surfaceLow,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: LivelyIcon(
+                        on
+                            ? Icons.auto_awesome_rounded
+                            : Icons.auto_awesome_outlined,
+                        key: SettingsScreen.decorativeMotionPreviewKey,
+                        color: on ? c.primaryInk : c.textSecondary,
+                        size: 18,
+                        life: on ? IconLife.twinkle : IconLife.none,
+                        plays: on ? 2 : 0,
+                        trigger: on,
+                      ),
+                    ),
+                    title: l10n.settingsDecorativeMotion,
+                    subtitle: l10n.settingsDecorativeMotionHint,
+                    value: on,
+                    onChanged: (value) {
+                      if (!reduce) {
+                        unawaited(HapticFeedback.selectionClick());
+                      }
+                      unawaited(AmbientMotion.setEnabled(value));
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.xl),
-          AppListSection(
-            header: l10n.preferencesSection,
-            children: [
-              AppListTile(
-                leadingIcon: Icons.language_rounded,
-                title: l10n.language,
-                subtitle: currentLanguageName(),
-                onTap: () => unawaited(showLanguagePicker(context)),
-              ),
-              ValueListenableBuilder<ThemeMode>(
-                valueListenable: AppThemeController.themeMode,
-                builder: (context, mode, _) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AppListTile(
-                      leadingIcon: Icons.palette_outlined,
-                      title: l10n.appearance,
-                      subtitle: switch (mode) {
-                        ThemeMode.light => l10n.themeLight,
-                        ThemeMode.dark => l10n.themeDark,
-                        ThemeMode.system => l10n.themeSystem,
-                      },
-                      showChevron: false,
-                      onTap: null,
-                    ),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        AppListSection.rowPadding,
-                        0,
-                        AppListSection.rowPadding,
-                        AppSpacing.sm,
-                      ),
-                      child: ThemeModeSelector(
-                        mode: mode,
-                        onChanged: (m) =>
-                            unawaited(AppThemeController.setMode(m)),
-                      ),
-                    ),
-                  ],
+          MotionReveal(
+            order: 4,
+            child: AppListSection(
+              header: l10n.aboutSection,
+              children: [
+                AppListTile(
+                  leadingIcon: Icons.privacy_tip_outlined,
+                  title: l10n.privacyPolicy,
+                  onTap: () => _push(const PrivacyPolicyScreen()),
                 ),
-              ),
-              switchRow(
-                icon: Icons.notifications_none_rounded,
-                title: l10n.pushNotifications,
-                value: notifications.value ?? true,
-                // Wait for the persisted value before accepting changes.
-                onChanged: notifications.hasValue
-                    ? (value) => unawaited(_toggleNotifications(value))
-                    : null,
-              ),
-              // Lets anyone stop the motion that plays by itself (shines,
-              // floating pictures, glows); motion that answers a tap stays.
-              ValueListenableBuilder<bool>(
-                valueListenable: AmbientMotion.enabled,
-                builder: (context, on, _) => switchRow(
-                  key: SettingsScreen.decorativeMotionKey,
-                  icon: Icons.auto_awesome_outlined,
-                  title: l10n.settingsDecorativeMotion,
-                  subtitle: l10n.settingsDecorativeMotionHint,
-                  value: on,
-                  onChanged: (value) =>
-                      unawaited(AmbientMotion.setEnabled(value)),
+                AppListTile(
+                  leadingIcon: Icons.mail_outline_rounded,
+                  title: l10n.contactUs,
+                  subtitle: ApiConfig.supportEmail,
+                  onTap: () => unawaited(_contactUs()),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          AppListSection(
-            header: l10n.aboutSection,
-            children: [
-              AppListTile(
-                leadingIcon: Icons.privacy_tip_outlined,
-                title: l10n.privacyPolicy,
-                onTap: () => _push(const PrivacyPolicyScreen()),
-              ),
-              AppListTile(
-                leadingIcon: Icons.mail_outline_rounded,
-                title: l10n.contactUs,
-                subtitle: ApiConfig.supportEmail,
-                onTap: () => unawaited(_contactUs()),
-              ),
-              AppListTile(
-                leadingIcon: Icons.info_outline_rounded,
-                title: l10n.appVersion,
-                subtitle: ApiConfig.appVersion,
-                showChevron: false,
-                onTap: null,
-              ),
-            ],
+                AppListTile(
+                  leadingIcon: Icons.info_outline_rounded,
+                  title: l10n.appVersion,
+                  subtitle: ApiConfig.appVersion,
+                  showChevron: false,
+                  onTap: null,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.xl),
           // Destructive titles use onErrorContainer: error itself drops
           // under 4.5:1 on the pressed light card.
-          AppListSection(
-            header: l10n.dangerZone,
-            children: [
-              AppListTile(
-                leadingIcon: Icons.logout_rounded,
-                leadingBackground: c.errorLight,
-                leadingIconColor: c.onErrorContainer,
-                title: l10n.logOut,
-                titleColor: c.onErrorContainer,
-                showChevron: false,
-                onTap: _loggingOut ? null : () => unawaited(_logout()),
-              ),
-              AppListTile(
-                leadingIcon: Icons.delete_forever_rounded,
-                leadingBackground: c.errorLight,
-                leadingIconColor: c.onErrorContainer,
-                title: l10n.deleteAccount,
-                titleColor: c.onErrorContainer,
-                onTap: () => _push(const DeleteAccountScreen()),
-              ),
-            ],
+          MotionReveal(
+            order: 5,
+            child: AppListSection(
+              header: l10n.dangerZone,
+              children: [
+                AppListTile(
+                  leadingIcon: Icons.logout_rounded,
+                  leadingBackground: c.errorLight,
+                  leadingIconColor: c.onErrorContainer,
+                  title: l10n.logOut,
+                  titleColor: c.onErrorContainer,
+                  showChevron: false,
+                  onTap: _loggingOut ? null : () => unawaited(_logout()),
+                ),
+                AppListTile(
+                  leadingIcon: Icons.delete_forever_rounded,
+                  leadingBackground: c.errorLight,
+                  leadingIconColor: c.onErrorContainer,
+                  title: l10n.deleteAccount,
+                  titleColor: c.onErrorContainer,
+                  onTap: () => _push(const DeleteAccountScreen()),
+                ),
+              ],
+            ),
           ),
         ],
       );
@@ -432,8 +569,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     return GroupedSurface(
       child: Scaffold(
-        backgroundColor: context.sirati.groupedBackground,
-        appBar: AppBar(
+        extendBodyBehindAppBar: true,
+        appBar: GlassAppBar(
           title: Text(l10n.settings),
         ),
         body: body,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
 /// Card title used by every section of the analysis form.
@@ -90,6 +91,18 @@ class CollapsibleSection extends StatelessWidget {
   }
 }
 
+/// Formats a resume file size in bytes using Latin digits (e.g. `248 KB`, `1.4 MB`).
+String formatUploadFileSize(int bytes) {
+  if (bytes <= 0) return '0 B';
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) {
+    final kb = (bytes / 1024).round();
+    return '$kb KB';
+  }
+  final mb = bytes / (1024 * 1024);
+  return '${mb.toStringAsFixed(1)} MB';
+}
+
 /// Tap target for choosing a resume file.
 class UploadDropZone extends StatelessWidget {
   const UploadDropZone({super.key, required this.onTap});
@@ -99,57 +112,70 @@ class UploadDropZone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.sirati;
+    final reduce = MotionSettings.reduce(context);
     final radius = AppRadius.cardAll;
-    return Semantics(
-      button: true,
-      child: PressScale(
-        child: Material(
-          color: colors.primaryLight,
-          borderRadius: radius,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: radius,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
-              child: Column(
-                children: [
-                  ExcludeSemantics(
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: PageSurface.fillOf(context),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.cloud_upload_outlined,
-                        size: 28,
-                        color: colors.primaryInk,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    AppLocalizations.of(context).atsUploadTapHint,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      // primaryInk / primaryLight is the gated chip pair.
-                      color: colors.primaryInk,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    AppLocalizations.of(context).atsUploadMaxSize,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: colors.primaryInk),
-                  ),
-                ],
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: colors.primaryLight,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: LivelyIcon(
+                  Icons.upload_file_rounded,
+                  size: 26,
+                  color: colors.primaryInk,
+                  life: IconLife.float,
+                  plays: 1,
+                ),
               ),
             ),
           ),
-        ),
+          const SizedBox(height: 12),
+          Text(
+            AppLocalizations.of(context).atsUploadTapHint,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            AppLocalizations.of(context).atsUploadMaxSize,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Semantics(
+      button: true,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: radius,
+        child: reduce
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: content,
+              )
+            : InkWell(
+                onTap: onTap,
+                borderRadius: radius,
+                child: content,
+              ),
       ),
     );
   }
@@ -161,45 +187,66 @@ class SelectedFileTile extends StatelessWidget {
     super.key,
     required this.fileName,
     required this.onRemove,
+    this.fileSizeBytes,
   });
 
   final String fileName;
+  final int? fileSizeBytes;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.sirati;
-    return Container(
-      padding: const EdgeInsetsDirectional.only(start: 14, top: 4, bottom: 4),
-      decoration: BoxDecoration(
-        color: colors.successLight,
-        borderRadius: AppRadius.cardAll,
-      ),
+    final sizeBytes = fileSizeBytes;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 8, 14),
       child: Row(
         children: [
-          Icon(
-            Icons.insert_drive_file_outlined,
-            color: colors.onSuccessContainer,
-            size: 20,
+          ExcludeSemantics(
+            child: Icon(
+              Icons.check_circle_rounded,
+              color: colors.success,
+              size: 24,
+            ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              BidiText.isolateLtr(fileName),
-              textAlign: TextAlign.start,
-              textDirection: TextDirection.ltr,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: colors.onSuccessContainer,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  BidiText.isolateLtr(fileName),
+                  textAlign: TextAlign.start,
+                  textDirection: TextDirection.ltr,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                if (sizeBytes != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    BidiText.isolateLtr(formatUploadFileSize(sizeBytes)),
+                    textAlign: TextAlign.start,
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           IconButton(
             tooltip: AppLocalizations.of(context).atsRemoveFile,
-            icon: Icon(Icons.close, size: 18, color: colors.error),
+            icon: Icon(Icons.close, size: 20, color: colors.error),
             onPressed: onRemove,
           ),
         ],

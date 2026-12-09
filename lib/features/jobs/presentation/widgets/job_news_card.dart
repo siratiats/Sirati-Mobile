@@ -23,6 +23,11 @@ class JobNewsCard extends StatelessWidget {
   /// Clock for the "new" marker; tests pin it.
   final DateTime? now;
 
+  /// Enables the spatial [Hero] title transition to `JobNewsDetailScreen`.
+  /// Defaults to `false` so offstage dashboard tabs (e.g. Home's compact cards)
+  /// never collide with the Jobs tab's Hero tags.
+  final bool enableHero;
+
   const JobNewsCard({
     super.key,
     required this.item,
@@ -30,6 +35,7 @@ class JobNewsCard extends StatelessWidget {
     required this.onTap,
     this.compact = false,
     this.now,
+    this.enableHero = false,
   });
 
   @override
@@ -77,14 +83,18 @@ class JobNewsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            JobTitleDisplay(
-              title: item.title,
-              language: item.language,
-              style: TextStyle(
-                fontSize: 15.5,
-                height: 1.4,
-                fontWeight: FontWeight.w700,
-                color: c.textPrimary,
+            JobTitleHero(
+              jobId: item.id,
+              enabled: enableHero,
+              child: JobTitleDisplay(
+                title: item.title,
+                language: item.language,
+                style: TextStyle(
+                  fontSize: 15.5,
+                  height: 1.4,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
               ),
             ),
             if (company.isNotEmpty) ...[

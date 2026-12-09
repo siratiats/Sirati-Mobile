@@ -74,6 +74,21 @@ class _FakeAuth extends AuthApiService {
 
 void main() {
   group('SocialSignInOptions.fromBuild', () {
+    test('defaults enable Google and Apple in release builds on every platform',
+        () {
+      expect(googleSignInEnabled, isTrue);
+      expect(appleSignInEnabled, isTrue);
+      for (final platform in TargetPlatform.values) {
+        final o = SocialSignInOptions.fromBuild(
+          debug: false,
+          platform: platform,
+        );
+        expect(o.google, isTrue, reason: '$platform');
+        expect(o.apple, isTrue, reason: '$platform');
+        expect(o.any, isTrue, reason: '$platform');
+      }
+    });
+
     test('a non-debug iOS build never offers Google without Apple', () {
       for (final platform in TargetPlatform.values) {
         for (final google in [true, false]) {

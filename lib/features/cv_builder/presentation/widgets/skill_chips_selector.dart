@@ -246,100 +246,72 @@ class _SkillChipsSelectorState extends State<SkillChipsSelector> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                AnimatedSize(
-                  duration: MotionSettings.reduce(context)
-                      ? Duration.zero
-                      : MotionDurations.medium,
-                  curve: MotionCurves.enter,
-                  alignment: AlignmentDirectional.topStart,
-                  child: _skills.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            AppLocalizations.of(context).cvSkillsEmpty,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: c.textSecondary,
-                              fontStyle: FontStyle.italic,
+                Builder(
+                  builder: (context) {
+                    final reduce = MotionSettings.reduce(context);
+                    final skillsCloud = _skills.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              AppLocalizations.of(context).cvSkillsEmpty,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.textSecondary,
+                                fontStyle: FontStyle.italic,
+                              ),
                             ),
-                          ),
-                        )
-                      : Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: _skills.asMap().entries.map((entry) {
-                            final index = entry.key;
-                            final skill = entry.value;
-                            final display = english
-                                ? skill
-                                : BidiText.protectLatinTokens(skill);
-                            final chip = Container(
-                              key: ValueKey('selected_skill_$index'),
-                              padding: const EdgeInsetsDirectional.only(
-                                start: 10,
-                                end: 0,
-                              ),
-                              // Selected: a filled teal capsule, no outline.
-                              decoration: BoxDecoration(
-                                color: c.primaryLight,
-                                borderRadius: AppRadius.capsuleAll,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Flexible: a long skill wraps inside its
-                                  // chip instead of running off the card.
-                                  Flexible(
-                                    child: Text(
-                                      display,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        // primaryInk: AA on primaryLight in
-                                        // both themes (primaryDark is 3.7:1
-                                        // in dark).
-                                        color: c.primaryInk,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  IconButton(
-                                    onPressed: widget.enabled
-                                        ? () => _removeSkill(index)
-                                        : null,
-                                    tooltip:
-                                        '${AppLocalizations.of(context).cvEntryRemove} $skill',
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(
-                                      minWidth: 48,
-                                      minHeight: 48,
-                                    ),
-                                    iconSize: 15,
-                                    color: c.primaryInk,
-                                    icon: const Icon(Icons.close_rounded),
-                                  ),
-                                ],
-                              ),
-                            );
-                            final reduce = MotionSettings.reduce(context);
-                            if (reduce ||
-                                !_justAddedKeys.contains(skill.toLowerCase())) {
-                              return chip;
-                            }
-                            return TweenAnimationBuilder<double>(
-                              key: ValueKey('skill-pop-${skill.toLowerCase()}'),
-                              tween: Tween<double>(begin: 0.8, end: 1.0),
-                              duration: MotionDurations.medium,
-                              curve: MotionCurves.pop,
-                              builder: (context, scale, inner) =>
-                                  Transform.scale(
-                                scale: scale,
-                                child: inner,
-                              ),
-                              child: chip,
-                            );
-                          }).toList(),
-                        ),
+                          )
+                        : Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: _skills.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final skill = entry.value;
+                              final display = english
+                                  ? skill
+                                  : BidiText.protectLatinTokens(skill);
+                              final justAdded =
+                                  _justAddedKeys.contains(skill.toLowerCase());
+                              final chip = _TactileSkillChip(
+                                key: ValueKey(
+                                  'selected_skill_chip_${skill.toLowerCase()}',
+                                ),
+                                pillKey: ValueKey('selected_skill_$index'),
+                                label: display,
+                                selected: true,
+                                animateSelectionMorph: justAdded,
+                                enabled: widget.enabled,
+                                onRemove: () => _removeSkill(index),
+                                removeTooltip:
+                                    '${AppLocalizations.of(context).cvEntryRemove} $skill',
+                              );
+                              if (reduce || !justAdded) {
+                                return chip;
+                              }
+                              return TweenAnimationBuilder<double>(
+                                key: ValueKey(
+                                  'skill-pop-${skill.toLowerCase()}',
+                                ),
+                                tween: Tween<double>(begin: 0.9, end: 1.0),
+                                duration: MotionDurations.medium,
+                                curve: MotionCurves.expoOut,
+                                builder: (context, scale, inner) =>
+                                    Transform.scale(
+                                  scale: scale,
+                                  child: inner,
+                                ),
+                                child: chip,
+                              );
+                            }).toList(),
+                          );
+                    if (reduce) return skillsCloud;
+                    return AnimatedSize(
+                      duration: MotionDurations.medium,
+                      curve: MotionCurves.enter,
+                      alignment: AlignmentDirectional.topStart,
+                      child: skillsCloud,
+                    );
+                  },
                 ),
                 const SizedBox(height: 12),
                 // Quick Custom Add Field
@@ -425,36 +397,218 @@ class _SkillChipsSelectorState extends State<SkillChipsSelector> {
               final display =
                   english ? skill : BidiText.protectLatinTokens(skill);
 
-              return PressScale(
+              return _TactileSkillChip(
+                key: ValueKey('suggested_skill_chip_${skill.toLowerCase()}'),
+                pillKey: ValueKey('suggested_skill_$skill'),
+                label: display,
+                selected: false,
                 enabled: widget.enabled,
-                child: ActionChip(
-                  key: ValueKey('suggested_skill_$skill'),
-                  onPressed: widget.enabled ? () => _addSkill(skill) : null,
-                  // Unselected: a filled capsule in the page's card fill.
-                  backgroundColor: PageSurface.fillOf(context),
-                  side: BorderSide.none,
-                  shape: const StadiumBorder(),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  avatar: DirectionalIcon(
-                    Icons.add_rounded,
-                    size: 15,
-                    color: c.primaryInk,
-                  ),
-                  label: Text(
-                    display,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ),
+                onTap: () => _addSkill(skill),
               );
             }).toList(),
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Tactile capsule pill used for both selected and suggested skill chips.
+///
+/// Pairs [PressScale] with an [AnimatedContainer] (`MotionCurves.expoOut`,
+/// `MotionDurations.fast` / `Duration.zero` under reduced motion) and
+/// [MotionMorph] transitioning the leading icon (`Icons.add_rounded` ↔
+/// `Icons.check_rounded`). Uses borderless, shadow-free filled capsules with
+/// WCAG AA >= 4.5:1 foreground tokens in both light and dark themes.
+class _TactileSkillChip extends StatefulWidget {
+  final Key pillKey;
+  final String label;
+  final bool selected;
+  final bool animateSelectionMorph;
+  final bool enabled;
+  final VoidCallback? onTap;
+  final VoidCallback? onRemove;
+  final String? removeTooltip;
+
+  const _TactileSkillChip({
+    super.key,
+    required this.pillKey,
+    required this.label,
+    required this.selected,
+    this.animateSelectionMorph = false,
+    required this.enabled,
+    this.onTap,
+    this.onRemove,
+    this.removeTooltip,
+  });
+
+  @override
+  State<_TactileSkillChip> createState() => _TactileSkillChipState();
+}
+
+class _TactileSkillChipState extends State<_TactileSkillChip> {
+  late bool _showChecked;
+
+  @override
+  void initState() {
+    super.initState();
+    _showChecked = widget.selected && !widget.animateSelectionMorph;
+    if (widget.selected && widget.animateSelectionMorph) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.selected && !_showChecked) {
+          setState(() => _showChecked = true);
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _TactileSkillChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) {
+      _showChecked = widget.selected;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final reduce = MotionSettings.reduce(context);
+    final showChecked = reduce ? widget.selected : _showChecked;
+    final duration = reduce ? Duration.zero : MotionDurations.fast;
+
+    final fillColor =
+        widget.selected ? c.primaryLight : PageSurface.fillOf(context);
+    // primaryInk is >= 4.5:1 on primaryLight in both light and dark themes;
+    // textPrimary is >= 4.5:1 on PageSurface.fillOf(context) in both themes.
+    final labelColor = widget.selected ? c.primaryInk : c.textPrimary;
+
+    final leadingIcon = MotionMorph(
+      morphKey: showChecked,
+      child: showChecked
+          ? Icon(
+              Icons.check_rounded,
+              size: 15,
+              color: c.primaryInk,
+            )
+          : DirectionalIcon(
+              Icons.add_rounded,
+              size: 15,
+              color: c.primaryInk,
+            ),
+    );
+
+    if (widget.selected) {
+      return PressScale(
+        enabled: widget.enabled,
+        child: Semantics(
+          selected: true,
+          enabled: widget.enabled,
+          child: AnimatedContainer(
+            key: widget.pillKey,
+            duration: duration,
+            curve: MotionCurves.expoOut,
+            padding: const EdgeInsetsDirectional.only(
+              start: 10,
+              end: 0,
+            ),
+            // Selected: a filled teal capsule, no outline, no colored shadow.
+            decoration: BoxDecoration(
+              color: fillColor,
+              borderRadius: AppRadius.capsuleAll,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                leadingIcon,
+                const SizedBox(width: 6),
+                // Flexible: a long skill wraps inside its chip instead of
+                // running off the card.
+                Flexible(
+                  child: Text(
+                    widget.label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: labelColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  onPressed: widget.enabled ? widget.onRemove : null,
+                  tooltip: widget.removeTooltip,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: AppTouchTarget.min,
+                    minHeight: AppTouchTarget.min,
+                  ),
+                  iconSize: 15,
+                  color: c.primaryInk,
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return PressScale(
+      enabled: widget.enabled,
+      child: Semantics(
+        button: true,
+        selected: false,
+        enabled: widget.enabled,
+        child: AnimatedContainer(
+          key: widget.pillKey,
+          duration: duration,
+          curve: MotionCurves.expoOut,
+          // Unselected: a filled capsule in the page's card fill, no outline,
+          // no colored glow shadow.
+          decoration: BoxDecoration(
+            color: fillColor,
+            borderRadius: AppRadius.capsuleAll,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: widget.enabled ? widget.onTap : null,
+              customBorder: const StadiumBorder(),
+              splashFactory: reduce ? NoSplash.splashFactory : null,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: AppTouchTarget.min,
+                  minHeight: AppTouchTarget.min,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      leadingIcon,
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          widget.label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: labelColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

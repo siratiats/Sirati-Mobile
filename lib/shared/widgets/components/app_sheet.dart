@@ -8,7 +8,7 @@ import 'package:sirati/shared/widgets/motion.dart';
 const appSheetRadius = AppRadius.sheet;
 
 /// How long a sheet takes to rise.
-const appSheetDuration = Duration(milliseconds: 400);
+const appSheetDuration = MotionDurations.sheetOpen;
 
 /// How far the screen behind an open sheet shrinks.
 const appSheetBackgroundScale = 0.95;
@@ -75,7 +75,7 @@ Future<T?> showGlassBottomSheet<T>({
           : const AnimationStyle(
               duration: appSheetDuration,
               reverseDuration: MotionDurations.sheet,
-              curve: MotionCurves.standard,
+              curve: MotionCurves.spatial,
             ),
       builder: (context) {
         final column = Column(
@@ -188,36 +188,46 @@ class _NotAlwaysScrollableController extends ScrollController {
       );
 }
 
-/// The sheet's pane on the grouped page pattern: an opaque grouped
-/// background inside the glass (which keeps its lift), with the content in
-/// [GroupedSurface] so its cards, fields and chips fill with the grouped card
-/// colour and keep an edge against the pane. Opaque, so text on the pane
-/// reads the same over anything behind the sheet; the blur behind it no
-/// longer shows. The glass edge is drawn again over the pane: the firm
-/// outline in high contrast or solid mode, the light edge otherwise.
+/// The sheet's pane on the grouped page pattern: a translucent grouped tint
+/// inside the frosted [GlassSurface] (falling back to opaque theme
+/// `groupedBackground` when [GlassSurface.solid] is true), with
+/// the content in [GroupedSurface] so its cards, fields and chips fill with
+/// the grouped card colour and keep a crisp edge against the translucent pane.
+/// The glass edge is drawn over the pane: the firm outline in high contrast or
+/// solid mode, the light edge otherwise.
 class _GroupedGlass extends StatelessWidget {
   const _GroupedGlass({required this.child});
 
   final Widget child;
 
+  /// Opacity of the grouped tint layered over the frosted glass backdrop.
+  static const _glassTintAlpha = 0.38;
+
   @override
   Widget build(BuildContext context) {
     final c = context.sirati;
-    return GlassSurface(
-      borderRadius: AppRadius.sheetTop,
-      // A Material, so taps on rows inside paint their ink on the pane.
-      child: Material(
-        key: appSheetPaneKey,
-        color: c.groupedBackground,
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            borderRadius: AppRadius.sheetTop,
-            border: Border.all(
-              color: GlassSurface.solid(context) ? c.outline : c.glassEdge,
+    final solid = GlassSurface.solid(context);
+    return RepaintBoundary(
+      child: GlassSurface(
+        borderRadius: AppRadius.sheetTop,
+        // Foreground DecoratedBox inside appSheetPaneKey renders the rim/outline.
+        showBorder: false,
+        // A Material, so taps on rows inside paint their ink on the pane.
+        child: Material(
+          key: appSheetPaneKey,
+          color: solid
+              ? c.groupedBackground
+              : c.groupedBackground.withValues(alpha: _glassTintAlpha),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: AppRadius.sheetTop,
+              border: Border.all(
+                color: solid ? c.outline : c.glassEdge,
+              ),
             ),
+            child: GroupedSurface(child: child),
           ),
-          child: GroupedSurface(child: child),
         ),
       ),
     );
@@ -263,9 +273,10 @@ class _GlassSheetRoute<T> extends ModalBottomSheetRoute<T> {
       animation: secondaryAnimation,
       child: child,
       builder: (context, child) {
-        final t = MotionCurves.standard.transform(
-          secondaryAnimation.value.clamp(0.0, 1.0),
-        );
+        // Track secondaryAnimation 1:1 so interactive swipe-down drags stay
+        // directly coupled to the finger (sheetAnimationStyle supplies easing).
+        final t = secondaryAnimation.value.clamp(0.0, 1.0);
+        if (t == 0) return child!;
         return Transform.scale(
           key: const ValueKey('sheet-background-scale'),
           scale: 1 - (1 - appSheetBackgroundScale) * t,

@@ -16,11 +16,14 @@ class NotificationItem {
     required this.createdLabel,
     required this.actionType,
     required this.actionUrl,
+    this.matchPercent,
+    this.jobId,
   });
 
   factory NotificationItem.fromJson(Map<String, dynamic> json) {
     final raw = json['created_at'] ?? json['createdAt'];
     final id = json['id'];
+    final nested = _nestedMap(json['data']) ?? _nestedMap(json['metadata']);
     return NotificationItem(
       id: id is int ? id : int.tryParse(id?.toString() ?? ''),
       type: _text(json['type']),
@@ -31,6 +34,9 @@ class NotificationItem {
       createdLabel: _text(json['created_label']),
       actionType: _text(json['action_type']),
       actionUrl: _text(json['action_url']),
+      matchPercent:
+          _parseMatchPercent(json['match_percent'] ?? nested?['match_percent']),
+      jobId: _parsePositiveInt(json['job_id'] ?? nested?['job_id']),
     );
   }
 
@@ -46,10 +52,16 @@ class NotificationItem {
   final String actionType;
   final String actionUrl;
 
+  /// Optional 1–100 match score attached to smart job notifications.
+  final int? matchPercent;
+
+  /// Optional target job ID when supplied in notification metadata/payload.
+  final int? jobId;
+
   /// Whether tapping should navigate: decided by the same resolver as a
   /// tapped push. A row that resolves to the inbox would only reopen it.
   bool get opensSomething =>
-      actionUrl.isNotEmpty &&
+      (actionUrl.isNotEmpty || jobId != null) &&
       target != const OpenScreen(NotificationScreen.notifications);
 
   NotificationTarget get target => resolveNotificationTarget(routePayload);
@@ -63,14 +75,14 @@ class NotificationItem {
     switch (type.toLowerCase()) {
       case 'cv_ready' || 'cv_failed' || 'cv':
         return NotificationCategory.cv;
-      case 'job_match' || 'job':
+      case 'job_match' || 'job' || 'job_news' || 'smart_job_alert':
         return NotificationCategory.jobs;
       case 'analysis':
         return NotificationCategory.analysis;
       case 'education' || 'tip':
         return NotificationCategory.learning;
     }
-    if (actionUrl.isEmpty) return NotificationCategory.general;
+    if (actionUrl.isEmpty && jobId == null) return NotificationCategory.general;
     return switch (target) {
       OpenGeneratedCv() ||
       OpenTab(tab: DashboardTab.myCvs) ||
@@ -89,6 +101,7 @@ class NotificationItem {
   Map<String, dynamic> get routePayload => {
         'action_type': actionType,
         'action_url': actionUrl,
+        if (jobId != null) 'job_id': jobId,
       };
 
   NotificationItem asRead() => NotificationItem(
@@ -101,6 +114,8 @@ class NotificationItem {
         createdLabel: createdLabel,
         actionType: actionType,
         actionUrl: actionUrl,
+        matchPercent: matchPercent,
+        jobId: jobId,
       );
 
   /// Rows from an inbox payload; non-object rows are dropped.
@@ -115,3 +130,30 @@ class NotificationItem {
 }
 
 String _text(Object? value) => value?.toString().trim() ?? '';
+
+Map<String, dynamic>? _nestedMap(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) return Map<String, dynamic>.from(value);
+  return null;
+}
+
+int? _parsePositiveInt(Object? value) {
+  final parsed = switch (value) {
+    final int n => n,
+    final num n when n.isFinite && n == n.truncate() => n.toInt(),
+    final String s => int.tryParse(s.trim()),
+    _ => null,
+  };
+  return parsed != null && parsed > 0 ? parsed : null;
+}
+
+int? _parseMatchPercent(Object? value) {
+  final parsed = switch (value) {
+    final int n => n,
+    final num n when n.isFinite => n.round(),
+    final String s => num.tryParse(s.trim())?.round(),
+    _ => null,
+  };
+  if (parsed == null || parsed <= 0 || parsed > 100) return null;
+  return parsed;
+}

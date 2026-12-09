@@ -201,15 +201,15 @@ class LivelyIconState extends State<LivelyIcon> with TickerProviderStateMixin {
   /// How fast the icon squishes when pressed.
   static const pressIn = Duration(milliseconds: 90);
 
-  /// Starting speed of the release spring, toward rest and past it.
-  static const releaseKick = -12.0;
+  /// Starting speed of the release spring, crisp and calm without rubbery bounce.
+  static const releaseKick = -4.0;
 
-  /// Press-release spring: under-damped, so the icon swings a few percent
-  /// past its size and settles.
+  /// Press-release spring: high damping so the icon settles crisply in sync
+  /// with exponential ease-out cards.
   static final _spring = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 700,
-    ratio: .4,
+    ratio: .88,
   );
 
   /// Stop once the swing is too small to see, and land exactly at rest.

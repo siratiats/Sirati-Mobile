@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:sirati/core/routing/app_routes.dart';
@@ -10,6 +11,7 @@ import 'package:sirati/features/jobs/domain/apply_destination.dart';
 import 'package:sirati/features/jobs/presentation/widgets/job_apply_actions.dart';
 import 'package:sirati/features/jobs/presentation/widgets/job_news_card.dart';
 import 'package:sirati/features/jobs/presentation/widgets/job_news_format.dart';
+import 'package:sirati/features/jobs/presentation/widgets/job_pressable_card.dart';
 import 'package:sirati/features/jobs/presentation/widgets/job_title_display.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/cv_target_job.dart';
@@ -18,6 +20,8 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_list_tile.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
 /// One posting: facts, how to apply, the text, and where it came from. The
@@ -26,7 +30,23 @@ import 'package:sirati/shared/widgets/motion.dart';
 class JobNewsDetailScreen extends StatefulWidget {
   final JobNews item;
 
-  const JobNewsDetailScreen({super.key, required this.item});
+  /// When true (e.g. opened from a smart job notification with `?action=match`),
+  /// promotes the one-tap "Tailor my CV" action to the primary bottom CTA.
+  final bool emphasizeTailorCv;
+
+  /// When true, renders inline inside a Master-Detail split pane rather than
+  /// as a full-screen pushed route (omits the back button and top safe area).
+  final bool embedded;
+
+  const JobNewsDetailScreen({
+    super.key,
+    required this.item,
+    this.emphasizeTailorCv = false,
+    this.embedded = false,
+  });
+
+  static const tailorPrimaryKey = ValueKey('job-detail-tailor-primary');
+  static const secondaryActionBoxKey = ValueKey('job-detail-secondary-action');
 
   @override
   State<JobNewsDetailScreen> createState() => _JobNewsDetailScreenState();
@@ -35,6 +55,7 @@ class JobNewsDetailScreen extends StatefulWidget {
 class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
   final _scrollController = ScrollController();
   bool _barElevated = false;
+  bool _dockCompact = false;
 
   @override
   void initState() {
@@ -55,8 +76,22 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
     if (!mounted || !_scrollController.hasClients) return;
     final pos = _scrollController.position;
     final elevated = pos.maxScrollExtent > 0 && pos.extentAfter > 4;
-    if (elevated != _barElevated) {
-      setState(() => _barElevated = elevated);
+    final reduce = MotionSettings.reduce(context);
+    final atTop = pos.pixels <= pos.minScrollExtent + 8;
+    var nextCompact = _dockCompact;
+    if (reduce || atTop) {
+      nextCompact = false;
+    } else if (pos.userScrollDirection == ScrollDirection.reverse &&
+        pos.pixels > pos.minScrollExtent + 16) {
+      nextCompact = true;
+    } else if (pos.userScrollDirection == ScrollDirection.forward) {
+      nextCompact = false;
+    }
+    if (elevated != _barElevated || nextCompact != _dockCompact) {
+      setState(() {
+        _barElevated = elevated;
+        _dockCompact = nextCompact;
+      });
     }
   }
 
@@ -71,15 +106,28 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
         jobPublishedText(item, AppLocalizations.of(context), english: english);
     final deadline = jobValidUntilText(item, english: english);
 
+    final mediaPadding = MediaQuery.paddingOf(context);
+    final topInset =
+        widget.embedded ? 16.0 : mediaPadding.top + kToolbarHeight + 16.0;
+    final hasSecondary = destination is! ApplyNone;
+    final bottomInset = mediaPadding.bottom + (hasSecondary ? 156.0 : 100.0);
+
     return GroupedSurface(
         child: Scaffold(
-      appBar: AppBar(
+      primary: !widget.embedded,
+      extendBodyBehindAppBar: !widget.embedded,
+      extendBody: true,
+      appBar: GlassAppBar(
+        scrollController: _scrollController,
+        automaticallyImplyLeading: !widget.embedded,
         title: Text(l.jobsDetailTitle),
         actions: [
-          IconButton(
-            tooltip: l.jobsShare,
-            icon: const Icon(Icons.ios_share_rounded),
-            onPressed: () => unawaited(_share(context, destination)),
+          Builder(
+            builder: (buttonContext) => IconButton(
+              tooltip: l.jobsShare,
+              icon: const Icon(Icons.ios_share_rounded),
+              onPressed: () => unawaited(_share(buttonContext, destination)),
+            ),
           ),
         ],
       ),
@@ -87,11 +135,13 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
         item: item,
         destination: destination,
         elevated: _barElevated,
+        compact: _dockCompact,
+        emphasizeTailorCv: widget.emphasizeTailorCv,
       ),
       body: SelectionArea(
         child: ListView(
           controller: _scrollController,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, topInset, 20, bottomInset),
           children: [
             MotionReveal(
               order: 0,
@@ -109,15 +159,19 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  JobTitleDisplay(
-                    title: item.title,
-                    language: item.language,
-                    maxLines: null,
-                    style: TextStyle(
-                      fontSize: 24,
-                      height: 1.4,
-                      fontWeight: FontWeight.w700,
-                      color: c.textPrimary,
+                  JobTitleHero(
+                    jobId: item.id,
+                    enabled: !widget.embedded,
+                    child: JobTitleDisplay(
+                      title: item.title,
+                      language: item.language,
+                      maxLines: null,
+                      style: TextStyle(
+                        fontSize: 24,
+                        height: 1.4,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
                     ),
                   ),
                 ],
@@ -230,9 +284,27 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
     ));
   }
 
-  Future<void> _share(BuildContext context, ApplyDestination destination) {
+  Rect _sharePositionOrigin(BuildContext buttonContext) {
+    final renderObject = buttonContext.findRenderObject();
+    if (renderObject is RenderBox &&
+        renderObject.hasSize &&
+        !renderObject.size.isEmpty) {
+      final origin = renderObject.localToGlobal(Offset.zero);
+      final rect = origin & renderObject.size;
+      if (rect.width > 0 && rect.height > 0) {
+        return rect;
+      }
+    }
+    final size = MediaQuery.maybeSizeOf(buttonContext);
+    if (size != null && size.width > 0 && size.height > 0) {
+      return Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
+    }
+    return const Rect.fromLTWH(0, 0, 1, 1);
+  }
+
+  Future<void> _share(BuildContext buttonContext, ApplyDestination destination) {
     final item = widget.item;
-    final english = AppLocale.isEnglish(context);
+    final english = AppLocale.isEnglish(buttonContext);
     final meta = jobMetaLine(item, english: english);
     final link = switch (destination) {
       ApplyLink(:final uri) => uri.toString(),
@@ -241,7 +313,11 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
       ApplyNone() => '',
     };
     final text = [item.title, meta, link].where((s) => s.isNotEmpty).join('\n');
-    return Share.share(text, subject: item.title);
+    return Share.share(
+      text,
+      subject: item.title,
+      sharePositionOrigin: _sharePositionOrigin(buttonContext),
+    );
   }
 }
 
@@ -468,17 +544,22 @@ class _ActionBar extends StatelessWidget {
     required this.item,
     required this.destination,
     this.elevated = false,
+    this.compact = false,
+    this.emphasizeTailorCv = false,
   });
 
   final JobNews item;
   final ApplyDestination destination;
   final bool elevated;
+  final bool compact;
+  final bool emphasizeTailorCv;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = context.sirati;
     final reduce = MotionSettings.reduce(context);
+    final hideSecondary = !reduce && compact;
 
     void tailorCv() => unawaited(Navigator.of(context).pushNamed(
           AppRoutes.createCv,
@@ -488,6 +569,8 @@ class _ActionBar extends StatelessWidget {
         ));
 
     // Teal capsule for the real action, grey capsule for tailoring.
+    // When opened from a smart job notification (?action=match), tailoring is
+    // promoted to the primary teal capsule while preserving direct apply below.
     final primaryStyle = jobApplyButtonStyle(c).copyWith(
       minimumSize: const WidgetStatePropertyAll(Size.fromHeight(52)),
     );
@@ -496,59 +579,116 @@ class _ActionBar extends StatelessWidget {
       minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
     );
 
-    final primary = switch (destination) {
-      ApplyLink() => FilledButton.icon(
-          onPressed: () =>
-              unawaited(openJobApplication(context, item, destination)),
-          icon: const Icon(Icons.open_in_new_rounded),
-          label: Text(l.jobsApplyNow),
-          style: primaryStyle,
-        ),
-      ApplyEmail() => FilledButton.icon(
-          onPressed: () =>
-              unawaited(openJobApplication(context, item, destination)),
-          icon: const Icon(Icons.mail_outline_rounded),
-          label: Text(l.jobsApplyByEmail),
-          style: primaryStyle,
-        ),
-      ApplyNone() => FilledButton.icon(
-          onPressed: tailorCv,
-          icon: const Icon(Icons.auto_awesome_rounded),
-          label: Text(l.jobsTailorCv),
-          style: primaryStyle,
-        ),
-    };
+    final Widget primary;
+    final Widget? secondary;
 
-    return AnimatedContainer(
-      duration: reduce ? Duration.zero : MotionDurations.fast,
-      curve: MotionCurves.state,
-      decoration: BoxDecoration(
-        // The bar continues the grouped page, above a hairline.
-        color: PageSurface.pageColor(c, PageSurface.of(context)),
-        border: Border(top: BorderSide(color: c.separator, width: 0.5)),
-        boxShadow: elevated
-            ? AppShadows.of(c, elevation: AppElevation.raised)
-            : const [],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              primary,
-              if (destination is! ApplyNone) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: tailorCv,
-                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                  label: Text(l.jobsTailorCv),
-                  style: secondaryStyle,
-                ),
+    if (emphasizeTailorCv) {
+      primary = FilledButton.icon(
+        key: JobNewsDetailScreen.tailorPrimaryKey,
+        onPressed: tailorCv,
+        icon: const Icon(Icons.auto_awesome_rounded),
+        label: Text(l.jobsTailorCv),
+        style: primaryStyle,
+      );
+      secondary = switch (destination) {
+        ApplyLink() => OutlinedButton.icon(
+            onPressed: () =>
+                unawaited(openJobApplication(context, item, destination)),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: Text(l.jobsApplyNow),
+            style: secondaryStyle,
+          ),
+        ApplyEmail() => OutlinedButton.icon(
+            onPressed: () =>
+                unawaited(openJobApplication(context, item, destination)),
+            icon: const Icon(Icons.mail_outline_rounded, size: 18),
+            label: Text(l.jobsApplyByEmail),
+            style: secondaryStyle,
+          ),
+        ApplyNone() => null,
+      };
+    } else {
+      primary = switch (destination) {
+        ApplyLink() => FilledButton.icon(
+            onPressed: () =>
+                unawaited(openJobApplication(context, item, destination)),
+            icon: const Icon(Icons.open_in_new_rounded),
+            label: Text(l.jobsApplyNow),
+            style: primaryStyle,
+          ),
+        ApplyEmail() => FilledButton.icon(
+            onPressed: () =>
+                unawaited(openJobApplication(context, item, destination)),
+            icon: const Icon(Icons.mail_outline_rounded),
+            label: Text(l.jobsApplyByEmail),
+            style: primaryStyle,
+          ),
+        ApplyNone() => FilledButton.icon(
+            onPressed: tailorCv,
+            icon: const Icon(Icons.auto_awesome_rounded),
+            label: Text(l.jobsTailorCv),
+            style: primaryStyle,
+          ),
+      };
+      secondary = destination is ApplyNone
+          ? null
+          : OutlinedButton.icon(
+              onPressed: tailorCv,
+              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+              label: Text(l.jobsTailorCv),
+              style: secondaryStyle,
+            );
+    }
+
+    final duration = reduce ? Duration.zero : MotionDurations.medium;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xs,
+          0,
+          AppSpacing.xs,
+          AppSpacing.xs,
+        ),
+        child: GlassSurface(
+          variant: GlassVariant.floating,
+          borderRadius: BorderRadius.circular(24),
+          elevated: true,
+          showBorder: true,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                primary,
+                if (secondary != null)
+                  ClipRect(
+                    key: JobNewsDetailScreen.secondaryActionBoxKey,
+                    child: AnimatedAlign(
+                      duration: duration,
+                      curve: MotionCurves.expoOut,
+                      alignment: Alignment.topCenter,
+                      heightFactor: hideSecondary ? 0.0 : 1.0,
+                      child: AnimatedOpacity(
+                        duration: duration,
+                        curve: MotionCurves.standard,
+                        opacity: hideSecondary ? 0.0 : 1.0,
+                        child: IgnorePointer(
+                          ignoring: hideSecondary,
+                          child: ExcludeSemantics(
+                            excluding: hideSecondary,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: secondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
-            ],
+            ),
           ),
         ),
       ),

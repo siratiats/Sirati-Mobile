@@ -6,6 +6,15 @@ plugins {
     id "com.google.gms.google-services"
 }
 
+// Release signing comes from android/key.properties (git-ignored), which
+// names the upload keystore kept outside the repo. A release build without it
+// fails instead of quietly signing with the debug key.
+def keystorePropertiesFile = rootProject.file("key.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
 android {
     namespace = "com.sirati.sirati"
     compileSdk = flutter.compileSdkVersion
@@ -32,11 +41,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile = file(keystoreProperties["storeFile"])
+                storePassword = keystoreProperties["storePassword"]
+                keyAlias = keystoreProperties["keyAlias"]
+                keyPassword = keystoreProperties["keyPassword"]
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.debug
+            signingConfig = signingConfigs.release
         }
     }
 }
@@ -47,4 +65,16 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
+}
+
+tasks.configureEach { task ->
+    if (task.name ==~ /(bundle|assemble|package)Release.*/) {
+        task.doFirst {
+            if (!keystorePropertiesFile.exists()) {
+                throw new GradleException(
+                    "Release signing is not set up: android/key.properties is missing. " +
+                    "Release builds are never signed with the debug key.")
+            }
+        }
+    }
 }

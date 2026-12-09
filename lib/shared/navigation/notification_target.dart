@@ -14,22 +14,37 @@ sealed class NotificationTarget {
   const NotificationTarget();
 }
 
-/// Switch the shell to [tab]; for education, optionally open [educationId].
+/// Switch the shell to [tab]; for education, optionally open [educationId];
+/// for job news, optionally open [jobNewsId] and emphasize CV tailoring when
+/// [openJobMatch] is true.
 final class OpenTab extends NotificationTarget {
-  const OpenTab(this.tab, {this.educationId});
+  const OpenTab(
+    this.tab, {
+    this.educationId,
+    this.jobNewsId,
+    this.openJobMatch = false,
+  });
 
   final DashboardTab tab;
   final int? educationId;
+  final int? jobNewsId;
+  final bool openJobMatch;
 
   @override
   bool operator ==(Object other) =>
-      other is OpenTab && other.tab == tab && other.educationId == educationId;
+      other is OpenTab &&
+      other.tab == tab &&
+      other.educationId == educationId &&
+      other.jobNewsId == jobNewsId &&
+      other.openJobMatch == openJobMatch;
 
   @override
-  int get hashCode => Object.hash(tab, educationId);
+  int get hashCode =>
+      Object.hash(tab, educationId, jobNewsId, openJobMatch);
 
   @override
-  String toString() => 'OpenTab($tab, educationId: $educationId)';
+  String toString() =>
+      'OpenTab($tab, educationId: $educationId, jobNewsId: $jobNewsId, openJobMatch: $openJobMatch)';
 }
 
 final class OpenScreen extends NotificationTarget {
@@ -92,9 +107,50 @@ NotificationTarget resolveNotificationTarget(Map<String, dynamic> data) {
   final actionUrl = data['action_url']?.toString();
   return switch (actionType) {
     'url' => OpenExternalUrl(actionUrl),
-    'screen' || 'open_cv' || 'job_news' => resolveScreenRoute(actionUrl),
+    'screen' || 'open_cv' || 'job_news' => _resolveWithJobFallback(
+        actionType: actionType!,
+        actionUrl: actionUrl,
+        data: data,
+      ),
     _ => const OpenScreen(NotificationScreen.notifications),
   };
+}
+
+NotificationTarget _resolveWithJobFallback({
+  required String actionType,
+  required String? actionUrl,
+  required Map<String, dynamic> data,
+}) {
+  final resolved = resolveScreenRoute(actionUrl);
+  final fallbackJobId = _parsePositiveId(data['job_id']) ??
+      (data['data'] is Map ? _parsePositiveId((data['data'] as Map)['job_id']) : null);
+
+  if (resolved is OpenTab &&
+      resolved.tab == DashboardTab.jobNews &&
+      resolved.jobNewsId == null &&
+      fallbackJobId != null) {
+    return OpenTab(
+      DashboardTab.jobNews,
+      jobNewsId: fallbackJobId,
+      openJobMatch: resolved.openJobMatch,
+    );
+  }
+  if (actionType == 'job_news' &&
+      resolved == const OpenScreen(NotificationScreen.notifications) &&
+      fallbackJobId != null) {
+    return OpenTab(DashboardTab.jobNews, jobNewsId: fallbackJobId);
+  }
+  return resolved;
+}
+
+int? _parsePositiveId(Object? value) {
+  final parsed = switch (value) {
+    final int n => n,
+    final num n when n.isFinite && n == n.truncate() => n.toInt(),
+    final String s => int.tryParse(s.trim()),
+    _ => null,
+  };
+  return parsed != null && parsed > 0 ? parsed : null;
 }
 
 /// Maps an in-app route such as `/education/12` or `jobs?ref=push`. A leading
@@ -114,6 +170,12 @@ NotificationTarget resolveScreenRoute(String? route) {
 
   final root = segments.first.toLowerCase();
   final id = segments.length > 1 ? int.tryParse(segments[1]) : null;
+  final openJobMatch = uri?.queryParameters.entries.any(
+        (e) =>
+            e.key.trim().toLowerCase() == 'action' &&
+            e.value.trim().toLowerCase() == 'match',
+      ) ??
+      false;
 
   return switch (root) {
     'home' => const OpenTab(DashboardTab.home),
@@ -124,7 +186,11 @@ NotificationTarget resolveScreenRoute(String? route) {
         DashboardTab.education,
         educationId: id != null && id > 0 ? id : null,
       ),
-    'job-news' || 'jobs' => const OpenTab(DashboardTab.jobNews),
+    'job-news' || 'jobs' => OpenTab(
+        DashboardTab.jobNews,
+        jobNewsId: id != null && id > 0 ? id : null,
+        openJobMatch: openJobMatch,
+      ),
     'cv-analysis' ||
     'analysis-new' =>
       const OpenScreen(NotificationScreen.cvAnalysis),

@@ -84,7 +84,7 @@ void main() {
     expect(find.text(l10n.authLoginUnexpectedError), findsNothing);
 
     // The request is in flight: another tap must not open a second picker.
-    await tester.tap(find.text(l10n.authSocialGoogle));
+    await tester.tap(find.byKey(const ValueKey('social-loading')));
     await tester.pump();
     expect(google.calls, 1, reason: 'busy flag lost: second picker opened');
   });

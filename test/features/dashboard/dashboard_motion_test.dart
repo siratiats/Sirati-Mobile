@@ -51,7 +51,11 @@ Rect _pill(WidgetTester tester) =>
 /// Centre of the selected tab's icon.
 Offset _selectedIconCenter(WidgetTester tester) =>
     tester.getCenter(find.descendant(
-      of: find.byKey(DashboardNavigationBar.pillKey),
+      of: find.descendant(
+        of: find.byType(DashboardNavigationBar),
+        matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.selected == true),
+      ),
       matching: find.byType(LivelyIcon),
     ));
 
@@ -87,9 +91,14 @@ void main() {
     }
 
     testWidgets(
-        'switching is instant: the pill is at rest one frame after any tap',
-        (tester) async {
-      await _pumpBar(tester, locale: const Locale('ar'), width: 412);
+        'reduced motion snaps in one frame; normal motion glides and settles '
+        'centred on the target tab', (tester) async {
+      await _pumpBar(
+        tester,
+        locale: const Locale('ar'),
+        width: 412,
+        disableAnimations: true,
+      );
       const order = DashboardNavigationBar.order;
       for (var from = 0; from < order.length; from++) {
         for (var to = 0; to < order.length; to++) {
@@ -102,6 +111,21 @@ void main() {
           await tester.pumpAndSettle();
           expect(_pill(tester), first, reason: '$from -> $to');
           expect((first.center.dx - _selectedIconCenter(tester).dx).abs(),
+              lessThan(.5),
+              reason: '$from -> $to');
+        }
+      }
+
+      await _pumpBar(tester, locale: const Locale('ar'), width: 412);
+      for (var from = 0; from < order.length; from++) {
+        for (var to = 0; to < order.length; to++) {
+          if (from == to) continue;
+          await _tapItem(tester, from);
+          await tester.pumpAndSettle();
+          await _tapItem(tester, to);
+          await tester.pumpAndSettle();
+          expect(
+              (_pill(tester).center.dx - _selectedIconCenter(tester).dx).abs(),
               lessThan(.5),
               reason: '$from -> $to');
         }

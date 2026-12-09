@@ -106,9 +106,12 @@ void main() {
         expect(_painter(tester).head, isFalse);
         expect(_painter(tester).land, 0, reason: 'nothing left painted');
         expect(
-          haptics.where((h) => h.endsWith('lightImpact')),
+          haptics.where((h) => h.endsWith(
+              score >= 80
+                  ? 'heavyImpact'
+                  : (score >= 60 ? 'mediumImpact' : 'lightImpact'))),
           hasLength(1),
-          reason: 'one tap as it lands',
+          reason: 'one tiered landing tap as it lands',
         );
         expect(
           haptics.where((h) => h.endsWith('selectionClick')),

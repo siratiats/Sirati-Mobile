@@ -7,6 +7,7 @@ import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/components/app_button.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
 import 'package:sirati/shared/widgets/offline_view.dart';
 
@@ -196,12 +197,19 @@ void main() {
               reason: '$label: retry capsule vs page',
             );
 
-            // Open saved: the grey secondary capsule with no outline.
+            // Open saved: the frosted-glass secondary capsule with transparent inner fill and no outline.
+            expect(
+              find.descendant(
+                  of: _openSaved, matching: find.byType(GlassSurface)),
+              findsOneWidget,
+              reason: label,
+            );
             final savedStyle = tester
                 .widget<OutlinedButton>(find.descendant(
                     of: _openSaved, matching: find.byType(OutlinedButton)))
                 .style!;
-            expect(savedStyle.backgroundColor!.resolve(const {}), fill,
+            expect(
+                savedStyle.backgroundColor!.resolve(const {}), Colors.transparent,
                 reason: label);
             expect(savedStyle.side!.resolve(const {}), BorderSide.none,
                 reason: label);

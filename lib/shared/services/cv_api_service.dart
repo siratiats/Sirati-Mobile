@@ -13,15 +13,18 @@ class CvApiService {
   CvApiService({
     ApiClient? apiClient,
     Future<void> Function(Duration)? pollingDelay,
+    Duration Function()? pollingClock,
     // Must stay in sync with App\Services\Ai\AiTimeouts::CLIENT_POLL_SECONDS
     // and remain strictly greater than JOB_SECONDS (180).
     this.pollingTimeout = const Duration(seconds: 210),
   })  : _pollingDelay = pollingDelay ?? Future<void>.delayed,
+        _pollingClock = pollingClock,
         _apiClient = apiClient ??
             ApiClient(tokenProvider: const AuthTokenStore().readToken);
 
   final ApiClient _apiClient;
   final Future<void> Function(Duration) _pollingDelay;
+  final Duration Function()? _pollingClock;
 
   /// The client behind this service, for controllers that stream files.
   ApiClient get apiClient => _apiClient;
@@ -375,6 +378,28 @@ class CvApiService {
     }).toString();
   }
 
+  /// Deterministic adaptive poll cadence for [pollAnalysis] and
+  /// [pollGeneratedCv].
+  ///
+  /// Both `GET /cv-analyses/{id}` and `GET /generated-cvs/{id}` sit outside
+  /// `throttle:ai-heavy` (which guards POST creation and Job Match routes):
+  /// - `< 1500ms`: `800ms` so cached or fast completions resolve in `< 1s`.
+  /// - `1500ms .. < 20s`: `1200ms` during the active AI completion window.
+  /// - `20s .. < 35s`: `2500ms` mid-tail backoff.
+  /// - `>= 35s`: `5000ms` long-tail backoff up to [pollingTimeout].
+  static Duration pollDelayForElapsed(Duration elapsed) {
+    if (elapsed < const Duration(milliseconds: 1500)) {
+      return const Duration(milliseconds: 800);
+    }
+    if (elapsed < const Duration(seconds: 20)) {
+      return const Duration(milliseconds: 1200);
+    }
+    if (elapsed < const Duration(seconds: 35)) {
+      return const Duration(milliseconds: 2500);
+    }
+    return const Duration(seconds: 5);
+  }
+
   /// Polls until [statusOf] leaves the pending states.
   ///
   /// [onProgress] fires on every refreshed value so the caller can surface real
@@ -388,44 +413,79 @@ class CvApiService {
     void Function(T value)? onProgress,
   }) async {
     var current = initial;
+    var wasPaused = false;
     final stopwatch = Stopwatch()..start();
+    final startedAt = _pollingClock?.call();
+    Duration elapsed() =>
+        startedAt != null ? _pollingClock!() - startedAt : stopwatch.elapsed;
 
     while (AiStatus.isPending(statusOf(current))) {
       if (isCancelled?.call() ?? false) {
         return AiPollResult(value: current, cancelled: true);
       }
 
-      if (stopwatch.elapsed >= pollingTimeout) {
+      final pausedNow = isPaused?.call() ?? false;
+      final nowElapsed = elapsed();
+      if (nowElapsed >= pollingTimeout) {
+        if (wasPaused && !pausedNow) {
+          // Resumed from a background pause after the timeout window elapsed:
+          // attempt one final refresh in case the server already finished.
+          try {
+            current = await refresh().timeout(const Duration(seconds: 10));
+          } on TimeoutException {
+            if (isCancelled?.call() ?? false) {
+              return AiPollResult(value: current, cancelled: true);
+            }
+            return AiPollResult(value: current, timedOut: true);
+          }
+          if (isCancelled?.call() ?? false) {
+            return AiPollResult(value: current, cancelled: true);
+          }
+          onProgress?.call(current);
+          if (!AiStatus.isPending(statusOf(current))) {
+            return AiPollResult(value: current);
+          }
+        }
         return AiPollResult(value: current, timedOut: true);
       }
 
-      if (isPaused?.call() ?? false) {
+      if (pausedNow) {
+        wasPaused = true;
         const pauseDelay = Duration(milliseconds: 250);
-        final remaining = pollingTimeout - stopwatch.elapsed;
+        final remaining = pollingTimeout - nowElapsed;
         await _pollingDelay(pauseDelay < remaining ? pauseDelay : remaining);
         continue;
       }
 
-      final delay = stopwatch.elapsed < const Duration(seconds: 30)
-          ? const Duration(seconds: 2)
-          : const Duration(seconds: 5);
-      final remaining = pollingTimeout - stopwatch.elapsed;
+      wasPaused = false;
+
+      final delay = pollDelayForElapsed(nowElapsed);
+      final remaining = pollingTimeout - nowElapsed;
       await _pollingDelay(delay < remaining ? delay : remaining);
 
       if (isCancelled?.call() ?? false) {
         return AiPollResult(value: current, cancelled: true);
       }
-      if (stopwatch.elapsed >= pollingTimeout) {
-        return AiPollResult(value: current, timedOut: true);
-      }
       if (isPaused?.call() ?? false) {
+        wasPaused = true;
         continue;
+      }
+      final afterSleepElapsed = elapsed();
+      if (afterSleepElapsed >= pollingTimeout) {
+        return AiPollResult(value: current, timedOut: true);
       }
 
       try {
-        current = await refresh().timeout(pollingTimeout - stopwatch.elapsed);
+        current =
+            await refresh().timeout(pollingTimeout - afterSleepElapsed);
       } on TimeoutException {
+        if (isCancelled?.call() ?? false) {
+          return AiPollResult(value: current, cancelled: true);
+        }
         return AiPollResult(value: current, timedOut: true);
+      }
+      if (isCancelled?.call() ?? false) {
+        return AiPollResult(value: current, cancelled: true);
       }
       onProgress?.call(current);
     }

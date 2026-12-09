@@ -135,7 +135,6 @@ void main() {
               onShowAllRegions: () {}),
           1
         ),
-        ('my cvs', MyCvsEmptyCard(onCreate: () {}, onUpload: () {}), 2),
         (
           'plain empty without action',
           const AppEmptyState(
@@ -153,6 +152,25 @@ void main() {
           expectCalm(tester, '$name $suffix', buttons: buttons);
         });
       }
+
+      testWidgets('my cvs', (tester) async {
+        await pump(
+          tester,
+          SingleChildScrollView(
+            child: MyCvsEmptyCard(onCreate: () {}, onUpload: () {}),
+          ),
+        );
+        expect(find.byKey(MyCvsEmptyCard.glassKey), findsOneWidget);
+        final allButtons = find.byWidgetPredicate((w) => w is ButtonStyleButton);
+        expect(allButtons, findsNWidgets(2), reason: 'my cvs $suffix');
+        for (final b in allButtons.evaluate()) {
+          final size = tester.getSize(find.byWidget(b.widget));
+          expect(size.height, greaterThanOrEqualTo(AppTouchTarget.min),
+              reason: 'my cvs $suffix');
+        }
+        expectAllTextAa('my cvs $suffix');
+        expectAllIconsAa('my cvs $suffix');
+      });
 
       testWidgets('the explanation wraps at the shared width', (tester) async {
         const body =

@@ -193,9 +193,17 @@ void main() {
       });
     }
 
-    testWidgets('$locale: switching is instant, the first frame is final',
+    testWidgets(
+        '$locale: reduced motion switches instantly; normal motion keeps '
+        'inks/widths stable while the spring pill settles onto the target',
         (tester) async {
-      await _pumpBar(tester, locale: locale, dark: false);
+      // Reduced motion: first frame is final.
+      await _pumpBar(
+        tester,
+        locale: locale,
+        dark: false,
+        disableAnimations: true,
+      );
       for (var from = 0; from < _order.length; from++) {
         for (var to = 0; to < _order.length; to++) {
           if (from == to) continue;
@@ -216,6 +224,40 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.getRect(_pill), pill, reason: '$from → $to');
           expect(tester.getRect(_tab(to)).contains(pill.center), isTrue);
+          for (var i = 0; i < _order.length; i++) {
+            expect(_labelInk(tester, i), inks[i], reason: '$from → $to');
+            expect(
+                tester.getSize(find
+                    .descendant(of: _tab(i), matching: find.byType(Text))
+                    .first),
+                widths[i]);
+          }
+        }
+      }
+
+      // Normal motion: inks and label widths are stable immediately while the
+      // spring pill glides and settles onto the target tab.
+      await _pumpBar(tester, locale: locale, dark: false);
+      for (var from = 0; from < _order.length; from++) {
+        for (var to = 0; to < _order.length; to++) {
+          if (from == to) continue;
+          await tester.tap(_icons.at(from));
+          await tester.pumpAndSettle();
+          await tester.tap(_icons.at(to));
+          await tester.pump();
+          final inks = [
+            for (var i = 0; i < _order.length; i++) _labelInk(tester, i),
+          ];
+          final widths = [
+            for (var i = 0; i < _order.length; i++)
+              tester.getSize(find
+                  .descendant(of: _tab(i), matching: find.byType(Text))
+                  .first),
+          ];
+          await tester.pumpAndSettle();
+          final settledPill = tester.getRect(_pill);
+          expect(tester.getRect(_tab(to)).contains(settledPill.center), isTrue,
+              reason: '$from → $to');
           for (var i = 0; i < _order.length; i++) {
             expect(_labelInk(tester, i), inks[i], reason: '$from → $to');
             expect(
@@ -260,5 +302,27 @@ void main() {
         semantics.dispose();
       });
     }
+
+    testWidgets(
+      '$locale: horizontal drag-to-scrub switches tab and settles without hitching',
+      (tester) async {
+        await _pumpBar(tester, locale: locale, dark: false);
+        final barRect = tester.getRect(_bar);
+        final start = Offset(
+          locale.languageCode == 'ar' ? barRect.right - 28 : barRect.left + 28,
+          barRect.center.dy,
+        );
+        final targetRect = tester.getRect(_tab(2));
+        final delta = Offset(targetRect.center.dx - start.dx, 0);
+
+        await tester.flingFrom(start, delta, 320);
+        await tester.pumpAndSettle();
+
+        final settledPill = tester.getRect(_pill);
+        expect(targetRect.contains(settledPill.center), isTrue,
+            reason: 'scrub in $locale should settle cleanly on tab 2');
+        expect(tester.widget<Semantics>(_tab(2)).properties.selected, isTrue);
+      },
+    );
   }
 }

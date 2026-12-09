@@ -17,6 +17,7 @@ import 'package:sirati/core/l10n/remote_l10n_repository.dart';
 import 'package:sirati/core/l10n/remote_localizations_delegate.dart';
 import 'package:sirati/core/logging/app_log.dart';
 import 'package:sirati/core/network/analytics_service.dart';
+import 'package:sirati/core/network/app_telemetry_service.dart';
 import 'package:sirati/core/routing/app_router.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/utils/app_locale.dart';
@@ -149,6 +150,7 @@ Future<void> startSiratiApp() async {
       } catch (e, st) {
         debugPrint('[Boot] RemoteL10n refresh failed: $e\n$st');
       }
+      unawaited(AppTelemetryService.reportInstallIfNeeded());
 
       if (kDebugMode) {
         debugPrint(

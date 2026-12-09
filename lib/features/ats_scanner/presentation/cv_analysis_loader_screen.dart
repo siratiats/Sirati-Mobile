@@ -84,11 +84,7 @@ class _CvAnalysisLoaderScreenState
           child = Scaffold(
             key: const ValueKey('analysis-loader-loading'),
             backgroundColor: context.sirati.pageBackground,
-            appBar: AppBar(
-              // Same as the result page it fades into.
-              backgroundColor: context.sirati.pageBackground,
-              elevation: 0,
-            ),
+            appBar: AppBar(),
             body: const Center(child: BrandedLoader()),
           );
         }

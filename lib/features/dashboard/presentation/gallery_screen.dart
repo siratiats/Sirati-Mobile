@@ -40,8 +40,11 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isEn = AppLocale.isEnglish(context);
 
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+
     return Scaffold(
-      appBar: AppBar(
+      extendBodyBehindAppBar: true,
+      appBar: GlassAppBar(
         title: const Text('Component Gallery (Debug)'),
         actions: [
           // Theme Switcher Toggle
@@ -68,7 +71,12 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          topInset + AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+        ),
         children: [
           _buildSectionHeader('1. Buttons (AppButton)', c.primary),
           Wrap(

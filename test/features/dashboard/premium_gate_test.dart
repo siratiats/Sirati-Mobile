@@ -36,6 +36,8 @@ Map<String, dynamic> planJson(
   bool isDefault = false,
   String? badgeEn,
   String? badgeAr,
+  Object? trialDays = 0,
+  bool includeTrialDays = true,
 }) =>
     {
       'key': key,
@@ -49,6 +51,7 @@ Map<String, dynamic> planJson(
       'badge_en': badgeEn,
       'is_default': isDefault,
       'currency': 'SAR',
+      if (includeTrialDays) 'trial_days': trialDays,
     };
 
 Map<String, dynamic> offerJson({
@@ -60,7 +63,7 @@ Map<String, dynamic> offerJson({
       'data': {
         'plans': plans ??
             [
-              planJson('monthly'),
+              planJson('monthly', trialDays: 0),
               planJson(
                 'semiannual',
                 months: 6,
@@ -69,8 +72,15 @@ Map<String, dynamic> offerJson({
                 isDefault: true,
                 badgeEn: 'Most popular',
                 badgeAr: 'الأكثر شيوعاً',
+                trialDays: 0,
               ),
-              planJson('annual', months: 12, price: 179, perMonth: 14.92),
+              planJson(
+                'annual',
+                months: 12,
+                price: 179,
+                perMonth: 14.92,
+                trialDays: trialDays,
+              ),
             ],
         'currency': 'SAR',
         'trial_days': trialDays,
@@ -471,6 +481,35 @@ void main() {
         );
       }
     });
+
+    test('per-plan trial_days defaults safely when absent or invalid', () {
+      final cases = <(Object?, bool, int)>[
+        (null, false, 0),
+        (null, true, 0),
+        (-30, true, 0),
+        (-1, true, 0),
+        (0, true, 0),
+        (1, true, 1),
+        (3, true, 3),
+        ('7', true, 7),
+        ('bad', true, 0),
+        (true, true, 0),
+      ];
+      final offer = SubscriptionOffer.fromJson(offerJson(plans: [
+        for (var i = 0; i < cases.length; i++)
+          planJson(
+            'p$i',
+            trialDays: cases[i].$1,
+            includeTrialDays: cases[i].$2,
+          ),
+      ]));
+      expect(offer.plans, hasLength(cases.length));
+      for (var i = 0; i < cases.length; i++) {
+        final expected = cases[i].$3;
+        expect(offer.plans[i].trialDays, expected, reason: 'case $i');
+        expect(offer.plans[i].hasTrial, expected > 0, reason: 'case $i');
+      }
+    });
   });
 
   test('formatPlanPrice round-trips cents with Latin digits', () {
@@ -762,14 +801,24 @@ void main() {
                 findsOneWidget);
           }
           await revealPhoneWidget(tester, find.byKey(PremiumGateScreen.buyKey));
-          expect(find.text(l.premiumGateStartTrial), findsOneWidget);
-          expect(find.text(l.premiumGateTrial(l.premiumGateTrialDays(3))),
-              findsOneWidget);
+          // Default selection is semiannual (trial_days: 0): direct subscribe CTA,
+          // no trial wording even if the store offer carries intro metadata.
+          expect(find.text(l.premiumGateSubscribe), findsOneWidget);
+          expect(find.text(l.premiumGateStartTrial), findsNothing);
+          expect(find.byKey(PremiumGateScreen.trialNoticeKey), findsNothing);
           await revealPhoneWidget(
               tester, find.byKey(PremiumGateScreen.termsKey));
           expect(find.byKey(PremiumGateScreen.restoreKey), findsOneWidget);
           expect(find.byKey(PremiumGateScreen.privacyKey), findsOneWidget);
           await inspectPhoneScreen(tester, '$label store');
+
+          // Selecting annual (trial_days: 3) enables trial CTA and notice.
+          await _tap(tester, find.byKey(PremiumGateScreen.planKey('annual')));
+          await revealPhoneWidget(tester, find.byKey(PremiumGateScreen.buyKey));
+          expect(find.text(l.premiumGateStartTrial), findsOneWidget);
+          expect(find.text(l.premiumGateTrial(l.premiumGateTrialDays(3))),
+              findsOneWidget);
+          await inspectPhoneScreen(tester, '$label store annual');
 
           // The spinner never settles while the store sheet is open.
           await revealPhoneWidget(tester, find.byKey(PremiumGateScreen.buyKey));
@@ -845,11 +894,125 @@ void main() {
           store: _FakeStore(offers: _storeOffers(withTrial: false)),
           screen: _fastScreen);
       final l = _l(tester);
+      // Even when selecting the annual plan (trial_days: 3), if the store does
+      // not confirm trial eligibility, no free trial is claimed.
+      await _tap(tester, find.byKey(PremiumGateScreen.planKey('annual')));
       await revealPhoneWidget(tester, find.byKey(PremiumGateScreen.buyKey));
       expect(find.text(l.premiumGateSubscribe), findsOneWidget);
       expect(find.text(l.premiumGateStartTrial), findsNothing);
-      expect(find.text(l.premiumGateTrial(l.premiumGateTrialDays(3))),
-          findsNothing);
+      expect(find.byKey(PremiumGateScreen.trialNoticeKey), findsNothing);
+      for (final planId in ['monthly', 'semiannual', 'annual']) {
+        expect(
+          find.byKey(PremiumGateScreen.trialBadgeKey(planId),
+              skipOffstage: false),
+          findsNothing,
+          reason: 'No trial badge when store does not confirm trial ($planId)',
+        );
+      }
+    });
+
+    testWidgets(
+        'trial copy toggles dynamically across plans and never appears on non-trial plans',
+        (tester) async {
+      await _pump(tester,
+          plans: _FakePlans([offerJson()]),
+          // Store metadata carries a trial on every plan; server trial_days
+          // must still suppress trial copy on monthly and semiannual.
+          store: _FakeStore(offers: _storeOffers(withTrial: true)),
+          screen: _fastScreen);
+      final l = _l(tester);
+
+      // Before tapping anything, only the annual card displays the trial pill.
+      await revealPhoneWidget(
+          tester, find.byKey(PremiumGateScreen.planKey('annual')));
+      expect(
+        find.descendant(
+          of: find.byKey(PremiumGateScreen.planKey('annual')),
+          matching: find.byKey(PremiumGateScreen.trialBadgeKey('annual')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(PremiumGateScreen.trialBadgeKey('annual')),
+          matching:
+              find.text(l.premiumGateTrialBadge(l.premiumGateTrialDays(3))),
+        ),
+        findsOneWidget,
+      );
+      for (final nonTrial in ['monthly', 'semiannual']) {
+        expect(
+          find.byKey(PremiumGateScreen.trialBadgeKey(nonTrial),
+              skipOffstage: false),
+          findsNothing,
+          reason: '$nonTrial has trial_days: 0',
+        );
+      }
+
+      // Default (semiannual, trial_days: 0): direct subscribe CTA, no trial.
+      await revealPhoneWidget(tester, find.byKey(PremiumGateScreen.buyKey));
+      expect(find.text(l.premiumGateSubscribe), findsOneWidget);
+      expect(find.text(l.premiumGateStartTrial), findsNothing);
+      expect(find.byKey(PremiumGateScreen.trialNoticeKey), findsNothing);
+      expect(
+        find.text(l.premiumGateRenewNotice(
+            'SAR semiannual.price', l.premiumGatePeriod(6))),
+        findsOneWidget,
+      );
+
+      // Switch to annual (trial_days: 3): trial CTA, notice, and trial renew copy.
+      await _tap(tester, find.byKey(PremiumGateScreen.planKey('annual')));
+      await revealPhoneWidget(tester, find.byKey(PremiumGateScreen.buyKey));
+      expect(find.text(l.premiumGateStartTrial), findsOneWidget);
+      expect(find.text(l.premiumGateSubscribe), findsNothing);
+      expect(find.byKey(PremiumGateScreen.trialNoticeKey), findsOneWidget);
+      expect(
+        find.text(l.premiumGateRenewNoticeTrial(
+            'SAR annual.price', l.premiumGatePeriodYear)),
+        findsOneWidget,
+      );
+
+      // Switch to monthly (trial_days: 0): reverts to direct subscribe CTA.
+      await _tap(tester, find.byKey(PremiumGateScreen.planKey('monthly')));
+      await revealPhoneWidget(tester, find.byKey(PremiumGateScreen.buyKey));
+      expect(find.text(l.premiumGateSubscribe), findsOneWidget);
+      expect(find.text(l.premiumGateStartTrial), findsNothing);
+      expect(find.byKey(PremiumGateScreen.trialNoticeKey), findsNothing);
+      expect(
+        find.text(l.premiumGateRenewNotice(
+            'SAR monthly.price', l.premiumGatePeriod(1))),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+        'reduced motion snaps dock CTA and trial notice without lingering animation',
+        (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await _pump(tester,
+          plans: _FakePlans([offerJson()]),
+          store: _FakeStore(offers: _storeOffers(withTrial: true)),
+          screen: _fastScreen);
+      final l = _l(tester);
+
+      await revealPhoneWidget(
+          tester, find.byKey(PremiumGateScreen.planKey('annual')));
+      await tester.tap(find.byKey(PremiumGateScreen.planKey('annual')));
+      await tester.pump();
+      expect(find.text(l.premiumGateStartTrial), findsOneWidget);
+      expect(find.text(l.premiumGateSubscribe), findsNothing);
+      expect(find.byKey(PremiumGateScreen.trialNoticeKey), findsOneWidget);
+
+      await revealPhoneWidget(
+          tester, find.byKey(PremiumGateScreen.planKey('monthly')));
+      await tester.tap(find.byKey(PremiumGateScreen.planKey('monthly')));
+      await tester.pump();
+      expect(find.text(l.premiumGateSubscribe), findsOneWidget);
+      expect(find.text(l.premiumGateStartTrial), findsNothing);
+      expect(find.byKey(PremiumGateScreen.trialNoticeKey), findsNothing);
     });
 
     // Literal copy (not recomputed from the code): the store's own unit is
@@ -879,6 +1042,7 @@ void main() {
             plans: _FakePlans([offerJson()]),
             store: _FakeStore(offers: _storeOffers(trial: trial)),
             screen: _fastScreen);
+        await _tap(tester, find.byKey(PremiumGateScreen.planKey('annual')));
         await revealPhoneWidget(tester, find.byKey(PremiumGateScreen.buyKey));
         expect(find.text(english), findsOneWidget);
       });
@@ -902,6 +1066,7 @@ void main() {
             store: _FakeStore(offers: _storeOffers(trial: trial)),
             language: 'ar',
             screen: _fastScreen);
+        await _tap(tester, find.byKey(PremiumGateScreen.planKey('annual')));
         await revealPhoneWidget(tester, find.byKey(PremiumGateScreen.buyKey));
         expect(find.text(arabic), findsOneWidget);
       });
@@ -1598,6 +1763,33 @@ void main() {
                   screen: store ? _fastScreen : const PremiumGateScreen());
               await tester.pumpAndSettle();
               expectFlatHero(tester, '$label $mode x$scale');
+              // Annual-only trial pill appears strictly on annual, never on
+              // monthly or semiannual, across EN/AR light/dark at 320x568.
+              await revealPhoneWidget(
+                  tester, find.byKey(PremiumGateScreen.planKey('annual')));
+              expect(
+                find.descendant(
+                  of: find.byKey(PremiumGateScreen.planKey('annual')),
+                  matching:
+                      find.byKey(PremiumGateScreen.trialBadgeKey('annual')),
+                ),
+                findsOneWidget,
+                reason: '$label $mode x$scale annual trial pill',
+              );
+              for (final nonTrial in ['monthly', 'semiannual']) {
+                expect(
+                  find.byKey(PremiumGateScreen.trialBadgeKey(nonTrial),
+                      skipOffstage: false),
+                  findsNothing,
+                  reason: '$label $mode x$scale $nonTrial has no trial pill',
+                );
+              }
+              if (store) {
+                await _tap(
+                    tester, find.byKey(PremiumGateScreen.planKey('annual')));
+                expect(find.byKey(PremiumGateScreen.trialNoticeKey),
+                    findsOneWidget);
+              }
               await inspectPhoneScreen(tester, '$label $mode x$scale');
               await walkCards(tester, '$label $mode x$scale');
             });
@@ -1606,4 +1798,91 @@ void main() {
       }
     }
   });
+
+  test('paywallTermsUrlFor returns Apple EULA on iOS and Siratie terms off iOS',
+      () {
+    expect(paywallTermsUrlFor(TargetPlatform.iOS), appleStandardEulaUrl);
+    expect(paywallTermsUrlFor(TargetPlatform.android), siratieTermsUrl);
+    for (final platform in TargetPlatform.values) {
+      if (platform == TargetPlatform.iOS) continue;
+      expect(paywallTermsUrlFor(platform), siratieTermsUrl,
+          reason: platform.name);
+    }
+  });
+
+  testWidgets(
+      'buy dock hides when offer or store catalog refreshes into an error',
+      (tester) async {
+    final plans = _FakePlans([offerJson(), StateError('plans refresh failed')]);
+    final store = _FakeStore();
+    await _pump(
+      tester,
+      plans: plans,
+      store: store,
+      screen: _fastScreen,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(PremiumGateScreen.buyKey), findsOneWidget);
+
+    // Refreshing storeCatalogProvider into an error must hide the stale dock.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PremiumGateScreen)),
+    );
+    store.offersError = StateError('store refresh failed');
+    container.invalidate(storeCatalogProvider);
+    await tester.pumpAndSettle();
+    expect(find.byKey(PremiumGateScreen.storeRetryKey), findsOneWidget);
+    expect(find.byKey(PremiumGateScreen.buyKey), findsNothing);
+
+    // Recover store catalog, then refresh subscriptionOfferProvider into error.
+    store.offersError = null;
+    container.invalidate(storeCatalogProvider);
+    await tester.pumpAndSettle();
+    expect(find.byKey(PremiumGateScreen.buyKey), findsOneWidget);
+
+    container.invalidate(subscriptionOfferProvider);
+    await tester.pumpAndSettle();
+    expect(find.byKey(PremiumGateScreen.retryKey), findsOneWidget);
+    expect(find.byKey(PremiumGateScreen.buyKey), findsNothing);
+  });
+
+  for (final scale in [1.5, 2.0]) {
+    testWidgets(
+        'footer clears buy dock above iPhone home indicator at ${scale}x scale',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await _pump(
+        tester,
+        keepView: true,
+        plans: _FakePlans([offerJson()]),
+        store: _FakeStore(),
+        screen: _fastScreen,
+      );
+      await tester.pumpAndSettle();
+
+      final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
+      scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+
+      final buyRect = tester.getRect(find.byKey(PremiumGateScreen.buyKey));
+      for (final key in [
+        PremiumGateScreen.restoreKey,
+        PremiumGateScreen.termsKey,
+        PremiumGateScreen.privacyKey,
+      ]) {
+        final rect = tester.getRect(find.byKey(key));
+        expect(
+          rect.bottom,
+          lessThan(buyRect.top),
+          reason: '$key obscured behind buyDock at ${scale}x scale',
+        );
+      }
+    });
+  }
 }

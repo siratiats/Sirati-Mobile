@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/core/utils/app_format.dart';
@@ -15,8 +16,11 @@ import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
+import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/loading/app_async_body.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/loading/async_value_snapshot.dart';
@@ -25,6 +29,15 @@ import 'package:sirati/shared/widgets/sirati_refresh_indicator.dart';
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
+
+  /// Key for the horizontally scrollable filter pill strip.
+  static const filterStripKey = ValueKey('notifications-filter-strip');
+
+  /// Key for the animated unread count badge in the app bar.
+  static const unreadBadgeKey = ValueKey('notifications-unread-badge');
+
+  /// Key for the frosted smart-alerts callout in the empty state.
+  static const emptyCalloutKey = ValueKey('notifications-empty-callout');
 
   Future<void> _refresh(WidgetRef ref) async {
     try {
@@ -78,6 +91,25 @@ class NotificationsScreen extends ConsumerWidget {
     }
   }
 
+  /// Marks a single notification read without navigating (e.g. swipe action).
+  Future<void> _markRead(
+    BuildContext context,
+    WidgetRef ref,
+    NotificationItem item,
+  ) async {
+    if (item.isRead) return;
+    final startGen = SessionCache.instance.generation;
+    final startUser = SessionCache.instance.user.value;
+    final ok =
+        await ref.read(notificationsInboxProvider.notifier).markRead(item);
+    if (!ok &&
+        SessionCache.instance.generation == startGen &&
+        SessionCache.instance.user.value == startUser &&
+        context.mounted) {
+      _reportFailure(context);
+    }
+  }
+
   /// Empty-inbox calls to action: same router as a push to [route].
   void _openRoute(BuildContext context, String route) {
     final handler = NotificationService.instance.onNotificationTap;
@@ -90,34 +122,90 @@ class NotificationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final english = AppLocale.isEnglish(context);
     final l10n = AppLocalizations.of(context);
+    final c = context.sirati;
+    final reduce = MotionSettings.reduce(context);
     final inbox = ref.watch(notificationsInboxProvider);
-    final hasUnread = inbox.value?.any((i) => !i.isRead) ?? false;
+    final unreadCount = inbox.value?.where((i) => !i.isRead).length ?? 0;
+    final hasUnread = unreadCount > 0;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
 
     // Grouped grey page: each date section is one white inset card.
     return GroupedSurface(
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.settingsNotificationsTitle),
+        extendBodyBehindAppBar: true,
+        appBar: GlassAppBar(
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  l10n.settingsNotificationsTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              MotionMorph(
+                morphKey: unreadCount,
+                child: unreadCount > 0
+                    ? Padding(
+                        key: NotificationsScreen.unreadBadgeKey,
+                        padding: const EdgeInsetsDirectional.only(
+                          start: AppSpacing.xs,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.primary,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            AppFormat.digits('$unreadCount', english: english),
+                            textDirection: TextDirection.ltr,
+                            style: AppTextStyles.labelMd(c).copyWith(
+                              color: c.onPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
           // Shown only when it can act: a greyed-out "Read all" over an empty
           // or fully read inbox is noise (and fails text contrast).
           actions: [
             AnimatedSwitcher(
-              duration: MotionSettings.reduce(context)
-                  ? Duration.zero
-                  : MotionDurations.fast,
+              duration: reduce ? Duration.zero : MotionDurations.fast,
               child: hasUnread
-                  ? TextButton(
-                      key: const ValueKey('notifications-read-all'),
-                      onPressed: () async {
-                        final ok = await ref
-                            .read(notificationsInboxProvider.notifier)
-                            .markAllRead();
-                        if (!ok && context.mounted) _reportFailure(context);
-                      },
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
+                  ? ConstrainedBox(
+                      key: const ValueKey('notifications-read-all-wrap'),
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: TextButton(
+                        key: const ValueKey('notifications-read-all'),
+                        onPressed: () async {
+                          if (!reduce) {
+                            unawaited(HapticFeedback.lightImpact());
+                          }
+                          final ok = await ref
+                              .read(notificationsInboxProvider.notifier)
+                              .markAllRead();
+                          if (!ok && context.mounted) _reportFailure(context);
+                        },
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          splashFactory:
+                              reduce ? NoSplash.splashFactory : null,
+                        ),
+                        child: Text(
+                          l10n.settingsNotificationsReadAll,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      child: Text(l10n.settingsNotificationsReadAll),
                     )
                   : const SizedBox.shrink(
                       key: ValueKey('notifications-read-all-empty'),
@@ -133,9 +221,14 @@ class NotificationsScreen extends ConsumerWidget {
           errorMessage: (error) => error is ApiException
               ? error.displayMessage
               : l10n.settingsNotificationsLoadFailed,
-          loading: const ListScreenSkeleton(
+          loading: ListScreenSkeleton(
             itemCount: 5,
-            padding: EdgeInsets.fromLTRB(AppSpacing.lg, 18, AppSpacing.lg, 32),
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              topInset + 18,
+              AppSpacing.lg,
+              32,
+            ),
           ),
           isEmpty: (items) => items.isEmpty,
           empty: SiratiRefreshIndicator(
@@ -150,11 +243,20 @@ class NotificationsScreen extends ConsumerWidget {
             items: items,
             onRefresh: () => _refresh(ref),
             onOpen: (item) => unawaited(_open(context, ref, item)),
+            onMarkRead: (item) => unawaited(_markRead(context, ref, item)),
           ),
         ),
       ),
     );
   }
+}
+
+/// Curated client-side filter pills for the notification inbox.
+enum NotificationInboxFilter {
+  all,
+  smartJobs,
+  cvsAndAts,
+  unread,
 }
 
 /// Grouped inbox: filter chips over date sections (today, yesterday, this
@@ -165,12 +267,16 @@ class NotificationInbox extends StatefulWidget {
     required this.items,
     required this.onRefresh,
     required this.onOpen,
+    this.onMarkRead,
     this.now,
   });
 
   final List<NotificationItem> items;
   final Future<void> Function() onRefresh;
   final ValueChanged<NotificationItem> onOpen;
+
+  /// Marks an unread row read (used by swipe-to-mark-read).
+  final ValueChanged<NotificationItem>? onMarkRead;
 
   /// Clock for the date sections; tests pin it.
   final DateTime? now;
@@ -180,52 +286,67 @@ class NotificationInbox extends StatefulWidget {
 }
 
 class _NotificationInboxState extends State<NotificationInbox> {
-  bool _unreadOnly = false;
-  NotificationCategory? _category;
+  NotificationInboxFilter _filter = NotificationInboxFilter.all;
 
-  void _select({bool unreadOnly = false, NotificationCategory? category}) {
-    setState(() {
-      _unreadOnly = unreadOnly;
-      _category = category;
-    });
+  void _select(NotificationInboxFilter next) {
+    if (_filter == next) return;
+    if (!MotionSettings.reduce(context)) {
+      unawaited(HapticFeedback.selectionClick());
+    }
+    setState(() => _filter = next);
   }
+
+  bool _matches(NotificationItem item) => switch (_filter) {
+        NotificationInboxFilter.all => true,
+        NotificationInboxFilter.smartJobs =>
+          item.category == NotificationCategory.jobs ||
+              item.matchPercent != null,
+        NotificationInboxFilter.cvsAndAts =>
+          item.category == NotificationCategory.cv ||
+              item.category == NotificationCategory.analysis,
+        NotificationInboxFilter.unread => !item.isRead,
+      };
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final english = AppLocale.isEnglish(context);
-    final present = {for (final item in widget.items) item.category};
-    // A category whose rows went away on refresh falls back to "All".
-    final category = present.contains(_category) ? _category : null;
+    final c = context.sirati;
+    final reduce = MotionSettings.reduce(context);
     final unread = widget.items.where((i) => !i.isRead).length;
     final visible = [
       for (final item in widget.items)
-        if ((!_unreadOnly || !item.isRead) &&
-            (category == null || item.category == category))
-          item,
+        if (_matches(item)) item,
     ];
     final groups = groupNotifications(visible, widget.now ?? DateTime.now());
 
     final chips = <Widget>[
       NotificationFilterChip(
+        key: const ValueKey('notifications-filter-all'),
         label: l10n.settingsNotificationsFilterAll,
         count:
             unread == 0 ? null : AppFormat.digits('$unread', english: english),
-        selected: !_unreadOnly && category == null,
-        onTap: _select,
+        selected: _filter == NotificationInboxFilter.all,
+        onTap: () => _select(NotificationInboxFilter.all),
       ),
       NotificationFilterChip(
-        label: l10n.settingsNotificationsUnread,
-        selected: _unreadOnly,
-        onTap: () => _select(unreadOnly: true),
+        key: const ValueKey('notifications-filter-smart-jobs'),
+        label: english ? 'Smart Jobs' : 'وظائف ذكية',
+        selected: _filter == NotificationInboxFilter.smartJobs,
+        onTap: () => _select(NotificationInboxFilter.smartJobs),
       ),
-      for (final c in NotificationCategory.values)
-        if (present.contains(c))
-          NotificationFilterChip(
-            label: notificationCategoryLabel(l10n, c),
-            selected: category == c,
-            onTap: () => _select(category: c),
-          ),
+      NotificationFilterChip(
+        key: const ValueKey('notifications-filter-cvs-ats'),
+        label: english ? 'CVs & ATS' : 'سيري و ATS',
+        selected: _filter == NotificationInboxFilter.cvsAndAts,
+        onTap: () => _select(NotificationInboxFilter.cvsAndAts),
+      ),
+      NotificationFilterChip(
+        key: const ValueKey('notifications-filter-unread'),
+        label: l10n.settingsNotificationsUnread,
+        selected: _filter == NotificationInboxFilter.unread,
+        onTap: () => _select(NotificationInboxFilter.unread),
+      ),
     ];
     // The inbox always sits on the grey grouped page, so its section cards
     // take the grouped (white) fill wherever it is hosted.
@@ -238,9 +359,14 @@ class _NotificationInboxState extends State<NotificationInbox> {
           slivers: [
             SliverToBoxAdapter(
               child: SingleChildScrollView(
+                key: NotificationsScreen.filterStripKey,
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm,
-                    AppSpacing.lg, AppSpacing.xxs),
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  MediaQuery.paddingOf(context).top + AppSpacing.sm,
+                  AppSpacing.lg,
+                  AppSpacing.xxs,
+                ),
                 child: Row(
                   children: [
                     for (var i = 0; i < chips.length; i++) ...[
@@ -253,7 +379,7 @@ class _NotificationInboxState extends State<NotificationInbox> {
             ),
             SliverToBoxAdapter(
               child: MotionStateSwitcher(
-                stateKey: '$_unreadOnly-${category?.name ?? 'all'}',
+                stateKey: _filter.name,
                 child: groups.isEmpty
                     ? Padding(
                         padding: const EdgeInsets.all(AppSpacing.xxl),
@@ -282,21 +408,12 @@ class _NotificationInboxState extends State<NotificationInbox> {
                                   for (var index = 0;
                                       index < group.items.length;
                                       index++)
-                                    // Keyed by the notification, so a refresh
-                                    // that adds rows never moves a row's dot or
-                                    // reveal onto another item.
-                                    MotionReveal(
-                                      key: ValueKey(
-                                          'notification-${group.items[index].id}'),
-                                      order: index.clamp(0, 5),
-                                      child: NotificationCard(
-                                        key: ValueKey(
-                                            'notification-card-${group.items[index].id}'),
-                                        item: group.items[index],
-                                        order: index,
-                                        onTap: () =>
-                                            widget.onOpen(group.items[index]),
-                                      ),
+                                    _buildRow(
+                                      item: group.items[index],
+                                      index: index,
+                                      c: c,
+                                      english: english,
+                                      reduce: reduce,
                                     ),
                                 ],
                               ),
@@ -310,6 +427,71 @@ class _NotificationInboxState extends State<NotificationInbox> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildRow({
+    required NotificationItem item,
+    required int index,
+    required SiratiColors c,
+    required bool english,
+    required bool reduce,
+  }) {
+    final rowId = item.id ?? index;
+    Widget child = NotificationCard(
+      key: ValueKey('notification-card-$rowId'),
+      item: item,
+      order: index,
+      onTap: () => widget.onOpen(item),
+    );
+    final markRead = widget.onMarkRead;
+    if (!item.isRead && markRead != null) {
+      child = Dismissible(
+        key: ValueKey('notification-swipe-$rowId'),
+        direction: DismissDirection.startToEnd,
+        movementDuration: reduce ? Duration.zero : MotionDurations.medium,
+        resizeDuration: reduce ? Duration.zero : MotionDurations.fast,
+        confirmDismiss: (_) async {
+          if (!reduce) {
+            unawaited(HapticFeedback.selectionClick());
+          }
+          markRead(item);
+          return false;
+        },
+        background: Container(
+          color: c.primaryLight,
+          alignment: AlignmentDirectional.centerStart,
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppSpacing.lg,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.mark_email_read_outlined,
+                size: 20,
+                color: c.primaryInk,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                english ? 'Mark as read' : 'تحديد كمقروء',
+                style: AppTextStyles.labelMd(c).copyWith(
+                  color: c.primaryInk,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        child: child,
+      );
+    }
+    // Keyed by the notification, so a refresh that adds rows never moves a
+    // row's dot or reveal onto another item.
+    return MotionReveal(
+      key: ValueKey('notification-$rowId'),
+      order: index.clamp(0, 5),
+      child: child,
     );
   }
 }
@@ -350,64 +532,68 @@ class NotificationFilterChip extends StatelessWidget {
     final c = context.sirati;
     final reduce = MotionSettings.reduce(context);
     const shape = StadiumBorder();
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: AppTouchTarget.min),
-        child: Center(
-          widthFactor: 1,
-          child: AnimatedContainer(
-            duration: reduce ? Duration.zero : MotionDurations.fast,
-            curve: MotionCurves.state,
-            decoration: BoxDecoration(
-              color: selected ? c.primary : c.groupedCard,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: selected ? c.primary : c.borderStrong),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              shape: shape,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onTap,
-                customBorder: shape,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md, vertical: AppSpacing.xs),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        style: AppTextStyles.labelMd(c).copyWith(
-                          color: selected ? c.onPrimary : c.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (count != null) ...[
-                        const SizedBox(width: 6),
-                        AnimatedContainer(
-                          duration:
-                              reduce ? Duration.zero : MotionDurations.fast,
-                          curve: MotionCurves.state,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          constraints: const BoxConstraints(minWidth: 20),
-                          decoration: BoxDecoration(
-                            color: selected ? c.onPrimary : c.primary,
-                            borderRadius: BorderRadius.circular(10),
+    return PressScale(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppTouchTarget.min),
+          child: Center(
+            widthFactor: 1,
+            child: AnimatedContainer(
+              duration: reduce ? Duration.zero : MotionDurations.fast,
+              curve: MotionCurves.expoOut,
+              decoration: BoxDecoration(
+                color: selected ? c.primary : c.groupedCard,
+                borderRadius: BorderRadius.circular(999),
+                border:
+                    Border.all(color: selected ? c.primary : c.borderStrong),
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                shape: shape,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  customBorder: shape,
+                  splashFactory: reduce ? NoSplash.splashFactory : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          label,
+                          style: AppTextStyles.labelMd(c).copyWith(
+                            color: selected ? c.onPrimary : c.textPrimary,
+                            fontWeight: FontWeight.w600,
                           ),
-                          child: Text(
-                            count!,
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.labelMd(c).copyWith(
-                              color: selected ? c.primary : c.onPrimary,
-                              fontWeight: FontWeight.w700,
+                        ),
+                        if (count != null) ...[
+                          const SizedBox(width: 6),
+                          AnimatedContainer(
+                            duration:
+                                reduce ? Duration.zero : MotionDurations.fast,
+                            curve: MotionCurves.expoOut,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            constraints: const BoxConstraints(minWidth: 20),
+                            decoration: BoxDecoration(
+                              color: selected ? c.onPrimary : c.primary,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              count!,
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.labelMd(c).copyWith(
+                                color: selected ? c.primary : c.onPrimary,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -467,7 +653,14 @@ class NotificationGroupHeader extends StatelessWidget {
               ),
             ),
           ),
-          Text(meta, style: style),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              meta,
+              textAlign: TextAlign.end,
+              style: style,
+            ),
+          ),
         ],
       ),
     );
@@ -569,9 +762,10 @@ class NotificationCard extends StatelessWidget {
         english: english);
     final tile = notificationTileStyle(item, c);
     final unread = !item.isRead;
+    final isSmartJob = item.matchPercent != null;
     final grouped = AppListSection.contains(context);
 
-    final row = Padding(
+    Widget row = Padding(
       padding: const EdgeInsetsDirectional.symmetric(
         horizontal: AppListSection.rowPadding,
         vertical: AppSpacing.sm,
@@ -614,6 +808,31 @@ class NotificationCard extends StatelessWidget {
                       label: l10n.settingsNotificationsUnread,
                       color: c.primaryInk,
                     ),
+                    if (isSmartJob) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        key: ValueKey('notification-match-${item.id}'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.successLight,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          AppFormat.digits(
+                            '${item.matchPercent}%',
+                            english: english,
+                          ),
+                          textDirection: TextDirection.ltr,
+                          style: AppTextStyles.labelMd(c).copyWith(
+                            color: c.onSuccessContainer,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (item.opensSomething) ...[
                       const SizedBox(width: 6),
                       DirectionalIcon(
@@ -634,17 +853,26 @@ class NotificationCard extends StatelessWidget {
                     style: AppTextStyles.bodySm(c),
                   ),
                 ],
-                if (time.isNotEmpty || _showsViewCv) ...[
+                if (time.isNotEmpty || _showsViewCv || isSmartJob) ...[
                   const SizedBox(height: AppSpacing.xs),
-                  Row(
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    alignment: WrapAlignment.spaceBetween,
                     children: [
-                      Expanded(
-                        child: Text(
+                      if (time.isNotEmpty)
+                        Text(
                           time,
                           style: AppTextStyles.labelMd(c)
                               .copyWith(color: c.textSecondary),
                         ),
-                      ),
+                      if (isSmartJob)
+                        _SmartJobTailorPill(
+                          key: ValueKey('notification-tailor-${item.id}'),
+                          label: english ? 'Tailor CV' : 'فصّل سيرتي',
+                          onTap: onTap,
+                        ),
                       if (_showsViewCv)
                         FilledButton.icon(
                           onPressed: onTap,
@@ -669,6 +897,18 @@ class NotificationCard extends StatelessWidget {
         ],
       ),
     );
+
+    if (isSmartJob) {
+      row = DecoratedBox(
+        key: ValueKey('notification-smart-accent-${item.id}'),
+        decoration: BoxDecoration(
+          border: BorderDirectional(
+            start: BorderSide(color: c.onSuccessContainer, width: 3),
+          ),
+        ),
+        child: row,
+      );
+    }
 
     // The press darkens the white card the row sits on, as AppContrast
     // checks every ink against.
@@ -703,10 +943,79 @@ class NotificationCard extends StatelessWidget {
       !item.isRead && item.type == 'cv_ready' && item.opensSomething;
 }
 
+/// Compact action pill on smart job match notifications.
+class _SmartJobTailorPill extends StatelessWidget {
+  const _SmartJobTailorPill({
+    super.key,
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final reduce = MotionSettings.reduce(context);
+    const shape = StadiumBorder();
+    return PressScale(
+      child: Semantics(
+        button: true,
+        label: label,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppTouchTarget.min),
+          child: Center(
+            widthFactor: 1,
+            child: Material(
+              color: c.primaryLight,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                customBorder: shape,
+                splashFactory: reduce ? NoSplash.splashFactory : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm + 2,
+                    vertical: AppSpacing.xs,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.auto_fix_high_rounded,
+                        size: 16,
+                        color: c.primaryInk,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.labelMd(c).copyWith(
+                            color: c.primaryInk,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Inbox with no notifications at all: the shared empty state (what will
-/// arrive here, and the scan action), a grouped card of sample rows, then
-/// the second action. [onRoute] opens an in-app route through the push
-/// router; without one the buttons are hidden.
+/// arrive here, and the scan action), a frosted smart-alerts callout, a
+/// grouped card of sample rows, then the second action. [onRoute] opens an
+/// in-app route through the push router; without one the buttons are hidden.
 class NotificationsEmptyState extends StatelessWidget {
   const NotificationsEmptyState({super.key, required this.onRoute});
 
@@ -737,8 +1046,12 @@ class NotificationsEmptyState extends StatelessWidget {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg, AppSpacing.xl, AppSpacing.lg, AppSpacing.xxl),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        MediaQuery.paddingOf(context).top + AppSpacing.xl,
+        AppSpacing.lg,
+        AppSpacing.xxl,
+      ),
       children: [
         AppEmptyState(
           icon: Icons.notifications_none_rounded,
@@ -748,6 +1061,56 @@ class NotificationsEmptyState extends StatelessWidget {
           actionIcon: Icons.document_scanner_outlined,
           onAction: open == null ? null : () => open('cv-analysis'),
           scrollable: false,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        GlassSurface(
+          key: NotificationsScreen.emptyCalloutKey,
+          borderRadius: AppRadius.cardAll,
+          elevated: false,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: NotificationCard.iconBox,
+                  height: NotificationCard.iconBox,
+                  decoration: BoxDecoration(
+                    color: c.primaryLight,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: LivelyIcon(
+                    Icons.notifications_active_outlined,
+                    size: 20,
+                    color: c.primaryInk,
+                    life: IconLife.ring,
+                    plays: 1,
+                  ),
+                ),
+                const SizedBox(width: AppListTileMetrics.gap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.notificationsSmartSaudiTitle,
+                        style: AppTextStyles.titleSm(c).copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.notificationsSmartSaudiBody,
+                        style: AppTextStyles.bodySm(c).copyWith(
+                          color: c.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: AppSpacing.xl),
         AppListSection(
@@ -894,6 +1257,8 @@ class _NotificationUnreadDotState extends State<NotificationUnreadDot>
 
   @override
   Widget build(BuildContext context) {
+    final reduce = MotionSettings.reduce(context);
+    final dotDuration = reduce ? Duration.zero : MotionDurations.fast;
     final dot = AnimatedBuilder(
       animation: _shown,
       builder: (context, child) {
@@ -910,11 +1275,23 @@ class _NotificationUnreadDotState extends State<NotificationUnreadDot>
           ),
         );
       },
-      child: Container(
-        width: 8,
-        height: 8,
-        margin: const EdgeInsetsDirectional.only(start: AppSpacing.xs, top: 6),
-        decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+      child: AnimatedScale(
+        scale: widget.unread ? 1.0 : 0.0,
+        duration: dotDuration,
+        curve: MotionCurves.expoOut,
+        child: AnimatedOpacity(
+          opacity: widget.unread ? 1.0 : 0.0,
+          duration: dotDuration,
+          curve: MotionCurves.expoOut,
+          child: Container(
+            width: 8,
+            height: 8,
+            margin:
+                const EdgeInsetsDirectional.only(start: AppSpacing.xs, top: 6),
+            decoration:
+                BoxDecoration(color: widget.color, shape: BoxShape.circle),
+          ),
+        ),
       ),
     );
     // Only an unread item says "unread" to screen readers.

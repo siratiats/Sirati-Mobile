@@ -11,6 +11,7 @@ import 'package:sirati/shared/widgets/components/glass_surface.dart';
 List<Color> paintedBackgroundsOf(Element element) {
   var layers = <Color>[];
   var opaque = false;
+  Color? lastPhysicalColor;
   element.visitAncestorElements((ancestor) {
     final widget = ancestor.widget;
     List<Color> candidates = [];
@@ -29,10 +30,16 @@ List<Color> paintedBackgroundsOf(Element element) {
       candidates = [widget.color];
     } else if (widget is PhysicalModel) {
       candidates = [widget.color];
+      lastPhysicalColor = widget.color;
     } else if (widget is PhysicalShape) {
       candidates = [widget.color];
+      lastPhysicalColor = widget.color;
     } else if (widget is Material && widget.type != MaterialType.transparency) {
-      if (widget.color != null) {
+      if (widget.color != null && widget.color == lastPhysicalColor) {
+        // Material paints its color via its inner PhysicalModel/PhysicalShape;
+        // do not blend a translucent Material color twice.
+        lastPhysicalColor = null;
+      } else if (widget.color != null) {
         candidates = [widget.color!];
       }
     } else if (widget is ButtonStyleButton) {

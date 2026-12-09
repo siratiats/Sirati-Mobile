@@ -181,14 +181,15 @@ void main() {
             language: language, dark: dark, draft: _draftAt(language, 2));
         final c = _colors(tester);
 
-        // The page is the grouped page, and the header has no band of its
-        // own: the first opaque paint under the step status is the page.
+        // The page is the grouped page, and the header sits inside a frosted
+        // GlassSurface card with a subtle hairline border (not elevated).
         expect(_pageColor(tester), c.groupedBackground);
-        expect(
-          paintedBackgroundsOf(
-              tester.element(find.byKey(WizardHeader.statusKey))),
-          [c.groupedBackground],
-        );
+        final headerGlass = find.byKey(WizardHeader.glassKey);
+        expect(tester.widget(headerGlass), isA<GlassSurface>());
+        final headerSurface = tester.widget<GlassSurface>(headerGlass);
+        expect(headerSurface.elevated, isFalse);
+        expect(headerSurface.showBorder, isTrue);
+        expect(headerSurface.borderRadius, AppRadius.cardAll);
 
         // Draft banner: a borderless card in the grouped card fill, and its
         // grey "Start fresh" capsule differs from the card it sits on.
@@ -206,10 +207,16 @@ void main() {
         expect(startFresh.shape, isA<StadiumBorder>());
         expect((startFresh.shape! as StadiumBorder).side, BorderSide.none);
 
-        // Footer: a glass bar holding the Next capsule.
+        // Footer: a floating frosted glass dock holding the Next capsule.
         final glass = find.byKey(WizardFooter.glassKey);
         expect(tester.widget(glass), isA<GlassSurface>());
-        expect(tester.widget<GlassSurface>(glass).elevated, isFalse);
+        final footerSurface = tester.widget<GlassSurface>(glass);
+        expect(footerSurface.elevated, isTrue);
+        expect(footerSurface.showBorder, isTrue);
+        expect(
+          footerSurface.borderRadius,
+          const BorderRadius.vertical(top: Radius.circular(20)),
+        );
         final next =
             find.descendant(of: glass, matching: find.byType(ElevatedButton));
         final nextMaterial = _buttonMaterial(tester, next.last);

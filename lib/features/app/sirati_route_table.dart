@@ -25,6 +25,7 @@ import 'package:sirati/features/dashboard/presentation/not_found_screen.dart';
 import 'package:sirati/features/dashboard/presentation/premium_gate_screen.dart';
 import 'package:sirati/features/dashboard/presentation/splash_screen.dart';
 import 'package:sirati/features/job_match/presentation/job_match_screen.dart';
+import 'package:sirati/features/jobs/presentation/job_news_loader_screen.dart';
 import 'package:sirati/features/settings/presentation/deleted_account_cleanup_screen.dart';
 import 'package:sirati/features/settings/presentation/notifications_screen.dart';
 import 'package:sirati/features/settings/presentation/privacy_policy_screen.dart';
@@ -83,7 +84,8 @@ const _openToGuests = {
 bool routeOpenToGuests(ParsedRoute parsed) =>
     _openToGuests.contains(parsed.name) ||
     (parsed.name.startsWith(AppRoutes.educationItemPrefix) &&
-        parsed.id != null);
+        parsed.id != null) ||
+    (parsed.name.startsWith(AppRoutes.jobNewsItemPrefix) && parsed.id != null);
 
 /// For a guest, an account-only route opens the sign-in invitation instead
 /// of a screen that would fail with a 401.
@@ -174,6 +176,13 @@ Widget _widgetFor(ParsedRoute parsed) {
   if (parsed.name.startsWith(AppRoutes.educationItemPrefix) &&
       parsed.id != null) {
     return EducationDetailScreen(id: parsed.id, fallback: const {});
+  }
+  if (parsed.name.startsWith(AppRoutes.jobNewsItemPrefix) &&
+      parsed.id != null) {
+    return JobNewsLoaderScreen(
+      jobId: parsed.id!,
+      emphasizeTailorCv: parsed.queryParameters['action'] == 'match',
+    );
   }
   return const NotFoundScreen();
 }

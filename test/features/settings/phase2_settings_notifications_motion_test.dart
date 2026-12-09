@@ -87,7 +87,7 @@ void main() {
     });
   });
 
-  group('ThemeModeSelector MotionSegmentedPill', () {
+  group('ThemeModeSelector tactile segmented pill', () {
     for (final locale in [const Locale('en'), const Locale('ar')]) {
       testWidgets('orders segments by reading direction ($locale)',
           (tester) async {
@@ -108,12 +108,18 @@ void main() {
         final l10n = AppLocalizations.of(
           tester.element(find.byType(ThemeModeSelector)),
         );
-        expect(find.byType(MotionSegmentedPill<ThemeMode>), findsOneWidget);
+        expect(find.byType(ThemeModeSelector), findsOneWidget);
+        expect(find.byType(AnimatedContainer), findsNWidgets(3));
+        expect(find.byType(MotionMorph), findsNWidgets(3));
+        expect(find.byType(PressScale), findsNWidgets(3));
+        final lightX = tester.getCenter(find.text(l10n.themeLight)).dx;
         final sysX = tester.getCenter(find.text(l10n.themeSystem)).dx;
         final darkX = tester.getCenter(find.text(l10n.themeDark)).dx;
         if (locale.languageCode == 'ar') {
+          expect(lightX, greaterThan(sysX));
           expect(sysX, greaterThan(darkX));
         } else {
+          expect(lightX, lessThan(sysX));
           expect(sysX, lessThan(darkX));
         }
 

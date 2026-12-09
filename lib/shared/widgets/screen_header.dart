@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/rolling_number.dart';
 
@@ -155,23 +156,22 @@ class NotificationBellButton extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Material(
-              color: context.sirati.surface,
-              shape: const CircleBorder(),
-              child: InkWell(
-                onTap: onTap,
-                customBorder: const CircleBorder(),
-                child: Container(
-                  width: AppTouchTarget.min,
-                  height: AppTouchTarget.min,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: context.sirati.border),
-                  ),
-                  child: Icon(
-                    Icons.notifications_none_rounded,
-                    color: context.sirati.textPrimary,
-                    size: 21,
+            PressScale(
+              child: GlassSurface(
+                borderRadius: BorderRadius.circular(999),
+                elevated: false,
+                showBorder: true,
+                child: InkWell(
+                  onTap: onTap,
+                  customBorder: const CircleBorder(),
+                  child: SizedBox(
+                    width: AppTouchTarget.min,
+                    height: AppTouchTarget.min,
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      color: context.sirati.textPrimary,
+                      size: 21,
+                    ),
                   ),
                 ),
               ),

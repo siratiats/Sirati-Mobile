@@ -219,7 +219,11 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           key: _formKey,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xxl),
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.xxl,
+            ),
             children: [
               Material(
                 color: c.errorLight,

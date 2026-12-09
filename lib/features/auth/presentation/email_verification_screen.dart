@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +30,11 @@ import 'package:sirati/shared/widgets/success_beat.dart';
 class EmailVerificationScreen extends ConsumerStatefulWidget {
   const EmailVerificationScreen({super.key, required this.email});
 
+  static const resendMorphKey = ValueKey('otp-resend-morph');
+
+  static ValueKey<String> errorShakeKey(int trigger) =>
+      ValueKey('otp-error-shake-$trigger');
+
   final String email;
 
   @override
@@ -47,6 +53,8 @@ class _EmailVerificationScreenState
   bool _submitted = false;
   bool _verified = false;
   int _resendCooldown = 0;
+  int _previousCodeLength = 0;
+  int _errorShakeTrigger = 0;
   Timer? _cooldownTimer;
 
   @override
@@ -87,6 +95,7 @@ class _EmailVerificationScreenState
     final l10n = AppLocalizations.of(context);
     setState(() => _submitted = true);
     if (!validateAndReveal(_formKey)) {
+      setState(() => _errorShakeTrigger++);
       unawaited(HapticFeedback.selectionClick());
       return;
     }
@@ -106,6 +115,8 @@ class _EmailVerificationScreenState
       AppRouter.openAfterAuth(context);
     } on ApiException catch (exception) {
       if (mounted) {
+        setState(() => _errorShakeTrigger++);
+        unawaited(HapticFeedback.selectionClick());
         AppSnackBar.fromException(
           context,
           exception,
@@ -115,6 +126,8 @@ class _EmailVerificationScreenState
       }
     } catch (_) {
       if (mounted) {
+        setState(() => _errorShakeTrigger++);
+        unawaited(HapticFeedback.selectionClick());
         AppSnackBar.error(
           context,
           l10n.authVerifyUnexpectedError,
@@ -296,48 +309,69 @@ class _EmailVerificationScreenState
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                ValueListenableBuilder<TextEditingValue>(
-                                  valueListenable: _codeController,
-                                  builder: (context, value, _) =>
-                                      _OtpProgressDots(
-                                    filledCount: value.text.trim().length,
+                                _OtpErrorShake(
+                                  trigger: _errorShakeTrigger,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      ValueListenableBuilder<TextEditingValue>(
+                                        valueListenable: _codeController,
+                                        builder: (context, value, _) =>
+                                            _OtpProgressDots(
+                                          filledCount:
+                                              value.text.trim().length,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      AppTextFormField(
+                                        controller: _codeController,
+                                        autovalidateMode: _submitted
+                                            ? AutovalidateMode.onUserInteraction
+                                            : AutovalidateMode.disabled,
+                                        keyboardType: TextInputType.number,
+                                        textDirection: TextDirection.ltr,
+                                        textAlign: TextAlign.center,
+                                        textInputAction: TextInputAction.done,
+                                        onFieldSubmitted: (_) =>
+                                            unawaited(_verify()),
+                                        // Submit as soon as the full code is in (typed,
+                                        // pasted, or autofilled).
+                                        onChanged: (value) {
+                                          final length = value.trim().length;
+                                          if (length > _previousCodeLength &&
+                                              !MotionSettings.reduce(context)) {
+                                            unawaited(
+                                              HapticFeedback.selectionClick(),
+                                            );
+                                          }
+                                          _previousCodeLength = length;
+                                          if (length == 6) {
+                                            unawaited(_verify());
+                                          }
+                                        },
+                                        maxLength: 6,
+                                        hintText: '••••••',
+                                        autofillHints: const [
+                                          AutofillHints.oneTimeCode
+                                        ],
+                                        // Accepts codes typed on Arabic keyboards (٠-٩), unlike digitsOnly.
+                                        inputFormatters: const [
+                                          LatinDigitsInputFormatter(
+                                              maxLength: 6)
+                                        ],
+                                        prefixIcon:
+                                            const Icon(Icons.pin_outlined),
+                                        validator: (value) {
+                                          final code = value?.trim() ?? '';
+                                          if (code.length != 6) {
+                                            return l10n.authCodeRequired;
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                const SizedBox(height: 10),
-                                AppTextFormField(
-                                  controller: _codeController,
-                                  autovalidateMode: _submitted
-                                      ? AutovalidateMode.onUserInteraction
-                                      : AutovalidateMode.disabled,
-                                  keyboardType: TextInputType.number,
-                                  textDirection: TextDirection.ltr,
-                                  textAlign: TextAlign.center,
-                                  textInputAction: TextInputAction.done,
-                                  onFieldSubmitted: (_) => unawaited(_verify()),
-                                  // Submit as soon as the full code is in (typed,
-                                  // pasted, or autofilled).
-                                  onChanged: (value) {
-                                    if (value.length == 6) {
-                                      unawaited(_verify());
-                                    }
-                                  },
-                                  maxLength: 6,
-                                  hintText: '••••••',
-                                  autofillHints: const [
-                                    AutofillHints.oneTimeCode
-                                  ],
-                                  // Accepts codes typed on Arabic keyboards (٠-٩), unlike digitsOnly.
-                                  inputFormatters: const [
-                                    LatinDigitsInputFormatter(maxLength: 6)
-                                  ],
-                                  prefixIcon: const Icon(Icons.pin_outlined),
-                                  validator: (value) {
-                                    final code = value?.trim() ?? '';
-                                    if (code.length != 6) {
-                                      return l10n.authCodeRequired;
-                                    }
-                                    return null;
-                                  },
                                 ),
                               ],
                             ),
@@ -368,13 +402,24 @@ class _EmailVerificationScreenState
                                         (_resendCooldown > 0 || _isResending)
                                             ? null
                                             : () => unawaited(_resend()),
-                                    child: Text(
-                                      _isResending
-                                          ? l10n.authSending
+                                    child: MotionMorph(
+                                      key: EmailVerificationScreen
+                                          .resendMorphKey,
+                                      morphKey: _isResending
+                                          ? 'sending'
                                           : _resendCooldown > 0
-                                              ? l10n.authResendCodeIn(
-                                                  _resendCooldown)
-                                              : l10n.authResendCode,
+                                              ? 'cooldown'
+                                              : 'ready',
+                                      pop: false,
+                                      child: Text(
+                                        _isResending
+                                            ? l10n.authSending
+                                            : _resendCooldown > 0
+                                                ? l10n.authResendCodeIn(
+                                                    _resendCooldown)
+                                                : l10n.authResendCode,
+                                        textAlign: TextAlign.center,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -427,24 +472,61 @@ class _OtpProgressDots extends StatelessWidget {
           children: List.generate(6, (i) {
             final filled = i < count;
             final active = i == count && count < 6;
-            return AnimatedContainer(
+            return AnimatedScale(
+              scale: reduce ? 1.0 : (filled ? 1.0 : (active ? 0.96 : 0.85)),
               duration: duration,
-              curve: MotionCurves.state,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              width: filled ? 12 : (active ? 10 : 8),
-              height: 8,
-              decoration: BoxDecoration(
-                color: filled
-                    ? c.primary
-                    : (active ? c.primaryLight : c.borderStrong),
-                borderRadius: BorderRadius.circular(999),
-                border:
-                    active ? Border.all(color: c.primaryInk, width: 1.2) : null,
+              curve: MotionCurves.pop,
+              child: AnimatedContainer(
+                duration: duration,
+                curve: MotionCurves.state,
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                width: filled ? 12 : (active ? 10 : 8),
+                height: 8,
+                decoration: BoxDecoration(
+                  color: filled
+                      ? c.primary
+                      : (active ? c.primaryLight : c.borderStrong),
+                  borderRadius: BorderRadius.circular(999),
+                  border: active
+                      ? Border.all(color: c.primaryInk, width: 1.2)
+                      : null,
+                ),
               ),
             );
           }),
         ),
       ),
+    );
+  }
+}
+
+/// Gentle horizontal shake on invalid OTP code errors; snaps cleanly under
+/// [MotionSettings.reduce].
+class _OtpErrorShake extends StatelessWidget {
+  const _OtpErrorShake({
+    required this.trigger,
+    required this.child,
+  });
+
+  final int trigger;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MotionSettings.reduce(context) || trigger == 0) {
+      return child;
+    }
+    return TweenAnimationBuilder<double>(
+      key: EmailVerificationScreen.errorShakeKey(trigger),
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: MotionDurations.shake,
+      builder: (context, t, child) {
+        final dx = (t == 0 || t == 1)
+            ? 0.0
+            : ErrorShake.amplitude * math.sin(2 * 2 * math.pi * t) * (1 - t);
+        return Transform.translate(offset: Offset(dx, 0), child: child);
+      },
+      child: child,
     );
   }
 }

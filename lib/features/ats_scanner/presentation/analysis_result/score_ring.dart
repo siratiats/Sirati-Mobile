@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -198,7 +199,16 @@ class AnimatedScoreRingState extends State<AnimatedScoreRing>
     }
     if (!_landed && land > 0) {
       _landed = true;
-      HapticFeedback.lightImpact();
+      if (!MotionSettings.reduce(context)) {
+        final s = widget.score;
+        if (s >= 80) {
+          unawaited(HapticFeedback.heavyImpact());
+        } else if (s >= 60) {
+          unawaited(HapticFeedback.mediumImpact());
+        } else {
+          unawaited(HapticFeedback.lightImpact());
+        }
+      }
     }
   }
 
@@ -464,18 +474,32 @@ class ScoreRingPainter extends CustomPainter {
             ..color = color.withValues(alpha: .35)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
         )
-        ..drawCircle(end, stroke * .45, Paint()..color = color);
+        ..drawCircle(end, stroke * .45, Paint()..color = color)
+        ..drawCircle(
+          end + const Offset(-1, -1),
+          stroke * .2,
+          Paint()..color = Colors.white.withValues(alpha: .72), // ignore: hardcoded_color -- optical specular highlight on score arc
+        );
     }
     if (land > 0) {
       final pulse = Curves.easeOut.transform(land);
-      canvas.drawCircle(
-        center,
-        radius + stroke / 2 + 16 * pulse,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4 * (1 - pulse) + .5
-          ..color = color.withValues(alpha: .45 * (1 - pulse)),
-      );
+      canvas
+        ..drawCircle(
+          center,
+          radius + stroke / 2 + 16 * pulse,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4 * (1 - pulse) + .5
+            ..color = color.withValues(alpha: .45 * (1 - pulse)),
+        )
+        ..drawCircle(
+          center,
+          radius + 6 * pulse,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5 * (1 - pulse)
+            ..color = Colors.white.withValues(alpha: .35 * (1 - pulse)), // ignore: hardcoded_color -- optical specular highlight on score ring pulse
+        );
     }
   }
 

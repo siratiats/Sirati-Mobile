@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
@@ -10,7 +13,7 @@ enum PasswordStrength { empty, weak, medium, strong }
 ///
 /// Rules: length ≥ 8, has letter, has digit, has symbol.
 /// 0–1 rules → weak, 2–3 → medium, 4 → strong.
-class PasswordStrengthMeter extends StatelessWidget {
+class PasswordStrengthMeter extends StatefulWidget {
   final String password;
   final bool english;
 
@@ -38,8 +41,30 @@ class PasswordStrengthMeter extends StatelessWidget {
   }
 
   @override
+  State<PasswordStrengthMeter> createState() => _PasswordStrengthMeterState();
+}
+
+class _PasswordStrengthMeterState extends State<PasswordStrengthMeter> {
+  late PasswordStrength _level =
+      PasswordStrengthMeter.evaluate(widget.password);
+
+  @override
+  void didUpdateWidget(covariant PasswordStrengthMeter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = PasswordStrengthMeter.evaluate(widget.password);
+    if (next != _level) {
+      final becameStrong =
+          next == PasswordStrength.strong && _level != PasswordStrength.strong;
+      _level = next;
+      if (becameStrong && !MotionSettings.reduce(context)) {
+        unawaited(HapticFeedback.lightImpact());
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final level = evaluate(password);
+    final level = _level;
     final reduce = MotionSettings.reduce(context);
     final activeCount = switch (level) {
       PasswordStrength.empty => 0,
@@ -97,12 +122,19 @@ class PasswordStrengthMeter extends StatelessWidget {
               }),
             ),
             const SizedBox(height: AppSpacing.xxs),
-            Text(
-              label,
-              textAlign: TextAlign.start,
-              style: AppTextStyles.labelMd(
-                context.sirati,
-              ).copyWith(color: labelColor),
+            MotionMorph(
+              morphKey: level,
+              pop: false,
+              child: SizedBox(
+                width: double.infinity,
+                child: Text(
+                  label,
+                  textAlign: TextAlign.start,
+                  style: AppTextStyles.labelMd(
+                    context.sirati,
+                  ).copyWith(color: labelColor),
+                ),
+              ),
             ),
           ],
         ),

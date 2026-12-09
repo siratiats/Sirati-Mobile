@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sirati/core/utils/app_format.dart';
 import 'package:sirati/core/utils/bidi_text_utils.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
@@ -278,37 +279,81 @@ class JobMatchKeywordWrap extends StatelessWidget {
 }
 
 /// Circular 0–100 score.
-class JobMatchScoreRing extends StatelessWidget {
+class JobMatchScoreRing extends StatefulWidget {
   const JobMatchScoreRing({super.key, required this.score, this.size = 112});
 
   final int score;
   final double size;
 
   @override
+  State<JobMatchScoreRing> createState() => _JobMatchScoreRingState();
+}
+
+class _JobMatchScoreRingState extends State<JobMatchScoreRing> {
+  late int _fromScore = widget.score;
+
+  @override
+  void didUpdateWidget(JobMatchScoreRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.score != widget.score) {
+      _fromScore = oldWidget.score;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.sirati;
     final l = Localizations.of<AppLocalizations>(context, AppLocalizations);
+    final reduce = MotionSettings.reduce(context);
     return AnimatedScoreRing(
-      score: score,
-      size: size,
+      score: widget.score,
+      size: widget.size,
       strokeWidth: 10,
       strokeCap: StrokeCap.butt,
       arcColor: c.primaryInk,
       trackColor: c.borderStrong,
       duration: const Duration(milliseconds: 300),
+      curve: MotionCurves.expoOut,
       waitForRoute: false,
       scaleWithText: true,
-      semanticLabel: l?.jobMatchScoreSemantics(score) ?? '$score',
-      // Keep the deterministic score text immediately readable while the arc sweeps.
-      centerBuilder: (context, _) => Directionality(
-        textDirection: TextDirection.ltr,
-        child: Text(
-          '$score',
-          style: AppTypography.of(
-            context,
-            AppTypography.displayMd,
-            color: c.textPrimary,
+      semanticLabel: l?.jobMatchScoreSemantics(widget.score) ?? '${widget.score}',
+      // Keep the deterministic score text immediately readable on initial mount
+      // while smoothly counting up/down when toggling Before <-> After.
+      centerBuilder: (context, _) {
+        if (reduce || _fromScore == widget.score) {
+          return _ScoreValueText(score: widget.score);
+        }
+        return TweenAnimationBuilder<double>(
+          tween: Tween<double>(
+            begin: _fromScore.toDouble(),
+            end: widget.score.toDouble(),
           ),
+          duration: const Duration(milliseconds: 300),
+          curve: MotionCurves.expoOut,
+          builder: (context, value, _) => _ScoreValueText(
+            score: value.round().clamp(0, 100),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ScoreValueText extends StatelessWidget {
+  const _ScoreValueText({required this.score});
+
+  final int score;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Text(
+        AppFormat.digits('$score', english: true),
+        style: AppTypography.of(
+          context,
+          AppTypography.displayMd,
+          color: context.sirati.textPrimary,
         ),
       ),
     );

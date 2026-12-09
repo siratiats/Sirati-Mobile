@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
@@ -12,6 +13,7 @@ import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/routing/fade_through_page_route.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/core/utils/root_navigation.dart';
+import 'package:sirati/features/auth/application/login_controller.dart';
 import 'package:sirati/features/auth/application/register_controller.dart';
 import 'package:sirati/features/auth/domain/registration_rules.dart';
 import 'package:sirati/features/auth/presentation/email_verification_screen.dart';
@@ -35,6 +37,9 @@ import 'package:sirati/shared/widgets/submit_button.dart';
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
+  /// Key for the living form progress rail at the top of the registration form.
+  static const progressRailKey = ValueKey('register-progress-rail');
+
   @override
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
@@ -52,13 +57,41 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   bool _agreedToTerms = false;
   bool _submitted = false;
   bool _showFormBanner = false;
+  int _bannerShakeCount = 0;
+  int _lastValidRequiredCount = 0;
   JobTitle? _selectedJobTitle;
 
   bool get _isOther => _selectedJobTitle?.isOther == true;
 
+  int get _validRequiredCount {
+    var count = 0;
+    if (RegistrationRules.name(_nameController.text) == null) count++;
+    if (RegistrationRules.email(_emailController.text) == null) count++;
+    if (RegistrationRules.phone(_phoneController.text) == null) count++;
+    if (RegistrationRules.location(_locationController.text) == null) count++;
+    if (RegistrationRules.password(_passwordController.text) == null) count++;
+    if (_agreedToTerms) count++;
+    return count;
+  }
+
+  double get _formProgress => _validRequiredCount / 6.0;
+
+  void _onRequiredFieldChanged() {
+    final next = _validRequiredCount;
+    if (next != _lastValidRequiredCount) {
+      _lastValidRequiredCount = next;
+      if (mounted) setState(() {});
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _nameController.addListener(_onRequiredFieldChanged);
+    _emailController.addListener(_onRequiredFieldChanged);
+    _phoneController.addListener(_onRequiredFieldChanged);
+    _locationController.addListener(_onRequiredFieldChanged);
+    _passwordController.addListener(_onRequiredFieldChanged);
     if (!kIsWeb && Firebase.apps.isNotEmpty) {
       unawaited(FirebaseCrashlytics.instance.log('RegisterScreen opened'));
     }
@@ -66,6 +99,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   void dispose() {
+    _nameController.removeListener(_onRequiredFieldChanged);
+    _emailController.removeListener(_onRequiredFieldChanged);
+    _phoneController.removeListener(_onRequiredFieldChanged);
+    _locationController.removeListener(_onRequiredFieldChanged);
+    _passwordController.removeListener(_onRequiredFieldChanged);
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
@@ -76,7 +114,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   Future<void> _register() async {
-    if (ref.read(registerControllerProvider)) return;
+    if (ref.read(registerControllerProvider) ||
+        ref.read(loginControllerProvider)) {
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     setState(() {
       _submitted = true;
@@ -89,7 +130,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       isOther: _isOther,
     );
     if (!valid || !_agreedToTerms || otherError != null) {
-      setState(() => _showFormBanner = true);
+      setState(() {
+        _showFormBanner = true;
+        _bannerShakeCount++;
+      });
       unawaited(HapticFeedback.selectionClick());
       if (!_agreedToTerms) {
         AppSnackBar.warning(
@@ -181,6 +225,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final en = AppLocale.isEnglish(context);
     final l10n = AppLocalizations.of(context);
     final isLoading = ref.watch(registerControllerProvider);
+    final isSocialSigningIn = ref.watch(loginControllerProvider);
     final jobTitles = ref.watch(jobTitlesProvider);
     final looksGood = l10n.authLooksGood;
     void next(String _) => FocusScope.of(context).nextFocus();
@@ -208,18 +253,25 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _RegisterProgressRail(progress: _formProgress),
+                const SizedBox(height: AppSpacing.md),
                 MotionExpandSlot(
                   child: _showFormBanner
-                      ? AppFormErrorBanner(
-                          key: const ValueKey('register-form-error'),
-                          message: l10n.authFixHighlightedFields,
-                          onDismiss: () =>
-                              setState(() => _showFormBanner = false),
+                      ? _RegisterBannerShake(
+                          key: const ValueKey('register-form-error-slot'),
+                          trigger: _bannerShakeCount,
+                          child: AppFormErrorBanner(
+                            key: const ValueKey('register-form-error'),
+                            message: l10n.authFixHighlightedFields,
+                            onDismiss: () =>
+                                setState(() => _showFormBanner = false),
+                          ),
                         )
                       : const SizedBox.shrink(
                           key: ValueKey('register-form-error-empty'),
                         ),
                 ),
+                const SocialSignInSection(dividerBelow: true),
                 FieldLabel(text: l10n.authFullNameLabel),
                 AppTextFormField(
                   controller: _nameController,
@@ -392,7 +444,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 const SizedBox(height: 14),
                 TermsAgreement(
                   agreed: _agreedToTerms,
-                  onChanged: (value) => setState(() => _agreedToTerms = value),
+                  onChanged: (value) => setState(() {
+                    _agreedToTerms = value;
+                    _lastValidRequiredCount = _validRequiredCount;
+                  }),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 MotionReveal(
@@ -401,12 +456,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     label: l10n.authCreateAccountButton,
                     loadingLabel: l10n.authCreatingAccount,
                     isLoading: isLoading,
-                    onPressed: () => unawaited(_register()),
+                    onPressed:
+                        isSocialSigningIn ? null : () => unawaited(_register()),
                   ),
-                ),
-                const MotionReveal(
-                  order: 2,
-                  child: SocialSignInSection(),
                 ),
               ],
             ),
@@ -436,6 +488,78 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _RegisterProgressRail extends StatelessWidget {
+  const _RegisterProgressRail({required this.progress});
+
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final reduce = MotionSettings.reduce(context);
+    final clamped = progress.clamp(0.0, 1.0);
+    return ExcludeSemantics(
+      child: Container(
+        key: RegisterScreen.progressRailKey,
+        height: 3,
+        decoration: BoxDecoration(
+          color: c.separator,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: clamped),
+            duration: reduce ? Duration.zero : MotionDurations.slow,
+            curve: MotionCurves.expoOut,
+            builder: (context, value, _) => FractionallySizedBox(
+              widthFactor: value,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: c.primary,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RegisterBannerShake extends StatelessWidget {
+  const _RegisterBannerShake({
+    super.key,
+    required this.trigger,
+    required this.child,
+  });
+
+  final int trigger;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MotionSettings.reduce(context) || trigger == 0) {
+      return child;
+    }
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('register-banner-shake-$trigger'),
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: MotionDurations.shake,
+      builder: (context, t, child) {
+        final dx = (t == 0 || t == 1)
+            ? 0.0
+            : ErrorShake.amplitude * math.sin(2 * 2 * math.pi * t) * (1 - t);
+        return Transform.translate(offset: Offset(dx, 0), child: child);
+      },
+      child: child,
     );
   }
 }

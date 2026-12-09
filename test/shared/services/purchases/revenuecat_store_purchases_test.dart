@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:sirati/shared/services/purchases/revenuecat_store_purchases.dart';
 import 'package:sirati/shared/services/purchases/store_purchases.dart';
 
@@ -91,7 +92,7 @@ void main() {
     store = RevenueCatStorePurchases(available: true, client: client);
   });
 
-  test('without a key or off iOS nothing reaches the SDK', () async {
+  test('without a key or off iOS/Android nothing reaches the SDK', () async {
     final off = RevenueCatStorePurchases(available: false, client: client);
     expect(await off.offersFor(userId: 1, planMonths: _plans), isEmpty);
     expect(
@@ -100,6 +101,106 @@ void main() {
     expect(await off.restore(userId: 1, isCurrent: _always),
         StoreRestoreOutcome.none);
     expect(client.log, isEmpty);
+  });
+
+  group('resolveSdkKey', () {
+    test('selects matching platform key and rejects mismatched/web keys', () {
+      const platforms = [
+        (web: false, ios: true, android: false, valid: 'appl_live123'),
+        (web: false, ios: false, android: true, valid: 'goog_live456'),
+      ];
+      for (final p in platforms) {
+        expect(
+          RevenueCatStorePurchases.resolveSdkKey(
+            isWeb: p.web,
+            isIOS: p.ios,
+            isAndroid: p.android,
+            iosKey: '  appl_live123  ',
+            androidKey: '  goog_live456  ',
+          ),
+          p.valid,
+        );
+      }
+
+      const invalidCases = [
+        (
+          web: true,
+          ios: true,
+          android: false,
+          iosKey: 'appl_ok',
+          androidKey: 'goog_ok',
+        ),
+        (
+          web: true,
+          ios: false,
+          android: true,
+          iosKey: 'appl_ok',
+          androidKey: 'goog_ok',
+        ),
+        (
+          web: false,
+          ios: false,
+          android: false,
+          iosKey: 'appl_ok',
+          androidKey: 'goog_ok',
+        ),
+        (
+          web: false,
+          ios: true,
+          android: false,
+          iosKey: 'goog_wrong',
+          androidKey: 'goog_ok',
+        ),
+        (
+          web: false,
+          ios: false,
+          android: true,
+          iosKey: 'appl_ok',
+          androidKey: 'appl_wrong',
+        ),
+        (
+          web: false,
+          ios: true,
+          android: false,
+          iosKey: 'test_key',
+          androidKey: 'goog_ok',
+        ),
+        (
+          web: false,
+          ios: false,
+          android: true,
+          iosKey: 'appl_ok',
+          androidKey: 'test_key',
+        ),
+        (
+          web: false,
+          ios: true,
+          android: false,
+          iosKey: '   ',
+          androidKey: 'goog_ok',
+        ),
+        (
+          web: false,
+          ios: false,
+          android: true,
+          iosKey: 'appl_ok',
+          androidKey: '',
+        ),
+      ];
+      for (final c in invalidCases) {
+        expect(
+          RevenueCatStorePurchases.resolveSdkKey(
+            isWeb: c.web,
+            isIOS: c.ios,
+            isAndroid: c.android,
+            iosKey: c.iosKey,
+            androidKey: c.androidKey,
+          ),
+          isNull,
+          reason: '$c',
+        );
+      }
+    });
   });
 
   test('plans match store products by period; unknown periods are absent',
@@ -141,6 +242,189 @@ void main() {
       ];
       await store.offersFor(userId: 1, planMonths: _plans);
       expect(client.eligibilityAsked, isEmpty);
+    });
+
+    test('confirmed Android trials expose trial without iOS eligibility check',
+        () async {
+      client.products = const [
+        RevenueCatProduct(
+          productId: 'com.sirati.pro:monthly',
+          periodMonths: 1,
+          priceString: 'SAR 19.99',
+          freeTrial: StoreTrial(unit: StoreTrialUnit.day, count: 3),
+          trialConfirmed: true,
+        ),
+        RevenueCatProduct(
+          productId: 'com.sirati.pro:semiannual',
+          periodMonths: 6,
+          priceString: 'SAR 99.00',
+          freeTrial: StoreTrial(unit: StoreTrialUnit.week, count: 1),
+          trialConfirmed: false,
+        ),
+      ];
+      client.eligible = const <String>{};
+      final offers = await store.offersFor(userId: 1, planMonths: _plans);
+      expect(
+        offers['monthly']!.trial,
+        const StoreTrial(unit: StoreTrialUnit.day, count: 3),
+      );
+      expect(offers['semiannual']!.trial, isNull);
+      expect(client.eligibilityAsked, [
+        ['com.sirati.pro:semiannual'],
+      ]);
+    });
+
+    test(
+        'Android free trial parsing handles units, cycles, and rejects invalid',
+        () {
+      StoreProduct makeProduct(SubscriptionOption? option) => StoreProduct(
+            'com.sirati.pro:monthly',
+            'Monthly subscription',
+            'Siratie Monthly',
+            19.99,
+            'SAR 19.99',
+            'SAR',
+            defaultOption: option,
+          );
+
+      SubscriptionOption makeOption(PricingPhase? freePhase) =>
+          SubscriptionOption(
+            'trial-offer',
+            'com.sirati.pro:monthly',
+            'com.sirati.pro',
+            [if (freePhase != null) freePhase],
+            const [],
+            false,
+            null,
+            false,
+            null,
+            freePhase,
+            null,
+            null,
+            null,
+          );
+
+      for (final (unit, expectedUnit) in const [
+        (PeriodUnit.day, StoreTrialUnit.day),
+        (PeriodUnit.week, StoreTrialUnit.week),
+        (PeriodUnit.month, StoreTrialUnit.month),
+        (PeriodUnit.year, StoreTrialUnit.year),
+      ]) {
+        final product = makeProduct(
+          makeOption(
+            PricingPhase(
+              Period(unit, 3, 'P3'),
+              RecurrenceMode.finiteRecurring,
+              1,
+              const Price('SAR 0.00', 0, 'SAR'),
+              OfferPaymentMode.freeTrial,
+            ),
+          ),
+        );
+        expect(
+          SdkRevenueCatClient.androidFreeTrial(product),
+          StoreTrial(unit: expectedUnit, count: 3),
+          reason: '$unit',
+        );
+      }
+
+      // Multi-cycle phase multiplies value * cycles; null defaults to 1.
+      expect(
+        SdkRevenueCatClient.androidFreeTrial(
+          makeProduct(
+            makeOption(
+              const PricingPhase(
+                Period(PeriodUnit.week, 2, 'P2W'),
+                RecurrenceMode.finiteRecurring,
+                2,
+                Price('SAR 0.00', 0, 'SAR'),
+                OfferPaymentMode.freeTrial,
+              ),
+            ),
+          ),
+        ),
+        const StoreTrial(unit: StoreTrialUnit.week, count: 4),
+      );
+      expect(
+        SdkRevenueCatClient.androidFreeTrial(
+          makeProduct(
+            makeOption(
+              const PricingPhase(
+                Period(PeriodUnit.day, 7, 'P7D'),
+                RecurrenceMode.finiteRecurring,
+                null,
+                Price('SAR 0.00', 0, 'SAR'),
+                OfferPaymentMode.freeTrial,
+              ),
+            ),
+          ),
+        ),
+        const StoreTrial(unit: StoreTrialUnit.day, count: 7),
+      );
+
+      // Missing options/phases, unknown unit, non-zero price, or <=0 -> null.
+      final invalidProducts = [
+        makeProduct(null),
+        makeProduct(makeOption(null)),
+        makeProduct(
+          makeOption(
+            const PricingPhase(
+              null,
+              RecurrenceMode.finiteRecurring,
+              1,
+              Price('SAR 0.00', 0, 'SAR'),
+              OfferPaymentMode.freeTrial,
+            ),
+          ),
+        ),
+        makeProduct(
+          makeOption(
+            const PricingPhase(
+              Period(PeriodUnit.unknown, 3, 'P3'),
+              RecurrenceMode.finiteRecurring,
+              1,
+              Price('SAR 0.00', 0, 'SAR'),
+              OfferPaymentMode.freeTrial,
+            ),
+          ),
+        ),
+        makeProduct(
+          makeOption(
+            const PricingPhase(
+              Period(PeriodUnit.day, 3, 'P3D'),
+              RecurrenceMode.finiteRecurring,
+              1,
+              Price('SAR 1.00', 1000000, 'SAR'),
+              OfferPaymentMode.freeTrial,
+            ),
+          ),
+        ),
+        makeProduct(
+          makeOption(
+            const PricingPhase(
+              Period(PeriodUnit.day, 0, 'P0D'),
+              RecurrenceMode.finiteRecurring,
+              1,
+              Price('SAR 0.00', 0, 'SAR'),
+              OfferPaymentMode.freeTrial,
+            ),
+          ),
+        ),
+        makeProduct(
+          makeOption(
+            const PricingPhase(
+              Period(PeriodUnit.day, 3, 'P3D'),
+              RecurrenceMode.finiteRecurring,
+              0,
+              Price('SAR 0.00', 0, 'SAR'),
+              OfferPaymentMode.freeTrial,
+            ),
+          ),
+        ),
+      ];
+      for (final product in invalidProducts) {
+        expect(SdkRevenueCatClient.androidFreeTrial(product), isNull);
+      }
     });
   });
 

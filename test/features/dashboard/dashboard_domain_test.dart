@@ -78,6 +78,54 @@ void main() {
       }
     });
 
+    test('job-news and jobs preserve positive numeric id and action=match', () {
+      for (final root in ['job-news', 'jobs', 'JOB-NEWS', 'JOBS']) {
+        for (final id in [1, 42, 98765]) {
+          for (final form in [
+            '$root/$id',
+            '/$root/$id/',
+            '/mobile/$root/$id',
+            '$root/$id?ref=push',
+          ]) {
+            expect(
+              resolveScreenRoute(form),
+              OpenTab(DashboardTab.jobNews, jobNewsId: id),
+              reason: form,
+            );
+          }
+          for (final matchForm in [
+            '$root/$id?action=match',
+            '/$root/$id/?action=MATCH',
+            '/mobile/$root/$id?ref=smart&action=match',
+            '$root/$id?ACTION=match#cta',
+          ]) {
+            expect(
+              resolveScreenRoute(matchForm),
+              OpenTab(DashboardTab.jobNews, jobNewsId: id, openJobMatch: true),
+              reason: matchForm,
+            );
+          }
+          expect(
+            resolveScreenRoute('$root/$id?action=view'),
+            OpenTab(DashboardTab.jobNews, jobNewsId: id),
+            reason: '$root/$id?action=view',
+          );
+        }
+        for (final bad in ['0', '-5', 'abc', '2.5', '']) {
+          expect(
+            resolveScreenRoute('$root/$bad'),
+            const OpenTab(DashboardTab.jobNews),
+            reason: '$root/$bad',
+          );
+          expect(
+            resolveScreenRoute('$root/$bad?action=match'),
+            const OpenTab(DashboardTab.jobNews, openJobMatch: true),
+            reason: '$root/$bad?action=match',
+          );
+        }
+      }
+    });
+
     test('a CV route with a positive id opens that CV, else the My CVs tab',
         () {
       for (final root in ['cv', 'my-cvs', 'mycvs', 'CV']) {
@@ -169,6 +217,62 @@ void main() {
           reason: '$type',
         );
       }
+    });
+
+    test('smart job payloads preserve job_id fallback and openJobMatch', () {
+      for (final type in ['job_news', 'screen']) {
+        expect(
+          resolveNotificationTarget({
+            'action_type': type,
+            'action_url': 'job-news/77?action=match',
+            'match_percent': 88,
+          }),
+          const OpenTab(
+            DashboardTab.jobNews,
+            jobNewsId: 77,
+            openJobMatch: true,
+          ),
+        );
+        expect(
+          resolveNotificationTarget({
+            'action_type': type,
+            'action_url': 'job-news?action=match',
+            'job_id': '91',
+          }),
+          const OpenTab(
+            DashboardTab.jobNews,
+            jobNewsId: 91,
+            openJobMatch: true,
+          ),
+        );
+        expect(
+          resolveNotificationTarget({
+            'action_type': type,
+            'action_url': 'jobs',
+            'data': {'job_id': 55},
+          }),
+          const OpenTab(DashboardTab.jobNews, jobNewsId: 55),
+        );
+        for (final bad in [0, -1, 'abc', null]) {
+          expect(
+            resolveNotificationTarget({
+              'action_type': type,
+              'action_url': 'jobs',
+              'job_id': bad,
+            }),
+            const OpenTab(DashboardTab.jobNews),
+            reason: '$type bad job_id=$bad',
+          );
+        }
+      }
+      expect(
+        resolveNotificationTarget({
+          'action_type': 'job_news',
+          'action_url': '',
+          'job_id': 63,
+        }),
+        const OpenTab(DashboardTab.jobNews, jobNewsId: 63),
+      );
     });
   });
 

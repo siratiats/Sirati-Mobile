@@ -11,6 +11,7 @@ import 'package:sirati/features/cv_builder/application/pdf_export_controller.dar
 import 'package:sirati/features/cv_builder/domain/cv_markdown.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator_screen.dart';
 import 'package:sirati/features/cv_builder/presentation/generated_cv/cv_document_view.dart';
+import 'package:sirati/features/cv_builder/presentation/generated_cv/floating_template_dock.dart';
 import 'package:sirati/features/cv_builder/presentation/my_cvs/cv_template_picker.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/ai_status.dart';
@@ -23,8 +24,10 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/app_card.dart';
 import 'package:sirati/shared/widgets/components/app_sheet.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/language_toggle.dart';
 import 'package:sirati/shared/widgets/motion.dart';
+import 'package:sirati/shared/widgets/motion/signature_paper_motion.dart';
 import 'package:sirati/shared/widgets/score_ring.dart';
 
 /// Reading direction for a CV: its declared language's, never guessed
@@ -65,6 +68,12 @@ class GeneratedCvScreen extends ConsumerStatefulWidget {
   /// The white paper the CV is shown on, inside the preview card.
   static const paperKey = ValueKey('cv-hub-paper');
 
+  /// Floating Liquid Glass template dock shown when templates are available.
+  static const templateDockKey = FloatingTemplateDock.dockKey;
+
+  /// Active template pill badge inside the preview header.
+  static const activeTemplateKey = ValueKey('cv-hub-active-template');
+
   @override
   ConsumerState<GeneratedCvScreen> createState() => _GeneratedCvScreenState();
 }
@@ -73,9 +82,22 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
   /// The CV on screen; replaced when the user edits it.
   late GeneratedCv _cv = widget.generatedCv;
   late List<CvBlock> _blocks = parseCvMarkdown(_cv.generatedMarkdown);
+  List<CvTemplate> _templates = const [];
+  CvTemplate? _selectedTemplate;
+  String? _templatesLoadedLanguage;
+  int _templateLoadVersion = 0;
   bool _isDownloading = false;
   bool _isSharing = false;
   bool _previewExpanded = false;
+  int _exportSparkCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_cv.templatePdfUrl?.isNotEmpty ?? false) {
+      unawaited(_loadTemplates());
+    }
+  }
 
   @override
   void didUpdateWidget(covariant GeneratedCvScreen oldWidget) {
@@ -86,8 +108,46 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
   }
 
   void _show(GeneratedCv cv) {
+    final reloadTemplates = cv.language != _cv.language ||
+        cv.templatePdfUrl != _cv.templatePdfUrl;
     _cv = cv;
     _blocks = parseCvMarkdown(cv.generatedMarkdown);
+    if (reloadTemplates) {
+      _templates = const [];
+      _selectedTemplate = null;
+      _templatesLoadedLanguage = null;
+      if (_cv.templatePdfUrl?.isNotEmpty ?? false) {
+        unawaited(_loadTemplates());
+      }
+    }
+  }
+
+  Future<void> _loadTemplates() async {
+    final version = ++_templateLoadVersion;
+    final language = _cv.language;
+    try {
+      final templates = await ref
+          .read(cvApiServiceProvider)
+          .listCvTemplates(language: language);
+      if (!mounted || version != _templateLoadVersion) return;
+      setState(() {
+        _templates = templates;
+        _templatesLoadedLanguage = language;
+        _selectedTemplate = templates.isEmpty
+            ? null
+            : templates.firstWhere(
+                (t) => t.isDefault,
+                orElse: () => templates.first,
+              );
+      });
+    } catch (_) {
+      // Leave dock hidden; Download still falls back to _chooseTemplate().
+    }
+  }
+
+  void _selectTemplate(CvTemplate template) {
+    if (_selectedTemplate?.slug == template.slug) return;
+    setState(() => _selectedTemplate = template);
   }
 
   Future<void> _edit() async {
@@ -139,9 +199,13 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
     try {
       String? slug;
       if (_cv.templatePdfUrl?.isNotEmpty ?? false) {
-        final choice = await _chooseTemplate();
-        if (choice == null || !mounted) return; // cancelled
-        slug = choice.template?.slug;
+        if (_selectedTemplate != null) {
+          slug = _selectedTemplate!.slug;
+        } else if (_templatesLoadedLanguage != _cv.language) {
+          final choice = await _chooseTemplate();
+          if (choice == null || !mounted) return; // cancelled
+          slug = choice.template?.slug;
+        }
       }
       AppSnackBar.info(
         context,
@@ -164,7 +228,10 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
         return;
       }
       final launched = await launchSafeExternalUrl(url);
-      if (!launched && mounted) {
+      if (!mounted) return;
+      if (launched) {
+        setState(() => _exportSparkCount++);
+      } else {
         AppSnackBar.warning(
           context,
           AppLocalizations.of(context).cvPdfLinkOpenFailed,
@@ -215,12 +282,17 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
     final controller = PdfExportController(
       apiClient: ref.read(cvApiServiceProvider).apiClient,
       cv: _cv,
+      template: _selectedTemplate,
       share: ref.read(pdfShareProvider),
     );
     setState(() => _isSharing = true);
     try {
       final shared = await controller.sharePdf(sharePositionOrigin: origin);
-      if (shared || !mounted) return;
+      if (!mounted) return;
+      if (shared) {
+        setState(() => _exportSparkCount++);
+        return;
+      }
       if (controller.state.status == ExportStatus.premiumLocked) {
         // The server refused although the app thought it was allowed:
         // offer Premium and share once the same account has it.
@@ -247,29 +319,16 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
         _cv.aiStatus == AiStatus.notConfigured;
     final ready = isCvReadyToSend(_cv);
     final atsCheck = GeneratedCvHubLinks.atsCheck;
+    final showTemplateDock = _templates.isNotEmpty && _selectedTemplate != null;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(ready ? l.cvHubTitle : l.cvHubAppBar),
-        actions: [
-          const LanguageToggle(),
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            tooltip: AppLocalizations.of(context).cvGeneratorEditTitle,
-            onPressed: () => unawaited(_edit()),
-          ),
-        ],
+    final listView = ListView(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        showTemplateDock ? AppSpacing.scrollBottomNav : AppSpacing.xxl,
       ),
-      body: SafeArea(
-        top: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.xxl,
-          ),
-          children: [
+      children: [
             // "Ready" only when the server agrees; otherwise say what is
             // missing (the failed-AI banner below covers that case).
             if (scored && ready) ...[
@@ -384,6 +443,43 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
               onTap: () => unawaited(_edit()),
             ),
           ],
+        );
+
+    return Scaffold(
+      appBar: GlassAppBar(
+        title: Text(ready ? l.cvHubTitle : l.cvHubAppBar),
+        actions: [
+          const LanguageToggle(),
+          IconButton(
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: AppLocalizations.of(context).cvGeneratorEditTitle,
+            onPressed: () => unawaited(_edit()),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            listView,
+            if (showTemplateDock)
+              Positioned(
+                left: AppSpacing.sm,
+                right: AppSpacing.sm,
+                bottom: AppSpacing.sm,
+                child: Center(
+                  child: FloatingTemplateDock(
+                    templates: _templates,
+                    selectedSlug: _selectedTemplate!.slug,
+                    onSelect: _selectTemplate,
+                  ),
+                ),
+              ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: GeometricSparkBurst(trigger: _exportSparkCount),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -392,26 +488,54 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
   Widget _preview(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = context.sirati;
+    final english = AppLocale.isEnglish(context);
+    final reduce = MotionSettings.reduce(context);
+    final activeTemplate = _selectedTemplate;
+    final slug = activeTemplate?.slug.toLowerCase();
+    final centeredHeader = slug == 'classic' || slug == 'executive';
+    final showTopAccentBar =
+        slug == 'modern' || slug == 'technical' || slug == 'creative';
     final contact = [_cv.email, _cv.phone]
         .whereType<String>()
         .where((value) => value.trim().isNotEmpty)
         .join(' · ');
     final document = Directionality(
+      key: ValueKey('cv-paper-${slug ?? 'default'}'),
       textDirection: cvContentDirection(_cv),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (showTopAccentBar) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox(
+                width: 40,
+                height: 3,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: c.primaryInk,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
           Text(
             _cv.fullName,
+            textAlign: centeredHeader ? TextAlign.center : TextAlign.start,
             style: AppTypography.of(
               context,
               AppTypography.headlineMd,
               color: c.textPrimary,
+            ).copyWith(
+              letterSpacing: slug == 'executive' ? 0.6 : null,
             ),
           ),
           const SizedBox(height: AppSpacing.xxs),
           Text(
             displayHeadline(_cv.targetJobTitle, language: _cv.language),
+            textAlign: centeredHeader ? TextAlign.center : TextAlign.start,
             style: AppTypography.of(
               context,
               AppTypography.titleSm,
@@ -423,6 +547,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
             Text(
               contact,
               textDirection: TextDirection.ltr,
+              textAlign: centeredHeader ? TextAlign.center : TextAlign.start,
               style: AppTypography.of(
                 context,
                 AppTypography.bodySm,
@@ -445,6 +570,23 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
         ],
       ),
     );
+
+    final paperChild = activeTemplate == null || reduce
+        ? document
+        : AnimatedSwitcher(
+            duration: MotionDurations.morph,
+            reverseDuration: MotionDurations.fast,
+            switchInCurve: MotionCurves.expoOut,
+            switchOutCurve: MotionCurves.exit,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.985, end: 1.0).animate(animation),
+                child: child,
+              ),
+            ),
+            child: document,
+          );
 
     // Borderless grey card; the CV itself keeps its white paper inside.
     return DecoratedBox(
@@ -472,6 +614,41 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
                     ),
                   ),
                 ),
+                if (activeTemplate != null) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  Flexible(
+                    child: MotionMorph(
+                      morphKey: activeTemplate.slug,
+                      pop: false,
+                      child: DecoratedBox(
+                        key: GeneratedCvScreen.activeTemplateKey,
+                        decoration: BoxDecoration(
+                          color: c.primaryLight,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                            vertical: 3,
+                          ),
+                          child: Text(
+                            FloatingTemplateDock.resolveTemplateLabel(
+                              activeTemplate,
+                              english: english,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.of(
+                              context,
+                              AppTypography.labelSm,
+                              color: c.primaryInk,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -479,15 +656,18 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
               expanded: _previewExpanded,
               onToggle: () =>
                   setState(() => _previewExpanded = !_previewExpanded),
-              child: DecoratedBox(
-                key: GeneratedCvScreen.paperKey,
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: AppRadius.mdAll,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: document,
+              child: PaperUnfoldTransition(
+                unfoldKey: activeTemplate?.slug,
+                child: DecoratedBox(
+                  key: GeneratedCvScreen.paperKey,
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: AppRadius.mdAll,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: paperChild,
+                  ),
                 ),
               ),
             ),

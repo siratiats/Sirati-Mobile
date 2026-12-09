@@ -118,10 +118,15 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    final fill = tester.widget<FractionallySizedBox>(
-      find.byType(FractionallySizedBox),
+    final fillTransform = tester.widget<Transform>(
+      find
+          .descendant(
+            of: find.byType(AnimatedAtsScoreBar),
+            matching: find.byType(Transform),
+          )
+          .first,
     );
-    expect(fill.widthFactor, .72);
+    expect(fillTransform.transform.storage[0], closeTo(.72, 0.001));
     expect(find.bySemanticsLabel('ATS score'), findsOneWidget);
   });
 

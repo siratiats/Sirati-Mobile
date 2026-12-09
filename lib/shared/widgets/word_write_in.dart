@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
+
 /// Writes text into a field a few whole words at a time, so AI text looks
 /// written rather than pasted. Words are never split, so Arabic letters stay
 /// joined.
 ///
-/// It takes about [perWord] a word and never longer than [maxDuration]. If
-/// someone else changes the field meanwhile (the user types, or Undo), it
-/// stops and leaves their text alone.
+/// Aligns frame steps to vsync via [SchedulerBinding] when available (eliminating
+/// cadence jitter on 90Hz/120Hz Android displays) and falls back to [Timer] in
+/// headless Dart tests.
 class WordWriteIn {
   WordWriteIn._(this._frames, this._write, this._current);
 
@@ -24,11 +26,13 @@ class WordWriteIn {
   final void Function(String) _write;
   final String Function() _current;
   Timer? _timer;
+  bool _vsyncActive = false;
+  Duration? _lastFrameAt;
   int _next = 0;
   String? _last;
 
   /// Whether it is still writing.
-  bool get active => _timer != null;
+  bool get active => _timer != null || _vsyncActive;
 
   /// The texts shown, frame by frame: growing by whole words, ending with
   /// [text] exactly. Empty or one-word text is a single frame.
@@ -64,9 +68,36 @@ class WordWriteIn {
     final writer = WordWriteIn._(frames, write, current);
     writer._tick();
     if (writer._next < frames.length) {
-      writer._timer = Timer.periodic(step, (_) => writer._tick());
+      writer._scheduleNext();
     }
     return writer;
+  }
+
+  void _scheduleNext() {
+    SchedulerBinding? binding;
+    try {
+      binding = SchedulerBinding.instance;
+    } catch (_) {
+      binding = null;
+    }
+    if (binding != null && binding.hasScheduledFrame) {
+      _vsyncActive = true;
+      binding.scheduleFrameCallback(_onVsync);
+    } else {
+      _timer = Timer.periodic(step, (_) => _tick());
+    }
+  }
+
+  void _onVsync(Duration timestamp) {
+    if (!_vsyncActive) return;
+    _lastFrameAt ??= timestamp;
+    if (timestamp - _lastFrameAt! >= step) {
+      _lastFrameAt = timestamp;
+      _tick();
+    }
+    if (_vsyncActive) {
+      SchedulerBinding.instance.scheduleFrameCallback(_onVsync);
+    }
   }
 
   void _tick() {
@@ -84,5 +115,6 @@ class WordWriteIn {
   void cancel() {
     _timer?.cancel();
     _timer = null;
+    _vsyncActive = false;
   }
 }

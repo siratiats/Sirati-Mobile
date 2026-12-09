@@ -37,6 +37,10 @@ class AppFormStyles {
   static TextStyle successTextStyle(SiratiColors c) =>
       AppTypography.bodySm.resolve(arabic: true, color: c.onSuccessContainer);
 
+  /// The soft brand wash behind a focused field, over its [fill].
+  static Color focusWash(SiratiColors c, Color fill) =>
+      Color.alphaBlend(c.primaryLight.withValues(alpha: .35), fill);
+
   /// The soft red wash behind a field in error, over its [fill].
   static Color errorWash(SiratiColors c, Color fill) =>
       Color.alphaBlend(c.errorLight.withValues(alpha: .35), fill);
@@ -572,6 +576,8 @@ class AppTextFormField extends FormField<String> {
   FormFieldState<String> createState() => _AppTextFormFieldState();
 }
 
+enum _FieldStatusBadge { none, error, success }
+
 class _AppTextFormFieldState extends FormFieldState<String> {
   TextEditingController? _localController;
   FocusNode? _ownedFocusNode;
@@ -797,49 +803,80 @@ class _AppTextFormFieldState extends FormFieldState<String> {
     if (showError || showSuccess) _showTick = false;
 
     final c = context.sirati;
+    final reduce = MotionSettings.reduce(context);
+    final focusDuration = reduce ? Duration.zero : MotionDurations.fast;
     final base = PageSurface.fillOf(context);
-    final fill = showError && softErrorFill
+    final targetFill = showError && softErrorFill
         ? AppFormStyles.errorWash(c, base)
         : showSuccess
             ? AppFormStyles.successWash(c, base)
-            : base;
-    final resolvedSuffix = showError || showSuccess
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (suffixIcon != null) suffixIcon,
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 10),
-                // The error or success mark pops in as it appears.
-                child: MotionMorph(
-                  morphKey: showError,
-                  child: Icon(
-                    showError
-                        ? Icons.error_outline_rounded
-                        : Icons.check_circle_rounded,
-                    size: 20,
-                    color: showError ? c.error : c.success,
-                  ),
-                ),
-              ),
-            ],
-          )
-        : _showTick
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (suffixIcon != null) suffixIcon,
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 12),
-                    child: ValidTick(
-                      onDone: () {
-                        if (mounted) setState(() => _showTick = false);
-                      },
-                    ),
-                  ),
-                ],
-              )
-            : suffixIcon;
+            : (_hasFocus && enabled && !readOnly)
+                ? AppFormStyles.focusWash(c, base)
+                : base;
+
+    final statusBadge = showError
+        ? _FieldStatusBadge.error
+        : showSuccess
+            ? _FieldStatusBadge.success
+            : _FieldStatusBadge.none;
+    final hasStatusSlot = widget.showSuccessWhenValid ||
+        widget.validator != null ||
+        statusBadge != _FieldStatusBadge.none;
+    final badgeChild = switch (statusBadge) {
+      _FieldStatusBadge.error => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 10),
+          child: Icon(
+            Icons.error_outline_rounded,
+            size: 20,
+            color: c.error,
+          ),
+        ),
+      _FieldStatusBadge.success => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 10),
+          child: Icon(
+            Icons.check_circle_rounded,
+            size: 20,
+            color: c.success,
+          ),
+        ),
+      _FieldStatusBadge.none => const SizedBox.shrink(),
+    };
+    final Widget? resolvedSuffix;
+    if (_showTick) {
+      resolvedSuffix = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (suffixIcon != null) suffixIcon,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12),
+            child: ValidTick(
+              onDone: () {
+                if (mounted) setState(() => _showTick = false);
+              },
+            ),
+          ),
+        ],
+      );
+    } else if (hasStatusSlot) {
+      // Keep MotionMorph mounted so neutral -> valid/error transitions animate
+      // smoothly instead of snapping in on first mount.
+      final morphedBadge = MotionMorph(
+        morphKey: statusBadge,
+        child: badgeChild,
+      );
+      resolvedSuffix = suffixIcon != null
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                suffixIcon,
+                morphedBadge,
+              ],
+            )
+          : morphedBadge;
+    } else {
+      resolvedSuffix = suffixIcon;
+    }
+
     final successBorder = FilledFieldBorder(
       borderSide: BorderSide(
         color: c.success,
@@ -847,102 +884,126 @@ class _AppTextFormFieldState extends FormFieldState<String> {
       ),
     );
 
+    final hasSubtext =
+        showError || (showSuccess && widget.successMessage != null);
+    final showFocusLift =
+        filled && enabled && !readOnly && _hasFocus && !hasSubtext;
+    final prefixTargetColor = showError
+        ? c.error
+        : showSuccess
+            ? c.success
+            : _hasFocus
+                ? c.primaryInk
+                : c.textSecondary;
+
     // A new error shakes the field once (also when a submit finds it).
     return ErrorShake(
       errorKey: showError ? errorText : null,
-      child: TextField(
-        controller: _effectiveController,
-        focusNode: _focusNode,
-        enabled: enabled,
-        readOnly: readOnly,
-        obscureText: obscureText,
-        keyboardType: keyboardType,
-        textInputAction: textInputAction,
-        textCapitalization: textCapitalization,
-        inputFormatters: inputFormatters,
-        autofillHints: widget.autofillHints,
-        maxLines: obscureText ? 1 : maxLines,
-        minLines: minLines,
-        maxLength: maxLength,
-        textAlign: textAlign,
-        textDirection: textDirection ??
-            BidiTextUtils.detectBaseDirection(
-              _effectiveController.text,
-              fallback: Directionality.of(context),
-            ),
-        // Room under the field so its error line and the next field stay
-        // visible above the keyboard and any footer.
-        scrollPadding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          math.min(120, MediaQuery.sizeOf(context).height * .2),
+      child: AnimatedContainer(
+        duration: focusDuration,
+        curve: MotionCurves.expoOut,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppFormStyles.radius),
+          boxShadow: showFocusLift
+              ? AppShadows.of(c, elevation: 1.5)
+              : const <BoxShadow>[],
         ),
-        style: AppTypography.of(context, AppTypography.bodyLg),
-        cursorColor: c.primaryInk,
-        onChanged: (value) {
-          didChange(value);
-          onChanged?.call(value);
-        },
-        onSubmitted: onFieldSubmitted,
-        decoration: InputDecoration(
-          hintText: hintText,
-          // An explicit text direction (phone, email) also governs the hint, so
-          // "+966 5X XXX XXXX" is not bidi-reordered inside an Arabic UI.
-          hintTextDirection: textDirection,
-          label: _tokenLabel(labelText),
-          // The field's icon takes its state's colour smoothly and lifts a
-          // little while the field has focus.
-          prefixIcon: prefixIcon == null
-              ? null
-              : TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(
-                    end: showError
-                        ? c.error
-                        : showSuccess
-                            ? c.success
-                            : _hasFocus
-                                ? c.primaryInk
-                                : c.textSecondary,
-                  ),
-                  duration: MotionSettings.reduce(context)
-                      ? Duration.zero
-                      : MotionDurations.medium,
-                  builder: (context, color, child) => IconTheme(
-                    data: IconThemeData(color: color, size: 20),
-                    child: child!,
-                  ),
-                  child: AnimatedScale(
-                    scale:
-                        _hasFocus && !MotionSettings.reduce(context) ? 1.1 : 1,
-                    duration: MotionDurations.medium,
-                    curve: MotionCurves.settle,
-                    child: prefixIcon,
-                  ),
+        child: TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: targetFill),
+          duration: focusDuration,
+          curve: MotionCurves.expoOut,
+          builder: (context, animatedFill, _) => TextField(
+            controller: _effectiveController,
+            focusNode: _focusNode,
+            enabled: enabled,
+            readOnly: readOnly,
+            obscureText: obscureText,
+            keyboardType: keyboardType,
+            textInputAction: textInputAction,
+            textCapitalization: textCapitalization,
+            inputFormatters: inputFormatters,
+            autofillHints: widget.autofillHints,
+            maxLines: obscureText ? 1 : maxLines,
+            minLines: minLines,
+            maxLength: maxLength,
+            textAlign: textAlign,
+            textDirection: textDirection ??
+                BidiTextUtils.detectBaseDirection(
+                  _effectiveController.text,
+                  fallback: Directionality.of(context),
                 ),
-          suffixIcon: resolvedSuffix,
-          filled: filled,
-          fillColor: fill,
-          enabledBorder: showSuccess ? successBorder : null,
-          focusedBorder: showSuccess ? successBorder : null,
-          // A filled field's label floats inside the fill, so a labelled
-          // field trims its vertical padding to keep the old height.
-          contentPadding: contentPadding ??
-              (labelText == null
-                  ? const EdgeInsets.symmetric(horizontal: 14, vertical: 14)
-                  : AppFormStyles.labelledPadding),
-          // Native errors are associated with the editable semantics node and
-          // announced by InputDecorator's live region, including on submit.
-          errorText: showError ? errorText : null,
-          errorMaxLines: 100,
-          helperText: showSuccess ? widget.successMessage : null,
-          helperMaxLines: 100,
-          helperStyle: AppTypography.of(
-            context,
-            AppTypography.bodySm,
-            color: c.onSuccessContainer,
+            // Room under the field so its error line and the next field stay
+            // visible above the keyboard and any footer.
+            scrollPadding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              math.min(120, MediaQuery.sizeOf(context).height * .2),
+            ),
+            style: AppTypography.of(context, AppTypography.bodyLg),
+            cursorColor: c.primaryInk,
+            onChanged: (value) {
+              didChange(value);
+              onChanged?.call(value);
+            },
+            onSubmitted: onFieldSubmitted,
+            decoration: InputDecoration(
+              hintText: hintText,
+              // An explicit text direction (phone, email) also governs the hint,
+              // so "+966 5X XXX XXXX" is not bidi-reordered inside an Arabic UI.
+              hintTextDirection: textDirection,
+              label: _tokenLabel(labelText),
+              // The field's icon takes its state's colour smoothly and lifts a
+              // little while the field has focus.
+              prefixIcon: prefixIcon == null
+                  ? null
+                  : TweenAnimationBuilder<Color?>(
+                      tween: ColorTween(end: prefixTargetColor),
+                      duration: focusDuration,
+                      curve: MotionCurves.expoOut,
+                      builder: (context, color, child) => IconTheme(
+                        data: IconThemeData(
+                          color: reduce ? prefixTargetColor : color,
+                          size: 20,
+                        ),
+                        child: child!,
+                      ),
+                      child: AnimatedScale(
+                        scale: _hasFocus && !reduce ? 1.06 : 1.0,
+                        duration: focusDuration,
+                        curve: MotionCurves.expoOut,
+                        child: prefixIcon,
+                      ),
+                    ),
+              suffixIcon: resolvedSuffix,
+              suffixIconConstraints:
+                  suffixIcon == null && hasStatusSlot && !_showTick
+                      ? const BoxConstraints(minWidth: 0, minHeight: 0)
+                      : null,
+              filled: filled,
+              fillColor: reduce ? targetFill : (animatedFill ?? targetFill),
+              enabledBorder: showSuccess ? successBorder : null,
+              focusedBorder: showSuccess ? successBorder : null,
+              // A filled field's label floats inside the fill, so a labelled
+              // field trims its vertical padding to keep the old height.
+              contentPadding: contentPadding ??
+                  (labelText == null
+                      ? const EdgeInsets.symmetric(horizontal: 14, vertical: 14)
+                      : AppFormStyles.labelledPadding),
+              // Native errors are associated with the editable semantics node and
+              // announced by InputDecorator's live region, including on submit.
+              errorText: showError ? errorText : null,
+              errorMaxLines: 100,
+              helperText: showSuccess ? widget.successMessage : null,
+              helperMaxLines: 100,
+              helperStyle: AppTypography.of(
+                context,
+                AppTypography.bodySm,
+                color: c.onSuccessContainer,
+              ),
+              counterText: '',
+            ),
           ),
-          counterText: '',
         ),
       ),
     );

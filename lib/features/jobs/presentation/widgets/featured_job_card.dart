@@ -21,11 +21,15 @@ class FeaturedJobCard extends StatefulWidget {
   final bool english;
   final VoidCallback onTap;
 
+  /// Enables the spatial [Hero] title transition to `JobNewsDetailScreen`.
+  final bool enableHero;
+
   const FeaturedJobCard({
     super.key,
     required this.item,
     required this.english,
     required this.onTap,
+    this.enableHero = false,
   });
 
   @override
@@ -80,14 +84,18 @@ class _FeaturedJobCardState extends State<FeaturedJobCard> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  JobTitleDisplay(
-                    title: item.title,
-                    language: item.language,
-                    style: TextStyle(
-                      fontSize: 19,
-                      height: 1.4,
-                      fontWeight: FontWeight.w700,
-                      color: c.textPrimary,
+                  JobTitleHero(
+                    jobId: item.id,
+                    enabled: widget.enableHero,
+                    child: JobTitleDisplay(
+                      title: item.title,
+                      language: item.language,
+                      style: TextStyle(
+                        fontSize: 19,
+                        height: 1.4,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
                     ),
                   ),
                   if (meta.isNotEmpty || published.isNotEmpty) ...[

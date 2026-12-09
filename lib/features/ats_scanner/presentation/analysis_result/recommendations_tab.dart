@@ -8,6 +8,7 @@ import 'package:sirati/shared/models/cv_analysis.dart';
 import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
 /// Second tab: strengths, numbered quick wins, and the upgrade CTA.
@@ -44,7 +45,10 @@ class RecommendationsTab extends StatelessWidget {
           const SizedBox(height: 24),
         ],
         if (hidden.weaknesses > 0) ...[
-          HiddenItemsNote(count: hidden.weaknesses),
+          MotionReveal(
+            order: 1,
+            child: HiddenItemsNote(count: hidden.weaknesses),
+          ),
           const SizedBox(height: 24),
         ],
         MotionReveal(
@@ -90,9 +94,16 @@ class RecommendationsTab extends StatelessWidget {
             ],
           ),
         ),
+        if (hidden.aiFeedback > 0) ...[
+          const SizedBox(height: 24),
+          MotionReveal(
+            order: 3,
+            child: HiddenItemsNote(count: hidden.aiFeedback),
+          ),
+        ],
         const SizedBox(height: 28),
         MotionReveal(
-          order: 3,
+          order: 4,
           child: _UpgradeCta(english: english),
         ),
       ],
@@ -152,11 +163,14 @@ class _ItemList extends StatelessWidget {
                   if (i < items.length - 1)
                     Divider(height: 1, thickness: 0.5, color: c.separator),
                 ],
-                if (hidden > 0)
+                if (hidden > 0) ...[
+                  if (items.isNotEmpty)
+                    Divider(height: 1, thickness: 0.5, color: c.separator),
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     child: HiddenItemsNote(count: hidden),
                   ),
+                ],
               ],
             ),
     );
@@ -171,6 +185,7 @@ class HiddenItemsNote extends StatelessWidget {
   final int count;
 
   static const unlockKey = ValueKey('analysis-unlock');
+  static const glassKey = ValueKey('analysis-unlock-glass');
 
   Future<void> _unlock(BuildContext context) async {
     final analysisId = context
@@ -190,48 +205,107 @@ class HiddenItemsNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.sirati;
     final l = AppLocalizations.of(context);
-    return Semantics(
-      button: true,
-      child: InkWell(
-        key: unlockKey,
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _unlock(context),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                Icon(Icons.lock_outline_rounded,
-                    size: 16, color: c.textSecondary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l.atsHiddenMore(count),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: c.textSecondary,
+    final reduce = MotionSettings.reduce(context);
+    return PressScale(
+      child: GlassSurface(
+        key: glassKey,
+        borderRadius: AppRadius.cardAll,
+        elevated: true,
+        showBorder: true,
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            key: unlockKey,
+            borderRadius: AppRadius.cardAll,
+            splashFactory: reduce ? NoSplash.splashFactory : null,
+            onTap: () => _unlock(context),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: AppTouchTarget.min),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(AppSpacing.xs),
+                          decoration: BoxDecoration(
+                            color: c.amberLight,
+                            borderRadius: AppRadius.smAll,
+                          ),
+                          child: Icon(
+                            Icons.lock_outline_rounded,
+                            size: 18,
+                            color: c.onWarningContainer,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        l.premiumUnlockAll,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: c.primaryInk,
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: MotionMorph(
+                            morphKey: count,
+                            pop: false,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                l.atsHiddenMore(count),
+                                style: AppTypography.of(
+                                  context,
+                                  AppTypography.titleSm,
+                                  color: c.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.primaryLight,
+                            borderRadius: AppRadius.capsuleAll,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  l.premiumUnlockAll,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.primaryInk,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 15,
+                                color: c.primaryInk,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const PremiumChip(),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                const PremiumChip(),
-              ],
+              ),
             ),
           ),
         ),

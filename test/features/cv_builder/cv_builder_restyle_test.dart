@@ -16,6 +16,7 @@ import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/cv_document.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_segmented_control.dart';
+import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 
 import '../../support/app_screens.dart';
 import '../../support/contrast_probe.dart';
@@ -290,9 +291,10 @@ void main() {
               Theme.of(tester.element(find.byType(TabBarView)))
                   .scaffoldBackgroundColor;
           expect(page, c.groupedBackground);
+          expect(find.byType(GlassAppBar), findsOneWidget);
           final bar = tester.widget<AppBar>(find.byType(AppBar));
-          expect(bar.backgroundColor, AppTheme.barColor(c, c.pageBackground),
-              reason: 'the segmented track sits on the white bar');
+          expect(bar.backgroundColor?.a, 0.0,
+              reason: 'GlassAppBar paints the frosted glass backdrop');
 
           final labels = _tabLabels(await _l10n(language));
           for (var i = 0; i < labels.length; i++) {

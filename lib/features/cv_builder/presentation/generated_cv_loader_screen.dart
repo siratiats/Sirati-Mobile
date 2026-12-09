@@ -81,11 +81,7 @@ class _GeneratedCvLoaderScreenState
           child = Scaffold(
             key: const ValueKey('cv-loader-loading'),
             backgroundColor: context.sirati.background,
-            appBar: AppBar(
-              // Same as the page: a transparent bar over `background`.
-              backgroundColor: context.sirati.background,
-              elevation: 0,
-            ),
+            appBar: AppBar(),
             body: const Center(child: BrandedLoader()),
           );
         }

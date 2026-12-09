@@ -88,6 +88,7 @@ class AppRouter {
     if (raw.isEmpty || raw == '/') return AppRoutes.splash;
 
     final parsed = parse(raw);
+    if (parsed.ignored) return AppRoutes.splash;
     if (parsed.unknown) {
       pendingLocation = AppRoutes.notFound;
       return AppRoutes.splash;
@@ -103,7 +104,7 @@ class AppRouter {
     }
 
     final parsed = parse(initialRoute);
-    if (parsed.name == AppRoutes.splash || parsed.unknown) {
+    if (parsed.ignored || parsed.name == AppRoutes.splash || parsed.unknown) {
       if (parsed.unknown &&
           initialRoute != '/' &&
           initialRoute != AppRoutes.splash) {
@@ -125,6 +126,7 @@ class AppRouter {
   /// Warm-start / subsequent OS deep link.
   static bool handleIncoming(String location) {
     final parsed = parse(location);
+    if (parsed.ignored) return false;
     final name = parsed.unknown ? AppRoutes.notFound : parsed.name;
     if (name == AppRoutes.splash) return false;
 
@@ -167,25 +169,38 @@ class AppRouter {
   }
 
   static ParsedRoute parse(String location) {
-    var path = location.trim();
+    final raw = location.trim();
+    var path = raw;
     if (path.isEmpty) path = AppRoutes.splash;
 
-    if (path.contains('://')) {
-      final uri = Uri.tryParse(path);
-      if (uri != null) {
-        if (uri.scheme == 'sirati') {
-          path = uri.path.isEmpty ? '/${uri.host}' : uri.path;
-          if (path == '/app' || path == 'app') path = AppRoutes.splash;
-          if (!path.startsWith('/')) path = '/$path';
-          if (uri.host == 'app' && uri.path.isNotEmpty) {
-            path = uri.path;
+    Map<String, String> queryParameters = const {};
+    final uri = Uri.tryParse(path);
+    if (uri != null) {
+      if (uri.hasScheme) {
+        final scheme = uri.scheme.toLowerCase();
+        if (scheme == 'sirati') {
+          if (uri.host == 'app') {
+            path = uri.path.isEmpty ? AppRoutes.splash : uri.path;
+          } else if (uri.host.isNotEmpty) {
+            path = '/${uri.host}${uri.path}';
+          } else {
+            path = uri.path.isEmpty ? AppRoutes.splash : uri.path;
           }
+          queryParameters = uri.queryParameters;
+        } else if (scheme == 'http' || scheme == 'https') {
+          path = uri.path.isEmpty ? AppRoutes.splash : uri.path;
+          queryParameters = uri.queryParameters;
         } else {
-          path = uri.path;
+          // Ignore external non-app schemes (e.g. Google/Apple OAuth callbacks).
+          return ParsedRoute(name: raw, ignored: true);
         }
+      } else {
+        path = uri.path;
+        queryParameters = uri.queryParameters;
       }
     }
 
+    if (path.isEmpty) path = AppRoutes.splash;
     if (!path.startsWith('/')) path = '/$path';
     if (path.length > 1 && path.endsWith('/')) {
       path = path.substring(0, path.length - 1);
@@ -208,43 +223,74 @@ class AppRouter {
       case AppRoutes.jobMatch:
       case AppRoutes.atsScan:
       case AppRoutes.notFound:
-        return ParsedRoute(name: path);
+        return ParsedRoute(name: path, queryParameters: queryParameters);
       case AppRoutes.premium:
-        return const ParsedRoute(
+        return ParsedRoute(
           name: AppRoutes.premium,
+          queryParameters: queryParameters,
           requiresEntitlement: true,
         );
       case AppRoutes.cvBuilder:
-        return const ParsedRoute(name: AppRoutes.cvBuilder);
+        return ParsedRoute(
+          name: AppRoutes.cvBuilder,
+          queryParameters: queryParameters,
+        );
     }
 
     if (path.startsWith(AppRoutes.cvBuilderPrefix)) {
       final builderId = path.substring(AppRoutes.cvBuilderPrefix.length);
       if (builderId.isNotEmpty) {
-        return ParsedRoute(name: path, stringId: builderId);
+        return ParsedRoute(
+          name: path,
+          stringId: builderId,
+          queryParameters: queryParameters,
+        );
       }
     }
 
     final cvId = _idAfter(path, AppRoutes.cvPrefix);
     if (cvId != null) {
-      return ParsedRoute(name: AppRoutes.cv(cvId), id: cvId);
+      return ParsedRoute(
+        name: AppRoutes.cv(cvId),
+        id: cvId,
+        queryParameters: queryParameters,
+      );
     }
     final analysisId = _idAfter(path, AppRoutes.analysisPrefix);
     if (analysisId != null) {
-      return ParsedRoute(name: AppRoutes.analysis(analysisId), id: analysisId);
+      return ParsedRoute(
+        name: AppRoutes.analysis(analysisId),
+        id: analysisId,
+        queryParameters: queryParameters,
+      );
     }
     final educationId = _idAfter(path, AppRoutes.educationItemPrefix);
     if (educationId != null) {
       return ParsedRoute(
         name: AppRoutes.educationItem(educationId),
         id: educationId,
+        queryParameters: queryParameters,
+      );
+    }
+    final jobId = _idAfter(path, AppRoutes.jobNewsItemPrefix) ??
+        _idAfter(path, AppRoutes.jobsItemPrefix);
+    if (jobId != null && jobId > 0) {
+      final match = queryParameters['action'] == 'match';
+      return ParsedRoute(
+        name: AppRoutes.jobNewsItem(jobId, match: match),
+        id: jobId,
+        queryParameters: queryParameters,
       );
     }
 
     if (path == AppRoutes.gallery && debugRoutesEnabled) {
-      return ParsedRoute(name: path);
+      return ParsedRoute(name: path, queryParameters: queryParameters);
     }
-    return ParsedRoute(name: path, unknown: true);
+    return ParsedRoute(
+      name: path,
+      queryParameters: queryParameters,
+      unknown: true,
+    );
   }
 
   static Widget _widgetFor(ParsedRoute parsed) {
