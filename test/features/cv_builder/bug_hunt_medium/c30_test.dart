@@ -62,7 +62,7 @@ void main() {
         ),
       ),
     ));
-    final phone = find.widgetWithText(TextField, '+966501234567');
+    final phone = find.widgetWithText(TextField, en.cvPersonalPhoneHint);
     await tester.enterText(phone, toArabic('0501234567', 0x0660));
     await tester.pump();
     expect(controller.document.personal.phone, '0501234567');
