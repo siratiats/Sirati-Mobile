@@ -319,13 +319,14 @@ Future<void> _openSkillsStep(
     child: _testApp(const CvGeneratorScreen()),
   ));
   await tester.pump();
-  await tester.enterText(_fieldWithHint('Salem Sayer'), 'Salem Sayer');
   await tester.enterText(
-      _fieldWithHint('salem@example.com'), 'salem@example.com');
+      _fieldWithHint('Enter your full name'), 'Salem Sayer');
+  await tester.enterText(
+      _fieldWithHint('name@example.com'), 'salem@example.com');
   await tester.enterText(
       _fieldWithHint('+966 5X XXX XXXX'), '+966 59 189 0300');
   await tester.enterText(
-      _fieldWithHint('Laravel Backend Developer'), 'Backend Developer');
+      _fieldWithHint('e.g. Project Manager'), 'Backend Developer');
   await tester.tap(find.text('Next'));
   await tester.pumpAndSettle();
   expect(find.text('Skills & Summary'), findsOneWidget);

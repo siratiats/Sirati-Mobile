@@ -273,15 +273,15 @@ void main() {
       expect(railProgress(), closeTo(0.0, 0.001));
 
       // Invalid email does not advance progress.
-      await tester.enterText(field('example@mail.com'), 'not-an-email');
+      await tester.enterText(field('name@example.com'), 'not-an-email');
       await tester.pumpAndSettle();
       expect(railProgress(), closeTo(0.0, 0.001));
 
       final steps = <(String, String)>[
         ('Enter your full name', 'Sara Al-Qahtani'),
-        ('example@mail.com', 'sara@example.com'),
+        ('name@example.com', 'sara@example.com'),
         ('05XXXXXXXX', '0501234567'),
-        ('Riyadh, Saudi Arabia', 'Riyadh'),
+        ('e.g. Riyadh, Saudi Arabia', 'Riyadh'),
         ('••••••••', 'StrongP@ss1'),
       ];
 
@@ -303,7 +303,7 @@ void main() {
       expect(railProgress(), closeTo(1.0, 0.001));
 
       // Clearing a required field drops progress back below 1.0.
-      await tester.enterText(field('Riyadh, Saudi Arabia'), '');
+      await tester.enterText(field('e.g. Riyadh, Saudi Arabia'), '');
       await tester.pumpAndSettle();
       expect(railProgress(), closeTo(5 / 6.0, 0.001));
     });

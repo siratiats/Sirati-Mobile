@@ -856,7 +856,7 @@ class _ProjectEntryTileState extends State<_ProjectEntryTile> {
           AppInput(
             controller: _urlCtrl,
             label: l10n.projectUrlLabel,
-            hint: 'https://github.com/example/project',
+            hint: 'https://example.com/project',
             textDirection: TextDirection.ltr,
             prefixIcon: const Icon(Icons.link, size: 20),
             errorText: _urlError,

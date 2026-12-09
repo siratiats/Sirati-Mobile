@@ -102,12 +102,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      _fieldWithHint('e.g. Laravel Backend Developer'),
+      _fieldWithHint('e.g. Project Manager'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.enterText(
-        _fieldWithHint('e.g. Laravel Backend Developer'), 'Laravel Developer');
+        _fieldWithHint('e.g. Project Manager'), 'Laravel Developer');
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -1000));
     await tester.pump();
     tester.widget<SubmitButton>(find.byType(SubmitButton)).onPressed!();

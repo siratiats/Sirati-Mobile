@@ -192,9 +192,9 @@ void main() {
         );
     const values = {
       'Enter your full name': 'Sara',
-      'example@mail.com': 'sara@x.io',
+      'name@example.com': 'sara@x.io',
       '05XXXXXXXX': '0501234567',
-      'Riyadh, Saudi Arabia': 'Riyadh',
+      'e.g. Riyadh, Saudi Arabia': 'Riyadh',
       '••••••••': 'secret123',
     };
     for (final MapEntry(key: hint, :value) in values.entries) {
@@ -277,9 +277,9 @@ void main() {
         );
     const values = {
       'Enter your full name': 'Sara',
-      'example@mail.com': 'sara@x.io',
+      'name@example.com': 'sara@x.io',
       '05XXXXXXXX': '0501234567',
-      'Riyadh, Saudi Arabia': 'Riyadh',
+      'e.g. Riyadh, Saudi Arabia': 'Riyadh',
       '••••••••': 'secret123',
     };
     for (final MapEntry(key: hint, :value) in values.entries) {
@@ -333,9 +333,9 @@ void main() {
         );
     const values = {
       'Enter your full name': 'Sara',
-      'example@mail.com': 'sara@x.io',
+      'name@example.com': 'sara@x.io',
       '05XXXXXXXX': '0501234567',
-      'Riyadh, Saudi Arabia': 'Riyadh',
+      'e.g. Riyadh, Saudi Arabia': 'Riyadh',
       '••••••••': 'secret123',
     };
     for (final MapEntry(key: hint, :value) in values.entries) {

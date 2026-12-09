@@ -80,13 +80,13 @@
   "languageModeArOnly": "عربي فقط",
   "languageModeEnOnly": "English Only",
   "fullNameAr": "الاسم الكامل (بالعربية)",
-  "fullNameArHint": "مثال: محمد بن عبدالله القحطاني",
+  "fullNameArHint": "أدخل اسمك الكامل",
   "fullNameEn": "Full Name (English)",
-  "fullNameEnHint": "e.g. Mohammed Al-Qahtani",
+  "fullNameEnHint": "Enter your full name",
   "headlineAr": "المسمى الوظيفي المستهدف (بالعربية)",
-  "headlineArHint": "مثال: كبير مهندسي البرمجيات",
+  "headlineArHint": "مثال: مدير مشاريع",
   "headlineEn": "Professional Headline (English)",
-  "headlineEnHint": "e.g. Senior Software Engineer",
+  "headlineEnHint": "e.g. Project Manager",
   "locationAr": "المدينة والدولة (بالعربية)",
   "locationArHint": "مثال: الرياض، المملكة العربية السعودية",
   "locationEn": "Location (English)",
@@ -101,9 +101,9 @@
   "professionalSummaryTitle": "الملخص المهني (Professional Summary)",
   "professionalSummarySubtitle": "فقرة تمهيدية تسلط الضوء على أبرز المهارات والخبرات القيادية",
   "summaryArLabel": "الملخص المهني بالعربية",
-  "summaryArHint": "مهندس برمجيات شغوف بخبرة تتجاوز 5 سنوات في بناء الأنظمة السحابية...",
+  "summaryArHint": "ملخص مختصر عن خبرتك المهنية وأبرز مهاراتك وإنجازاتك...",
   "summaryEnLabel": "Professional Summary in English",
-  "summaryEnHint": "Results-driven software engineer with 5+ years of experience...",
+  "summaryEnHint": "Brief summary of your experience, core skills, and key results...",
   "summaryAdviceEmpty": "الموصى به: من 50 إلى 200 كلمة (حوالي 300 - 1000 حرف)",
   "summaryAdviceShort": "الموجز قصير جداً - أضف إنجازين رئيسيين لتعزيز فرص القبول",
   "summaryAdviceGood": "طول ممتاز ومتوافق تماماً مع معايير الـ ATS الاحترافية ✓",
@@ -214,13 +214,13 @@
   "educationQualificationsSubtitle": "الدرجات العلمية والجامعات والشهادات الأكاديمية",
   "addEducation": "إضافة مؤهل تعليمي جديد",
   "jobTitleAr": "المسمى الوظيفي (بالعربية)",
-  "jobTitleArHint": "مثال: مهندس برمجيات أول",
+  "jobTitleArHint": "مثال: أخصائي مبيعات أول",
   "jobTitleEn": "Job Title (English)",
-  "jobTitleEnHint": "e.g. Senior Software Engineer",
+  "jobTitleEnHint": "e.g. Senior Sales Specialist",
   "companyAr": "جهة العمل / الشركة",
-  "companyArHint": "مثال: شركة أرامكو السعودية",
+  "companyArHint": "أدخل اسم الشركة أو الجهة",
   "companyEn": "Company Name (English)",
-  "companyEnHint": "e.g. Saudi Aramco",
+  "companyEnHint": "Enter company or organization name",
   "startDateLabel": "تاريخ البدء (سنة أو شهر-سنة)",
   "startDateHint": "مثال: 2021-01",
   "endDateLabel": "تاريخ الانتهاء",
@@ -230,16 +230,16 @@
   "achievementsLabel": "أبرز المسؤوليات والإنجازات (نقاط موجزة):",
   "addAchievement": "إضافة نقطة إنجاز",
   "noAchievementsHint": "لم تتم إضافة أي نقاط إنجاز. يُوصى بإضافة 2 - 4 نقاط تتضمن أرقام ونتائج ملموسة.",
-  "achievementHint": "مثال: زيادة كفاءة النظام بنسبة 35%...",
+  "achievementHint": "مثال: زيادة المبيعات بنسبة 25% خلال عام واحد...",
   "endDateBeforeStart": "تاريخ الانتهاء لا يمكن أن يسبق تاريخ البدء",
   "institutionAr": "الجامعة أو المعهد (بالعربية)",
-  "institutionArHint": "مثال: جامعة الملك سعود",
+  "institutionArHint": "أدخل اسم الجامعة أو المعهد",
   "institutionEn": "Institution (English)",
-  "institutionEnHint": "e.g. King Saud University",
+  "institutionEnHint": "Enter university or institute name",
   "degreeLabel": "الدرجة العلمية",
   "degreeHint": "مثال: بكالوريوس / ماجستير",
   "fieldOfStudyLabel": "التخصص الأكاديمي",
-  "fieldOfStudyHint": "مثال: علوم الحاسب والمعلومات",
+  "fieldOfStudyHint": "مثال: إدارة الأعمال",
   "startYearLabel": "سنة البدء",
   "startYearHint": "مثال: 2018",
   "graduationYearLabel": "سنة التخرج",
@@ -247,7 +247,7 @@
   "skillsTitle": "المهارات والكفاءات",
   "skillsSubtitle": "يتم تخزين المهارات كعناصر مستقلة لدعم المطابقة في محرك الـ ATS",
   "noSkillsHint": "لم تتم إضافة أي مهارات بعد. أضف مهاراتك التقنية والشخصية أعلاه لرفع نسبة مطابقة سيرتك الذاتية في الفرز الآلي.",
-  "skillNameHint": "اسم المهارة (مثال: Flutter أو إدارة المشاريع)",
+  "skillNameHint": "مثال: إدارة المشاريع، تحليل البيانات",
   "addItem": "إضافة",
   "proficiencyLevel": "مستوى الإتقان",
   "skillLevelBeginner": "مبتدئ",
@@ -273,9 +273,9 @@
   "certificationsSubtitle": "الاعتمادات المهنية والدورات التخصصية وجهة الإصدار",
   "addCertification": "إضافة شهادة مهنية جديدة",
   "certNameLabel": "اسم الشهادة / الرخصة",
-  "certNameHint": "مثال: محترف إدارة المشاريع (PMP) أو AWS Solutions Architect",
+  "certNameHint": "مثال: إدارة المشاريع الاحترافية (PMP)",
   "certIssuerLabel": "الجهة المانحة للشهادة",
-  "certIssuerHint": "مثال: Project Management Institute أو Amazon Web Services",
+  "certIssuerHint": "أدخل اسم الجهة المانحة للشهادة",
   "issueYearLabel": "سنة الإصدار",
   "issueYearHint": "مثال: 2023",
   "expiryYearLabel": "سنة الانتهاء",
@@ -286,13 +286,13 @@
   "projectsSubtitle": "أعمال سابقة ونماذج تطبيقية مع روابط استعراض مباشرة",
   "addProject": "إضافة مشروع جديد",
   "projectTitleLabel": "عنوان المشروع",
-  "projectTitleHint": "مثال: نظام إدارة المدفوعات السحابي",
+  "projectTitleHint": "مثال: مبادرة تطوير خدمة العملاء",
   "projectRoleLabel": "دورك في المشروع",
-  "projectRoleHint": "مثال: مطور رئيسي / مهندس بنية تحتية",
+  "projectRoleHint": "مثال: قائد المشروع / منسق الفريق",
   "projectUrlLabel": "رابط المشروع (اختياري)",
   "invalidProjectUrl": "يجب أن يبدأ الرابط بـ https:// أو http://",
   "projectDescLabel": "وصف المشروع والتقنيات المستخدمة",
-  "projectDescHint": "بناء نظام متكامل يعالج أكثر من 10,000 عملية يومياً باستخدام...",
+  "projectDescHint": "وصف مختصر لهدف المشروع ودورك وأبرز النتائج المحققة...",
   "deleteItem": "حذف",
   "jobMatchTitle": "مطابقة الوظيفة",
   "jobMatchPremiumBadge": "مميز",
@@ -472,7 +472,7 @@
   "atsInputSelectCv": "اختر سيرة ذاتية",
   "atsInputCvTextUnavailable": "نص هذه السيرة غير جاهز بعد. اختر سيرة أخرى أو ارفع ملفاً.",
   "atsInputJobTitle": "المسمى الوظيفي المستهدف",
-  "atsInputJobTitleHint": "مثال: مطوّر Laravel Backend",
+  "atsInputJobTitleHint": "مثال: مدير مشاريع",
   "atsInputJobTitleRequired": "يرجى إدخال المسمى الوظيفي المستهدف",
   "atsInputJobDescription": "وصف الوظيفة (اختياري)",
   "atsInputJobDescriptionHint": "الصق نص الإعلان الكامل هنا...",
@@ -1460,7 +1460,7 @@
   "@cvEntryDegree": {
     "description": "Degree field label in an education entry"
   },
-  "cvEntryDegreeHint": "مثال: بكالوريوس علوم الحاسب",
+  "cvEntryDegreeHint": "مثال: بكالوريوس إدارة أعمال",
   "@cvEntryDegreeHint": {
     "description": "Degree field hint in an education entry"
   },
@@ -1608,7 +1608,7 @@
   "@cvPersonalFullName": {
     "description": "Full name field label"
   },
-  "cvPersonalFullNameHint": "سالم سيار",
+  "cvPersonalFullNameHint": "أدخل اسمك الكامل",
   "@cvPersonalFullNameHint": {
     "description": "Example name shown as the full name hint"
   },
@@ -1640,7 +1640,7 @@
   "@cvPersonalTargetJob": {
     "description": "Target job title field label"
   },
-  "cvPersonalTargetJobHint": "مطوّر Laravel Backend",
+  "cvPersonalTargetJobHint": "مثال: مدير مشاريع",
   "@cvPersonalTargetJobHint": {
     "description": "Example target job title hint"
   },
@@ -1696,7 +1696,7 @@
   "@cvSummaryLabel": {
     "description": "Professional summary field label"
   },
-  "cvSummaryHelper": "مثال: مطور Backend متخصص في بناء APIs موثوقة وتحقيق نتائج قابلة للقياس.",
+  "cvSummaryHelper": "مثال: أخصائي بخبرة 5 سنوات في إدارة العمليات وتحقيق نتائج قابلة للقياس.",
   "@cvSummaryHelper": {
     "description": "Helper text under the summary field"
   },
@@ -1872,7 +1872,7 @@
   "@cvXyzActionLabel": {
     "description": "Action field label in the achievement builder"
   },
-  "cvXyzActionHint": "مثال: طوّرت واجهات برمجة التطبيقات وبوابة الدفع",
+  "cvXyzActionHint": "مثال: طوّرت خطة المبيعات الشهرية للفريق",
   "@cvXyzActionHint": {
     "description": "Action field hint in the achievement builder"
   },
@@ -1888,7 +1888,7 @@
   "@cvXyzMethodLabel": {
     "description": "Method field label in the achievement builder"
   },
-  "cvXyzMethodHint": "مثال: باستخدام Laravel و Docker وتقنيات التخزين المؤقت Redis",
+  "cvXyzMethodHint": "مثال: عبر تنظيم التقارير الأسبوعية ومتابعة مؤشرات الأداء",
   "@cvXyzMethodHint": {
     "description": "Method field hint in the achievement builder"
   },
@@ -2115,7 +2115,7 @@
   "@authLocationLabel": {
     "description": "Sign-up location field label."
   },
-  "authLocationHint": "الرياض، السعودية",
+  "authLocationHint": "مثال: الرياض، السعودية",
   "@authLocationHint": {
     "description": "Sign-up location field hint."
   },
@@ -2131,7 +2131,7 @@
   "@authJobTitleOtherLabel": {
     "description": "Label of the free-text job title field shown for Other."
   },
-  "authJobTitleOtherHint": "مثال: مستشار لوجستي",
+  "authJobTitleOtherHint": "أدخل مسماك الوظيفي",
   "@authJobTitleOtherHint": {
     "description": "Hint of the free-text job title field."
   },
@@ -2625,7 +2625,7 @@
   "@settingsProfileFullNameLabel": {
     "description": "Profile full name field label."
   },
-  "settingsProfileNameHint": "اسمك",
+  "settingsProfileNameHint": "أدخل اسمك الكامل",
   "@settingsProfileNameHint": {
     "description": "Profile full name field hint."
   },
@@ -3335,12 +3335,12 @@
   "homeHonesty": "سيرتك تعكس خبرتك الحقيقية، بلا مبالغة",
   "authEmailHint": "name@example.com",
   "authPhoneHint": "05XXXXXXXX",
-  "cvPersonalEmailHint": "salem@example.com",
+  "cvPersonalEmailHint": "name@example.com",
   "cvPersonalPhoneHint": "+966 5X XXX XXXX",
   "cvPersonalLinkedinHint": "linkedin.com/in/username",
   "authSocialGoogle": "Google",
   "authSocialApple": "Apple",
-  "authRegisterEmailHint": "example@mail.com",
+  "authRegisterEmailHint": "name@example.com",
   "timeJustNow": "الآن",
   "timeMinutesAgo": "{count, plural, =1{قبل دقيقة} =2{قبل دقيقتين} few{قبل {count} دقائق} other{قبل {count} دقيقة}}",
   "timeHoursAgo": "{count, plural, =1{قبل ساعة} =2{قبل ساعتين} few{قبل {count} ساعات} other{قبل {count} ساعة}}",

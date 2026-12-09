@@ -361,7 +361,7 @@ class _PersonalDetailsEditorState extends State<PersonalDetailsEditor> {
               AppInput(
                 controller: _phoneCtrl,
                 label: l10n.phoneLabel,
-                hint: '+966501234567',
+                hint: l10n.cvPersonalPhoneHint,
                 keyboardType: TextInputType.phone,
                 textDirection: TextDirection.ltr,
                 prefixIcon: const Icon(Icons.phone_outlined, size: 20),

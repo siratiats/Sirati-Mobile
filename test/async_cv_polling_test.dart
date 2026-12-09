@@ -115,12 +115,12 @@ Future<void> _submitAnalysis(
   await tester.pump();
 
   await tester.scrollUntilVisible(
-    _fieldWithHint('e.g. Laravel Backend Developer'),
+    _fieldWithHint('e.g. Project Manager'),
     300,
     scrollable: find.byType(Scrollable).first,
   );
   await tester.enterText(
-    _fieldWithHint('e.g. Laravel Backend Developer'),
+    _fieldWithHint('e.g. Project Manager'),
     'Laravel Developer',
   );
   await tester.drag(
