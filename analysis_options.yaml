@@ -5,6 +5,7 @@ include: package:flutter_lints/flutter.yaml
 
 analyzer:
   exclude:
+    - build/**
     - new_design/uploads/**
     - lib/l10n/generated/**
 
