@@ -47,7 +47,8 @@ class DashboardHomeTab extends ConsumerWidget {
 
   /// Resets the once-per-session home intro gate for widget tests.
   @visibleForTesting
-  static void resetIntroForTesting() => _DashboardListState._introPlayed = false;
+  static void resetIntroForTesting() =>
+      MotionSessionCache.homeIntroPlayed = false;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -142,8 +143,6 @@ class _DashboardList extends StatefulWidget {
 /// OS "remove animations" setting skips the intro.
 class _DashboardListState extends State<_DashboardList>
     with SingleTickerProviderStateMixin {
-  static bool _introPlayed = false;
-
   late final AnimationController _intro = AnimationController(
     vsync: this,
     duration: MotionDurations.homeIntro,
@@ -160,10 +159,10 @@ class _DashboardListState extends State<_DashboardList>
     _introStarted = true;
     // Play at most once per app session; warm returns and reduced motion snap
     // immediately to the settled state.
-    if (_introPlayed || MotionSettings.reduce(context)) {
+    if (MotionSessionCache.homeIntroPlayed || MotionSettings.reduce(context)) {
       _intro.value = 1;
     } else {
-      _introPlayed = true;
+      MotionSessionCache.homeIntroPlayed = true;
       _intro.forward();
     }
   }

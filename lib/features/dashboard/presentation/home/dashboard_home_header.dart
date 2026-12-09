@@ -87,20 +87,23 @@ class _CompactHeaderTitle extends StatelessWidget {
       opacity: opacity,
       duration: Duration.zero,
       // Hidden, it is not read: the large title is.
-      child: ExcludeSemantics(
-        excluding: !visible,
-        child: Transform.translate(
-          offset: Offset(0, dy),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-            ),
-            child: Text(
-              AppLocale.timedGreeting(name, context),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: AppTypography.of(context, AppTypography.headline),
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: ExcludeSemantics(
+          excluding: !visible,
+          child: Transform.translate(
+            offset: Offset(0, dy),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+              ),
+              child: Text(
+                AppLocale.timedGreeting(name, context),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppTypography.of(context, AppTypography.headline),
+              ),
             ),
           ),
         ),

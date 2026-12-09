@@ -27,9 +27,6 @@ class PaperUnfoldTransition extends StatefulWidget {
   /// Default unfold duration.
   static const Duration defaultDuration = Duration(milliseconds: 340);
 
-  /// Initial paper fold angle in radians (`0.0` — flat crisp unfold).
-  static const double initialTiltRadians = 0.0;
-
   /// Initial subtle scale before settling to `1.0`.
   static const double initialScale = 0.985;
 

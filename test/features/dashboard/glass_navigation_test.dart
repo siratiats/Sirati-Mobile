@@ -367,7 +367,20 @@ void main() {
         await tester.pumpAndSettle();
         expect(tone, GlassBackdropTone.dense);
 
-        // Returning to top restores airy.
+        // Hysteresis holds dense above airyBackdropThreshold (6dp), then
+        // restores airy once back near the top.
+        final pos = tester
+            .state<ScrollableState>(
+                find.descendant(
+                  of: find.byKey(const ValueKey('v-list')),
+                  matching: find.byType(Scrollable),
+                ))
+            .position;
+        pos.jumpTo(10.0);
+        await tester.pump();
+        expect(tone, GlassBackdropTone.dense);
+
+        // Returning below airyBackdropThreshold restores airy.
         await tester.drag(
             find.byKey(const ValueKey('v-list')), const Offset(0, 400));
         await tester.pumpAndSettle();

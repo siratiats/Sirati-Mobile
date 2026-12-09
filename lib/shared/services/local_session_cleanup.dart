@@ -5,6 +5,7 @@ import 'package:sirati/core/storage/user_scoped_storage.dart';
 import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/services/notification_service.dart';
 import 'package:sirati/shared/services/session_cache.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 
 typedef LocalCleanupFailure = ({
   String step,
@@ -60,6 +61,10 @@ class LocalSessionCleanup {
           (
             step: 'analytics',
             run: clearAnalytics ?? AnalyticsService.clearUser
+          ),
+          (
+            step: 'motion',
+            run: MotionSessionCache.clear,
           ),
         ];
 

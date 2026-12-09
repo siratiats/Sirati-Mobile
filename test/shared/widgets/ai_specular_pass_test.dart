@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sirati/shared/services/local_session_cleanup.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/ambient_motion.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/motion/ai_specular_pass.dart';
 
 Widget _host({
@@ -354,8 +356,24 @@ void main() {
         expect(remountState.passCount, 1);
         await tester.pumpAndSettle();
 
-        // Resetting session cache allows 'ai-cv-42' to play again.
-        OneShotSpecularPass.resetSessionCacheForTesting();
+        // Flipping back to an already-claimed sessionKey (A -> B -> A) must NOT replay.
+        await tester.pumpWidget(
+          buildSessionCard(sessionKey: 'ai-cv-42', passKey: 'v4'),
+        );
+        expect(remountState.passCount, 1);
+
+        // LocalSessionCleanup clears MotionSessionCache so a second account
+        // receives fresh intro & specular passes after logout.
+        MotionSessionCache.homeIntroPlayed = true;
+        await LocalSessionCleanup(
+          clearToken: () {},
+          clearSession: () {},
+          clearCaches: () {},
+          wipeStorage: () {},
+          forgetDevice: () {},
+          clearAnalytics: () {},
+        ).run();
+        expect(MotionSessionCache.homeIntroPlayed, isFalse);
         await tester.pumpWidget(_host(child: const SizedBox.shrink()));
         await tester.pumpWidget(
           buildSessionCard(sessionKey: 'ai-cv-42', passKey: 'v1'),

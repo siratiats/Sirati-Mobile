@@ -107,6 +107,10 @@ class DashboardNavigationBar extends StatefulWidget {
   /// and triggers [GlassBackdropTone.dense].
   static const double denseBackdropThreshold = 16.0;
 
+  /// Hysteresis exit depth (dp) below which the capsule returns to
+  /// [GlassBackdropTone.airy], avoiding flicker near [denseBackdropThreshold].
+  static const double airyBackdropThreshold = 6.0;
+
   /// Filled icon for [tab], shared by the bottom bar and side rail.
   static IconData iconFor(DashboardTab tab) => _items[tab]!.icon;
 
@@ -149,9 +153,14 @@ class DashboardNavigationBar extends StatefulWidget {
   ) {
     if (n.metrics.axis != Axis.vertical) return current;
     final depth = n.metrics.pixels - n.metrics.minScrollExtent;
-    return depth > denseBackdropThreshold
-        ? GlassBackdropTone.dense
-        : GlassBackdropTone.airy;
+    if (current == GlassBackdropTone.airy) {
+      return depth > denseBackdropThreshold
+          ? GlassBackdropTone.dense
+          : GlassBackdropTone.airy;
+    }
+    return depth < airyBackdropThreshold
+        ? GlassBackdropTone.airy
+        : GlassBackdropTone.dense;
   }
 
   /// Whether the bar should be [compact] after scroll event [n], given it is

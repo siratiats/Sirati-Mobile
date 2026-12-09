@@ -84,7 +84,7 @@ class _EdgeBackSwipeState extends State<EdgeBackSwipe>
   }
 
   void _pointerDown(PointerDownEvent event) {
-    final canInterruptSpring = _springTarget != null &&
+    final canInterruptSpring = _springTarget == _SpringTarget.cancel &&
         _route.isCurrent &&
         !_route.isFirst &&
         !_route.willHandlePopInternally &&

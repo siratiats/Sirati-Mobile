@@ -326,7 +326,10 @@ class _GlassSheetRoute<T> extends PopupRoute<T> {
   @override
   bool didPop(T? result) {
     final popped = super.didPop(result);
-    if (popped) _releaseModalDepth();
+    if (popped) {
+      _pendingExitVelocity = 0.0;
+      _releaseModalDepth();
+    }
     return popped;
   }
 
@@ -441,14 +444,23 @@ class _GlassSheetBodyState<T> extends State<_GlassSheetBody<T>> {
 
   void _onDragStart(DragStartDetails _) {
     final controller = widget.route._sheetController;
-    if (controller == null || !widget.route.isCurrent) return;
+    if (controller == null ||
+        !widget.route.isCurrent ||
+        widget.animation.status == AnimationStatus.reverse) {
+      return;
+    }
     controller.stop();
     _dragging = true;
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
     final controller = widget.route._sheetController;
-    if (!_dragging || controller == null || !widget.route.isCurrent) return;
+    if (!_dragging ||
+        controller == null ||
+        !widget.route.isCurrent ||
+        widget.animation.status == AnimationStatus.reverse) {
+      return;
+    }
     final height = _sheetHeight;
     if (height <= 0) return;
     controller.value =
@@ -539,6 +551,7 @@ class _GlassSheetBodyState<T> extends State<_GlassSheetBody<T>> {
         namesRoute: true,
         label: routeLabel,
         explicitChildNodes: true,
+        onDismiss: () => Navigator.of(context).maybePop(),
         child: ClipRect(
           child: CustomSingleChildLayout(
             delegate: _GlassSheetLayoutDelegate(

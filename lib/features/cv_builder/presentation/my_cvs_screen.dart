@@ -50,12 +50,6 @@ class MyCvsScreen extends ConsumerStatefulWidget {
 class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
   final _scrollVelocity = ScrollVelocityTracker();
 
-  @override
-  void initState() {
-    super.initState();
-    registerContainerMorphRouteBuilder();
-  }
-
   bool get _english => AppLocale.isEnglish(context);
 
   Future<void> _refresh() => refreshMyCvs(ref, english: _english);
@@ -254,7 +248,6 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
   void _open(CvListItem item, {BuildContext? card}) {
     final id = item.id;
     if (id == null) return;
-    registerContainerMorphRouteBuilder();
     final origin =
         card == null ? null : ExpandOrigin.of(card, radius: AppRadius.card);
     final arguments = origin == null

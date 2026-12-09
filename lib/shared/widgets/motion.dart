@@ -134,6 +134,34 @@ abstract final class AppHaptics {
   }
 }
 
+/// Session-scoped gates for once-per-session entrance and specular animations,
+/// cleared cleanly on logout / account deletion / auth expiry.
+abstract final class MotionSessionCache {
+  static const int _maxSpecularKeys = 128;
+
+  static bool homeIntroPlayed = false;
+  static final Set<String> _specularKeys = <String>{};
+
+  /// Claims a one-shot [key] for this session, returning `true` on the first
+  /// claim and `false` if already seen. Bounds growth via FIFO eviction.
+  static bool claimSpecularKey(String key) {
+    if (_specularKeys.contains(key)) return false;
+    if (_specularKeys.length >= _maxSpecularKeys) {
+      _specularKeys.remove(_specularKeys.first);
+    }
+    return _specularKeys.add(key);
+  }
+
+  /// Clears only specular session keys (used by test reset hooks).
+  static void clearSpecular() => _specularKeys.clear();
+
+  /// Resets all session-scoped motion state (called on logout/session cleanup).
+  static void clear() {
+    homeIntroPlayed = false;
+    _specularKeys.clear();
+  }
+}
+
 /// Haptic rules (sound-free feedback), so the phone's feel is predictable:
 ///
 /// - `selectionClick`: a choice (tab, chip, plan, step dot, band crossing,

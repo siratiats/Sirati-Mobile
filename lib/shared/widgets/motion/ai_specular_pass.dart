@@ -61,11 +61,10 @@ class OneShotSpecularPass extends StatefulWidget {
   /// Key on the active specular [CustomPaint] overlay, for tests.
   static const sheenKey = ValueKey('one-shot-specular-pass-sheen');
 
-  static final Set<String> _playedSessionKeys = <String>{};
-
   /// Clears cached [sessionKey]s so widget tests start with a fresh session.
   @visibleForTesting
-  static void resetSessionCacheForTesting() => _playedSessionKeys.clear();
+  static void resetSessionCacheForTesting() =>
+      MotionSessionCache.clearSpecular();
 
   @override
   State<OneShotSpecularPass> createState() => OneShotSpecularPassState();
@@ -125,8 +124,9 @@ class OneShotSpecularPassState extends State<OneShotSpecularPass>
       return;
     }
     if (widget.passKey != oldWidget.passKey ||
-        widget.sessionKey != oldWidget.sessionKey ||
-        (!oldWidget.enabled && widget.enabled)) {
+        (!oldWidget.enabled && widget.enabled) ||
+        (widget.sessionKey != oldWidget.sessionKey &&
+            widget.sessionKey != null)) {
       _didInitialPass = true;
       _triggerPass();
     }
@@ -153,7 +153,7 @@ class OneShotSpecularPassState extends State<OneShotSpecularPass>
     if (!mounted || !widget.enabled) return;
     if (!_motionAllowed(context)) return;
     final key = widget.sessionKey;
-    if (key != null && !OneShotSpecularPass._playedSessionKeys.add(key)) {
+    if (key != null && !MotionSessionCache.claimSpecularKey(key)) {
       return;
     }
     _passCount++;

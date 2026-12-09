@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:sirati/core/routing/app_router.dart';
-import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/routing/edge_back_swipe.dart';
 import 'package:sirati/core/routing/expand_page_route.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
@@ -88,10 +87,16 @@ class _MotionVelocitySettleState extends State<MotionVelocitySettle>
     if (MotionSettings.reduce(context)) return;
 
     final inherited = widget.velocity ?? MotionVelocity.maybeOf(context);
-    final rawVelocity = inherited?.verticalVelocity ?? 0.0;
-    if (rawVelocity.abs() < 1.0) return;
+    final rawVertical = inherited?.verticalVelocity ?? 0.0;
+    final effectiveVelocity =
+        rawVertical.abs() >= 1.0 ? rawVertical : (inherited?.tapVelocity.dy ?? 0.0);
+    if (effectiveVelocity.abs() < 1.0) return;
 
-    final normalized = (rawVelocity / 2400.0).clamp(-1.0, 1.0);
+    final normalized = widget.velocity == null
+        ? (rawVertical.abs() >= 1.0
+            ? MotionVelocity.normalizedVerticalOf(context)
+            : (effectiveVelocity / 2400.0).clamp(-1.0, 1.0))
+        : (effectiveVelocity / 2400.0).clamp(-1.0, 1.0);
     final initialOffset = normalized * widget.maxOffset;
     if (initialOffset.abs() < 0.25) return;
 
@@ -462,8 +467,7 @@ class _MorphShadowPainter extends CustomPainter {
 }
 
 /// Registers [ContainerMorphRoute] with [AppRouter] for [ContainerMorphFrom]
-/// and `AppRoutes.cv(...)` [ExpandFrom] transitions without coupling `core/`
-/// to `shared/`.
+/// transitions without coupling `core/` or `shared/` to feature routes.
 void registerContainerMorphRouteBuilder() {
   AppRouter.registerExpandRouteBuilder((child, settings, expandFrom) {
     if (expandFrom is ContainerMorphFrom) {
@@ -473,14 +477,6 @@ void registerContainerMorphRouteBuilder() {
         destinationColor: expandFrom.destinationColor,
         verticalVelocity: expandFrom.verticalVelocity,
         tapVelocity: expandFrom.tapVelocity,
-        settings: settings,
-        builder: (_) => child,
-      );
-    }
-    final name = settings.name ?? '';
-    if (name.startsWith(AppRoutes.cvPrefix)) {
-      return ContainerMorphRoute<dynamic>(
-        origin: expandFrom.origin,
         settings: settings,
         builder: (_) => child,
       );

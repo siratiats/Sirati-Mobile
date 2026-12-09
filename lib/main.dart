@@ -29,6 +29,7 @@ import 'package:sirati/shared/services/notification_service.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/theme/app_theme_controller.dart';
 import 'package:sirati/shared/widgets/ambient_motion.dart';
+import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
 
 /// Top-level background message handler — MUST be a top-level function.
 @pragma('vm:entry-point')
@@ -89,6 +90,7 @@ Future<void> startSiratiApp() async {
     appRunner: () async {
       WidgetsFlutterBinding.ensureInitialized();
       registerSiratiRouteWidgets();
+      registerContainerMorphRouteBuilder();
       AppRouter.install();
       _installAppLogErrorHandlers();
       ErrorWidget.builder = (details) {
