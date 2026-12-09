@@ -1,17 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/routing/app_router.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/routing/fade_through_page_route.dart';
 import 'package:sirati/core/storage/guest_session.dart';
-import 'package:sirati/core/utils/app_locale.dart';
-import 'package:sirati/features/ats_scanner/application/saved_analysis_cvs.dart';
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis_loader_screen.dart';
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis_screen.dart';
 import 'package:sirati/features/auth/presentation/login_screen.dart';
 import 'package:sirati/features/auth/presentation/register_screen.dart';
 import 'package:sirati/features/auth/presentation/sign_in_required_screen.dart';
-import 'package:sirati/features/cv_builder/application/my_cvs_controller.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_builder_screen.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator_screen.dart';
 import 'package:sirati/features/cv_builder/presentation/generated_cv_loader_screen.dart';
@@ -145,13 +141,8 @@ Widget _widgetFor(ParsedRoute parsed) {
     case AppRoutes.atsScan:
       final args = parsed.arguments;
       return args is AtsScanArgs
-          ? _SavedCvAnalysisEntry(
-              initialCvId: args.cvId,
-              initialSource: args.upload
-                  ? AnalysisCvSource.upload
-                  : AnalysisCvSource.saved,
-            )
-          : const _SavedCvAnalysisEntry();
+          ? CvAnalysisScreen(initialCvId: args.cvId)
+          : const CvAnalysisScreen();
     case AppRoutes.notFound:
       return const NotFoundScreen();
   }
@@ -171,7 +162,7 @@ Widget _widgetFor(ParsedRoute parsed) {
     return CvAnalysisLoaderScreen(analysisId: parsed.id!);
   }
   if (parsed.name.startsWith(AppRoutes.analysisPrefix)) {
-    return const _SavedCvAnalysisEntry();
+    return const CvAnalysisScreen();
   }
   if (parsed.name.startsWith(AppRoutes.educationItemPrefix) &&
       parsed.id != null) {
@@ -185,32 +176,4 @@ Widget _widgetFor(ParsedRoute parsed) {
     );
   }
   return const NotFoundScreen();
-}
-
-/// Compose the saved list here so ATS never imports the CV builder feature.
-class _SavedCvAnalysisEntry extends ConsumerWidget {
-  const _SavedCvAnalysisEntry({
-    this.initialCvId,
-    this.initialSource = AnalysisCvSource.saved,
-  });
-
-  final int? initialCvId;
-  final AnalysisCvSource initialSource;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final english = AppLocale.isEnglish(context);
-    final saved = ref.watch(myCvsProvider(english));
-    return CvAnalysisScreen(
-      savedCvs: saved.whenData(
-        (list) => [
-          for (final cv in list.items)
-            if (cv.id != null) SavedAnalysisCv(id: cv.id!, title: cv.title),
-        ],
-      ),
-      onRetrySaved: () => ref.invalidate(myCvsProvider(english)),
-      initialCvId: initialCvId,
-      initialSource: initialSource,
-    );
-  }
 }

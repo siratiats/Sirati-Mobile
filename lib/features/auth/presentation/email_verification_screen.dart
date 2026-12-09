@@ -214,6 +214,8 @@ class _EmailVerificationScreenState
                 ),
                 Expanded(
                   child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
                     child: Form(
                       key: _formKey,

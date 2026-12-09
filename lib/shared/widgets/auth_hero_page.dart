@@ -83,6 +83,8 @@ class AuthHeroPage extends StatelessWidget {
                 : size;
             final gutter = AppSpacing.pageGutter(constraints.maxWidth);
             return SingleChildScrollView(
+              keyboardDismissBehavior:
+                  ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.fromLTRB(
                 gutter,
                 insets.top,

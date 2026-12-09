@@ -116,7 +116,7 @@ void main() {
         await tapAndReturn(tester, find.byKey(MyCvsEmptyCard.uploadKey));
         final args = pushed.single.arguments as AtsScanArgs;
         expect(pushed.single.name, AppRoutes.atsScan);
-        expect(args.upload, isTrue);
+        expect(args.upload, isFalse);
         expect(args.cvId, isNull);
       });
 
@@ -124,19 +124,17 @@ void main() {
           (tester) async {
         await pump(tester, [_cv(3, score: 80)], language: language, dark: dark);
 
+        expect(find.byKey(const ValueKey('my-cvs-tool-upload')), findsNothing);
+
         await tapAndReturn(tester, find.byKey(MyCvsToolsCard.scanKey));
-        await tapAndReturn(tester, find.byKey(MyCvsToolsCard.uploadKey));
         await tapAndReturn(tester, find.byKey(MyCvsToolsCard.targetKey));
 
         expect(pushed.map((s) => s.name), [
           AppRoutes.atsScan,
-          AppRoutes.atsScan,
           AppRoutes.jobMatch,
         ]);
         final scan = pushed[0].arguments as AtsScanArgs;
-        final upload = pushed[1].arguments as AtsScanArgs;
         expect((scan.upload, scan.cvId), (false, null));
-        expect((upload.upload, upload.cvId), (true, null));
       });
     }
   }
@@ -181,10 +179,14 @@ void main() {
 
     /// At any resting scroll position there is exactly one bell to tap: the
     /// band's while it is fully on screen, the slim header's once it is not.
-    void expectOneReachableBell(WidgetTester tester) {
+    void expectOneReachableBell(WidgetTester tester, [String step = 'init']) {
       final bandBellOnScreen = bandBell.evaluate().isNotEmpty &&
           tester.getRect(bandBell).top >= 0;
-      expect(slim.evaluate().isNotEmpty, !bandBellOnScreen);
+      expect(
+        slim.evaluate().isNotEmpty,
+        !bandBellOnScreen,
+        reason: 'step=$step',
+      );
       if (bandBellOnScreen) {
         expect(bandBell.hitTestable(), findsOneWidget);
         expect(slimBell, findsNothing);
@@ -210,15 +212,23 @@ void main() {
             expect(slim, findsNothing);
             expectOneReachableBell(tester);
 
+            Future<void> scrollBy(double dy) async {
+              final gesture =
+                  await tester.startGesture(tester.getCenter(list));
+              await gesture.moveBy(Offset(0, dy.sign * 20));
+              await gesture.moveBy(Offset(0, dy));
+              await gesture.up();
+              await tester.pumpAndSettle();
+            }
+
             // Down in uneven steps (small ones around the switch), then
             // back to the top.
             for (final dy in <double>[
               -6, -9, -2, -1, -30, -120, -400, -900, 300, 700, 250, 30, 9, 4, //
               2000,
             ]) {
-              await tester.drag(list, Offset(0, dy));
-              await tester.pumpAndSettle();
-              expectOneReachableBell(tester);
+              await scrollBy(dy);
+              expectOneReachableBell(tester, 'dy=$dy');
             }
             expect(slim, findsNothing);
           });

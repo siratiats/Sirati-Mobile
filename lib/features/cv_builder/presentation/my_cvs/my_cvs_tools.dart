@@ -254,24 +254,21 @@ class _HeaderBell extends StatelessWidget {
   }
 }
 
-/// "Tools" card: create (the primary tile), scan, upload and target a job.
+/// "Tools" card: create (the hero tile), scan and target a job.
 class MyCvsToolsCard extends StatelessWidget {
   const MyCvsToolsCard({
     super.key,
     required this.onCreate,
     required this.onScan,
-    required this.onUpload,
     required this.onTarget,
   });
 
   static const createKey = ValueKey('my-cvs-tool-create');
   static const scanKey = ValueKey('my-cvs-tool-scan');
-  static const uploadKey = ValueKey('my-cvs-tool-upload');
   static const targetKey = ValueKey('my-cvs-tool-target');
 
   final VoidCallback onCreate;
   final VoidCallback onScan;
-  final VoidCallback onUpload;
   final VoidCallback onTarget;
 
   @override
@@ -299,31 +296,23 @@ class MyCvsToolsCard extends StatelessWidget {
           style: AppTypography.of(context, AppTypography.titleMd),
         ),
         const SizedBox(height: AppSpacing.md),
+        _ToolTile(
+          key: createKey,
+          icon: Icons.note_add_outlined,
+          title: l.myCvsToolCreateTitle,
+          body: l.myCvsToolCreateBody,
+          primary: true,
+          wide: true,
+          onTap: onCreate,
+        ),
+        const SizedBox(height: AppSpacing.sm),
         pair(
-          _ToolTile(
-            key: createKey,
-            icon: Icons.note_add_outlined,
-            title: l.myCvsToolCreateTitle,
-            body: l.myCvsToolCreateBody,
-            primary: true,
-            onTap: onCreate,
-          ),
           _ToolTile(
             key: scanKey,
             icon: Icons.document_scanner_outlined,
             title: l.myCvsToolScanTitle,
             body: l.myCvsToolScanBody,
             onTap: onScan,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        pair(
-          _ToolTile(
-            key: uploadKey,
-            icon: Icons.upload_file_rounded,
-            title: l.myCvsToolUploadTitle,
-            body: l.myCvsToolUploadBody,
-            onTap: onUpload,
           ),
           _ToolTile(
             key: targetKey,
@@ -346,6 +335,7 @@ class _ToolTile extends StatelessWidget {
     required this.body,
     required this.onTap,
     this.primary = false,
+    this.wide = false,
   });
 
   final IconData icon;
@@ -355,6 +345,9 @@ class _ToolTile extends StatelessWidget {
 
   /// Brand-filled tile; uses the brand-surface pair so white ink stays AA.
   final bool primary;
+
+  /// Full-width horizontal hero layout.
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
@@ -366,6 +359,41 @@ class _ToolTile extends StatelessWidget {
         primary ? c.onBrandSurface.withValues(alpha: .16) : c.primaryLight;
     const radius = BorderRadius.all(Radius.circular(AppRadius.card));
     final fill = primary ? c.brandSurface : c.cardFill;
+
+    final iconBox = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: iconFill,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: LivelyIcon(icon, size: 22, color: iconInk),
+    );
+    final chevron = DirectionalIcon(
+      Icons.chevron_right_rounded,
+      size: 20,
+      color: muted,
+    );
+    final titleText = Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: AppTypography.of(
+        context,
+        AppTypography.titleSm,
+        color: ink,
+      ),
+    );
+    final bodyText = Text(
+      body,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: AppTypography.of(
+        context,
+        AppTypography.bodySm,
+        color: muted,
+      ),
+    );
 
     return PressScale(
       child: Semantics(
@@ -385,53 +413,42 @@ class _ToolTile extends StatelessWidget {
             splashFactory: NoSplash.splashFactory,
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.md - 2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: iconFill,
-                          borderRadius: BorderRadius.circular(12),
+              child: wide
+                  ? Row(
+                      children: [
+                        iconBox,
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              titleText,
+                              const SizedBox(height: 2),
+                              bodyText,
+                            ],
+                          ),
                         ),
-                        child: LivelyIcon(icon, size: 22, color: iconInk),
-                      ),
-                      const Spacer(),
-                      DirectionalIcon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: muted,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.of(
-                      context,
-                      AppTypography.titleSm,
-                      color: ink,
+                        const SizedBox(width: AppSpacing.sm),
+                        chevron,
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            iconBox,
+                            const Spacer(),
+                            chevron,
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        titleText,
+                        const SizedBox(height: 4),
+                        bodyText,
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    body,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.of(
-                      context,
-                      AppTypography.bodySm,
-                      color: muted,
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         ),
@@ -598,7 +615,7 @@ class MyCvsEmptyCard extends StatelessWidget {
                     triggerHaptic();
                     onUpload();
                   },
-                  icon: const LivelyIcon(Icons.upload_file_rounded, size: 18),
+                  icon: const LivelyIcon(Icons.document_scanner_outlined, size: 18),
                   label: Text(l.myCvsEmptyUpload),
                   style: TextButton.styleFrom(
                     foregroundColor: c.primaryInk,

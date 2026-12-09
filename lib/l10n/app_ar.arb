@@ -3071,7 +3071,7 @@
   "@myCvsListTitle": {
     "description": "Section title above the saved CV list"
   },
-  "myCvsEmptyBody": "أنشئ أول سيرة متوافقة مع ATS، أو ارفع سيرة خارجية لتفحصها.",
+  "myCvsEmptyBody": "أنشئ أول سيرة متوافقة مع ATS، أو افحص سيرتك الحالية.",
   "@myCvsEmptyBody": {
     "description": "Empty state body on My CVs"
   },
@@ -3079,7 +3079,7 @@
   "@myCvsEmptyCreate": {
     "description": "Empty state primary button: create a CV"
   },
-  "myCvsEmptyUpload": "ارفع سيرة خارجية",
+  "myCvsEmptyUpload": "افحص سيرتك بنظام ATS",
   "@myCvsEmptyUpload": {
     "description": "Empty state secondary button: upload a CV"
   },

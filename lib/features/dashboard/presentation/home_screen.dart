@@ -132,6 +132,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   void _setTab(DashboardTab tab) {
     if (tab == _tab) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _tab = tab;
       _navCompact = false;

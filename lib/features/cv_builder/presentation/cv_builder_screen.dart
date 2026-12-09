@@ -418,6 +418,8 @@ class _CvBuilderScreenState extends ConsumerState<CvBuilderScreen>
             body: LayoutBuilder(
               builder: (context, constraints) {
                 Widget page(Widget child) => SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.all(AppSpacing.md),
                       child: child,
                     );

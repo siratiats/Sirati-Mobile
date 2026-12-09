@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sirati/core/utils/app_locale.dart';
-import 'package:sirati/features/ats_scanner/application/saved_analysis_cvs.dart';
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis/analysis_form_sections.dart';
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
@@ -30,12 +29,6 @@ Widget _app({
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: CvAnalysisScreen(
-        savedCvs: const AsyncValue.data([
-          SavedAnalysisCv(id: 4, title: 'Backend CV'),
-          SavedAnalysisCv(id: 9, title: 'سيرة المحلل'),
-        ]),
-        initialCvId: 4,
-        initialMarkdown: '# Backend CV',
         initialSource: source,
       ),
     ),

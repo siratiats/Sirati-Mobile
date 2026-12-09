@@ -782,6 +782,8 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
                       // the user was on it, not to the top.
                       child: ListView(
                         key: PageStorageKey('cv-step-$_step'),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         padding: EdgeInsets.fromLTRB(
                           20,
                           8,

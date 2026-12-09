@@ -74,15 +74,27 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(OutlinedButton), findsNWidgets(2));
+        expect(find.byType(UploadDropZone), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('ats-input-resume-text')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byKey(const ValueKey(AnalysisCvSource.paste)));
+        await tester.pumpAndSettle();
         expect(find.byType(UploadDropZone), findsNothing);
+        expect(
+          find.byKey(const ValueKey('ats-input-resume-text')),
+          findsOneWidget,
+        );
 
         await tester.tap(find.byKey(const ValueKey(AnalysisCvSource.upload)));
         await tester.pumpAndSettle();
         expect(find.byType(UploadDropZone), findsOneWidget);
-
-        await tester.tap(find.byKey(const ValueKey(AnalysisCvSource.saved)));
-        await tester.pumpAndSettle();
-        expect(find.byType(UploadDropZone), findsNothing);
+        expect(
+          find.byKey(const ValueKey('ats-input-resume-text')),
+          findsNothing,
+        );
       });
     }
 

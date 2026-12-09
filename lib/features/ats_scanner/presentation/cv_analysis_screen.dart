@@ -17,6 +17,7 @@ import 'package:sirati/features/ats_scanner/presentation/analysis_result_screen.
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis/analysis_form_sections.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/ai_status.dart';
+import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/services/cv_api_service_provider.dart';
 import 'package:sirati/shared/services/notification_engagement_service.dart';
@@ -36,25 +37,21 @@ bool pausesPolling(AppLifecycleState state) =>
     state == AppLifecycleState.hidden ||
     state == AppLifecycleState.detached;
 
-enum AnalysisCvSource { saved, upload }
+enum AnalysisCvSource { upload, paste }
 
 class CvAnalysisScreen extends ConsumerStatefulWidget {
   const CvAnalysisScreen({
     super.key,
-    this.savedCvs,
-    this.onRetrySaved,
     this.initialCvId,
     this.initialMarkdown,
     this.initialJobTitle,
     this.initialJobDescription,
-    this.initialSource = AnalysisCvSource.saved,
+    this.initialSource = AnalysisCvSource.upload,
   });
 
-  final AsyncValue<List<SavedAnalysisCv>>? savedCvs;
-  final VoidCallback? onRetrySaved;
   final int? initialCvId;
 
-  /// Text supplied for [initialCvId]. Blank text uses the saved-CV fetch path.
+  /// Text prefilled into the paste tab (e.g. from the CV hub).
   final String? initialMarkdown;
 
   /// Prefill for the target job title / description (e.g. from the CV hub).
@@ -67,7 +64,8 @@ class CvAnalysisScreen extends ConsumerStatefulWidget {
   /// Frosted Liquid Glass container for the PDF/TXT upload dropzone.
   static const dropzoneGlassKey = ValueKey('ats-upload-dropzone-glass');
 
-  /// Source tab selected on open (the upload tile opens on [AnalysisCvSource.upload]).
+  /// Source tab selected on open (defaults to [AnalysisCvSource.upload];
+  /// switches to [AnalysisCvSource.paste] when resume text is prefilled).
   final AnalysisCvSource initialSource;
 
   @override
@@ -77,14 +75,15 @@ class CvAnalysisScreen extends ConsumerStatefulWidget {
 class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
     with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
+  final _resumeTextController = TextEditingController();
   final _jobTitleController = TextEditingController();
   final _jobDescriptionController = TextEditingController();
   final _keys = IdempotencyKeyRing(newIdempotencyKey);
   PlatformFile? _uploadedFile;
   bool _isLoading = false;
   bool _submitted = false;
-  late AnalysisCvSource _source = widget.initialSource;
-  int? _selectedCvId;
+  late AnalysisCvSource _source;
+  bool _didPrefillFromCvId = false;
 
   /// Bumped on each submit/cancel so a late AI response cannot apply.
   int _aiRequestGen = 0;
@@ -93,9 +92,16 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
   @override
   void initState() {
     super.initState();
-    _selectedCvId = widget.initialCvId;
     _jobTitleController.text = widget.initialJobTitle?.trim() ?? '';
     _jobDescriptionController.text = widget.initialJobDescription?.trim() ?? '';
+    final prefill = widget.initialMarkdown?.trim() ?? '';
+    if (prefill.isNotEmpty) {
+      _resumeTextController.text = prefill;
+      _source = AnalysisCvSource.paste;
+      _didPrefillFromCvId = true;
+    } else {
+      _source = widget.initialSource;
+    }
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -107,33 +113,36 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _resumeTextController.dispose();
     _jobTitleController.dispose();
     _jobDescriptionController.dispose();
     super.dispose();
   }
 
-  String? get _selectedInitialMarkdown {
-    final markdown = widget.initialMarkdown;
-    return _selectedCvId != null &&
-            _selectedCvId == widget.initialCvId &&
-            markdown?.trim().isNotEmpty == true
-        ? markdown
-        : null;
-  }
-
-  String get _savedResumeText {
-    final supplied = _selectedInitialMarkdown;
-    if (supplied != null) return supplied;
-    final id = _selectedCvId;
-    return id == null
-        ? ''
-        : ref.read(analysisSavedCvProvider(id)).value?.resumeText ?? '';
+  void _applyPrefillCv(AsyncValue<GeneratedCv> value) {
+    if (_didPrefillFromCvId) return;
+    if (value.hasError) {
+      _didPrefillFromCvId = true;
+      return;
+    }
+    final cv = value.value;
+    if (cv == null) return;
+    _didPrefillFromCvId = true;
+    final text = cv.resumeText.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      if (_resumeTextController.text.trim().isEmpty) {
+        _resumeTextController.text = text;
+      }
+      _source = AnalysisCvSource.paste;
+    });
   }
 
   AnalysisDraft get _draft => AnalysisDraft(
         jobTitle: _jobTitleController.text,
         jobDescription: _jobDescriptionController.text,
-        resumeText: _source == AnalysisCvSource.saved ? _savedResumeText : '',
+        resumeText:
+            _source == AnalysisCvSource.paste ? _resumeTextController.text : '',
         fileName:
             _source == AnalysisCvSource.upload ? _uploadedFile?.name : null,
         fileSize:
@@ -176,23 +185,11 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
       unawaited(HapticFeedback.selectionClick());
       return;
     }
-    final AsyncValue<List<SavedAnalysisCv>> saved =
-        widget.savedCvs ?? ref.read(analysisSavedCvsProvider(english));
-    if (_source == AnalysisCvSource.saved &&
-        (_selectedCvId == null ||
-            saved.value?.any((cv) => cv.id == _selectedCvId) != true ||
-            _savedResumeText.trim().isEmpty)) {
-      AppSnackBar.error(
-        context,
-        AppLocalizations.of(context).atsInputSelectSourceRequired,
-      );
-      return;
-    }
     final draft = _draft;
     if (!draft.hasResume) {
       AppSnackBar.error(
         context,
-        AppLocalizations.of(context).atsResumeRequired,
+        AppLocalizations.of(context).atsInputResumeTextRequired,
       );
       return;
     }
@@ -200,7 +197,7 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
     // The last score of this CV for this job, read while the scan runs so
     // the result never waits on storage. Unknown if not read in time.
     final memoryKey = LastScanScores.keyFor(
-      savedCvId: _source == AnalysisCvSource.saved ? _selectedCvId : null,
+      savedCvId: _source == AnalysisCvSource.paste ? widget.initialCvId : null,
       fileName: draft.fileName,
       jobTitle: draft.jobTitle,
     );
@@ -374,22 +371,26 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
 
   @override
   Widget build(BuildContext context) {
-    final english = AppLocale.isEnglish(context);
     final l = AppLocalizations.of(context);
     final c = context.sirati;
-    final AsyncValue<List<SavedAnalysisCv>> saved =
-        widget.savedCvs ?? ref.watch(analysisSavedCvsProvider(english));
-    final rows = saved.value ?? const <SavedAnalysisCv>[];
-    // An explicit CV must never silently fall back to a different record.
-    _selectedCvId ??=
-        widget.initialCvId ?? (rows.isEmpty ? null : rows.first.id);
-    final selectedId =
-        rows.any((cv) => cv.id == _selectedCvId) ? _selectedCvId : null;
-    final detail = _source == AnalysisCvSource.saved &&
-            selectedId != null &&
-            _selectedInitialMarkdown == null
-        ? ref.watch(analysisSavedCvProvider(selectedId))
-        : null;
+    final needsPrefillFromCvId = widget.initialCvId != null &&
+        widget.initialMarkdown?.trim().isNotEmpty != true &&
+        !_didPrefillFromCvId;
+    if (needsPrefillFromCvId) {
+      final cvId = widget.initialCvId!;
+      ref.listen<AsyncValue<GeneratedCv>>(
+        analysisSavedCvProvider(cvId),
+        (_, next) => _applyPrefillCv(next),
+      );
+      final prefill = ref.watch(analysisSavedCvProvider(cvId));
+      if (prefill.hasValue) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_didPrefillFromCvId) {
+            _applyPrefillCv(prefill);
+          }
+        });
+      }
+    }
     final file = _uploadedFile;
     // Themed filled fields: on the grouped page they are the white rows.
     InputDecoration decoration(String hint) => InputDecoration(
@@ -417,13 +418,6 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
             child,
           ],
         );
-    void retry() {
-      widget.onRetrySaved?.call();
-      ref.invalidate(analysisSavedCvsProvider(english));
-      if (selectedId != null) {
-        ref.invalidate(analysisSavedCvProvider(selectedId));
-      }
-    }
 
     final toolbarHeight =
         56 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2).toDouble();
@@ -458,6 +452,7 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
         body: Form(
           key: _formKey,
           child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: EdgeInsets.fromLTRB(16, topInset + 20, 16, 32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -530,10 +525,10 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
                                         Flexible(
                                           child: Text(
                                             switch (source) {
-                                              AnalysisCvSource.saved =>
-                                                l.atsInputSavedCv,
                                               AnalysisCvSource.upload =>
                                                 l.atsInputUploadFile,
+                                              AnalysisCvSource.paste =>
+                                                l.atsInputPasteText,
                                             },
                                             textAlign: TextAlign.center,
                                           ),
@@ -566,66 +561,9 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
                       const SizedBox(height: 16),
                       MotionExpandSlot(
                         alignment: AlignmentDirectional.topStart,
-                        child: _source == AnalysisCvSource.saved
-                            ? Column(
-                                key: const ValueKey('ats-source-saved'),
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (saved.isLoading) Text(l.savedCvsLoading),
-                                  if (saved.hasError) ...[
-                                    Text(l.atsInputSavedCvsError),
-                                    TextButton(
-                                      onPressed: retry,
-                                      child: Text(l.retry),
-                                    ),
-                                  ] else if (!saved.isLoading && rows.isEmpty)
-                                    Text(l.atsInputNoSavedCvs),
-                                  if (rows.isNotEmpty) ...[
-                                    DropdownButtonFormField<int>(
-                                      key: ValueKey(selectedId),
-                                      initialValue: selectedId,
-                                      isExpanded: true,
-                                      itemHeight: null,
-                                      decoration:
-                                          decoration(l.atsInputSelectCv),
-                                      items: [
-                                        for (final cv in rows)
-                                          DropdownMenuItem(
-                                            value: cv.id,
-                                            child: Text(
-                                              cv.title,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                      ],
-                                      onChanged: _isLoading
-                                          ? null
-                                          : (id) => setState(
-                                              () => _selectedCvId = id),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      l.atsInputSavedCvHint,
-                                      style: TextStyle(color: c.textSecondary),
-                                    ),
-                                    if (detail?.isLoading == true)
-                                      Text(l.savedCvsLoading),
-                                    if (detail?.hasError == true) ...[
-                                      Text(l.atsInputSavedCvsError),
-                                      TextButton(
-                                        onPressed: retry,
-                                        child: Text(l.retry),
-                                      ),
-                                    ] else if (detail?.value?.generatedMarkdown
-                                            .trim()
-                                            .isEmpty ==
-                                        true)
-                                      Text(l.atsInputCvTextUnavailable),
-                                  ],
-                                ],
-                              )
-                            : PressScale(
+                        child: _source == AnalysisCvSource.upload
+                            ? PressScale(
+                                key: const ValueKey('ats-source-upload'),
                                 enabled: !_isLoading && file == null,
                                 child: GlassSurface(
                                   key: CvAnalysisScreen.dropzoneGlassKey,
@@ -654,6 +592,28 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
                                           ),
                                   ),
                                 ),
+                              )
+                            : Column(
+                                key: const ValueKey('ats-source-paste'),
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  TextFormField(
+                                    key: const ValueKey(
+                                        'ats-input-resume-text'),
+                                    controller: _resumeTextController,
+                                    minLines: 6,
+                                    maxLines: 14,
+                                    autovalidateMode: _autovalidate,
+                                    decoration:
+                                        decoration(l.atsInputResumeTextHint),
+                                    onChanged: (_) => setState(() {}),
+                                    validator: (v) =>
+                                        _source == AnalysisCvSource.paste &&
+                                                (v?.trim().isEmpty ?? true)
+                                            ? l.atsInputResumeTextRequired
+                                            : null,
+                                  ),
+                                ],
                               ),
                       ),
                     ],

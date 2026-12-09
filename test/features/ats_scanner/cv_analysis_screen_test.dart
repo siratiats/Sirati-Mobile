@@ -242,7 +242,6 @@ void main() {
         AppTheme.darkFor(arabic: false),
         const CvAnalysisScreen(
           initialSource: AnalysisCvSource.upload,
-          savedCvs: AsyncValue.data([]),
         ),
         reduceMotion: true,
       ));

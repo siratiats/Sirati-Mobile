@@ -224,15 +224,6 @@ class _DashboardListState extends State<_DashboardList>
 
     final services = [
       HomeServiceTile(
-        inkKey: const ValueKey('home-service-upload'),
-        icon: Icons.upload_file_outlined,
-        label: l.homeServiceUpload,
-        onTap: () => _push(
-          context,
-          const CvAnalysisScreen(initialSource: AnalysisCvSource.upload),
-        ),
-      ),
-      HomeServiceTile(
         inkKey: const ValueKey('home-service-target'),
         icon: Icons.track_changes_rounded,
         label: l.homeServiceTarget,
@@ -387,7 +378,7 @@ class _DashboardListState extends State<_DashboardList>
                           ],
                         );
                       }
-                      // Side by side, all three take the tallest one's height.
+                      // Side by side, both take the tallest one's height.
                       return IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

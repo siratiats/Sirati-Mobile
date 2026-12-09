@@ -214,6 +214,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           // Eager, so every stage's controls exist for focus traversal and
           // ensureVisible on short screens.
           child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

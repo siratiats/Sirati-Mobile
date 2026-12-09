@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:sirati/core/utils/app_locale.dart';
-import 'package:sirati/features/ats_scanner/application/saved_analysis_cvs.dart';
 import 'package:sirati/features/ats_scanner/presentation/analysis_result_screen.dart';
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
@@ -106,7 +105,6 @@ Future<void> _submitAnalysis(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         // A saved CV with its text supplied, as the CV hub opens the screen.
         home: const CvAnalysisScreen(
-          savedCvs: AsyncData([SavedAnalysisCv(id: 1, title: 'Laravel CV')]),
           initialCvId: 1,
           initialMarkdown:
               'Laravel developer resume with API, SQL, Git, and measurable results.',

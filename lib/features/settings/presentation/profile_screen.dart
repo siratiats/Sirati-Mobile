@@ -433,6 +433,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       body = Form(
         key: _formKey,
         child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.fromLTRB(
               AppSpacing.lg, topInset + AppSpacing.md, AppSpacing.lg, AppSpacing.xxl),
           children: [

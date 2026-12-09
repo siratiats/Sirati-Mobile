@@ -712,7 +712,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Audit every label against its actual painted surface: the two
-        // start cards (white ink on the green and navy bands) and the three
+        // start cards (white ink on the green and navy bands) and the two
         // service tiles, including the muted "soon" one.
         await tester.scrollUntilVisible(
           find.byType(HomeServiceTile).last,
@@ -720,7 +720,7 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.byType(HomeStartCard), findsNWidgets(2));
-        expect(find.byType(HomeServiceTile), findsNWidgets(3));
+        expect(find.byType(HomeServiceTile), findsNWidgets(2));
         final labels = [
           ...find
               .descendant(
@@ -735,7 +735,7 @@ void main() {
               )
               .evaluate(),
         ];
-        expect(labels.length, greaterThanOrEqualTo(4 + 4));
+        expect(labels.length, greaterThanOrEqualTo(4 + 3));
         for (final element in labels) {
           final text = element.widget as Text;
           final color =

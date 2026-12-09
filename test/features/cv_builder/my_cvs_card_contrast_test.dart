@@ -190,14 +190,12 @@ void main() {
           child: MyCvsToolsCard(
             onCreate: () {},
             onScan: () {},
-            onUpload: () {},
             onTarget: () {},
           ),
         ));
         final c = tester.element(find.byType(MyCvsToolsCard)).sirati;
         for (final key in [
           MyCvsToolsCard.scanKey,
-          MyCvsToolsCard.uploadKey,
           MyCvsToolsCard.targetKey,
           MyCvsToolsCard.createKey,
         ]) {
@@ -209,6 +207,25 @@ void main() {
           final shape = material.shape! as RoundedRectangleBorder;
           expect(shape.side, BorderSide.none);
         }
+        expect(find.byKey(const ValueKey('my-cvs-tool-upload')), findsNothing);
+        final createRect =
+            tester.getRect(find.byKey(MyCvsToolsCard.createKey));
+        final scanRect = tester.getRect(find.byKey(MyCvsToolsCard.scanKey));
+        final targetRect =
+            tester.getRect(find.byKey(MyCvsToolsCard.targetKey));
+        final pairLeft =
+            scanRect.left < targetRect.left ? scanRect.left : targetRect.left;
+        final pairRight = scanRect.right > targetRect.right
+            ? scanRect.right
+            : targetRect.right;
+        expect(createRect.width, greaterThan(scanRect.width));
+        expect(createRect.width, greaterThan(targetRect.width));
+        expect(createRect.left, closeTo(pairLeft, 0.5));
+        expect(createRect.right, closeTo(pairRight, 0.5));
+        expect(createRect.bottom, lessThanOrEqualTo(scanRect.top));
+        expect(createRect.bottom, lessThanOrEqualTo(targetRect.top));
+        expect(scanRect.top, closeTo(targetRect.top, 0.5));
+        expect(scanRect.height, closeTo(targetRect.height, 0.5));
         for (final box in tester.widgetList<Container>(find.descendant(
             of: find.byType(MyCvsToolsCard),
             matching: find.byType(Container)))) {

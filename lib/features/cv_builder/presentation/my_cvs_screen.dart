@@ -440,7 +440,6 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
                   child: MyCvsToolsCard(
                     onCreate: _openGenerator,
                     onScan: _openScan,
-                    onUpload: () => _openScan(upload: true),
                     onTarget: _openJobMatch,
                   ),
                 ),
@@ -471,7 +470,7 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
               order: 1,
               child: MyCvsEmptyCard(
                 onCreate: _openGenerator,
-                onUpload: () => _openScan(upload: true),
+                onUpload: _openScan,
               ),
             ),
           ));

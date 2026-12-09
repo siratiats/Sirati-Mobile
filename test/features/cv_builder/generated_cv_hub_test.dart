@@ -12,7 +12,6 @@ import 'package:sirati/core/network/api_client.dart';
 import 'package:sirati/core/routing/app_router.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/app/sirati_route_table.dart';
-import 'package:sirati/features/ats_scanner/application/saved_analysis_cvs.dart';
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis_screen.dart';
 import 'package:sirati/features/cv_builder/application/pdf_export_controller.dart';
 import 'package:sirati/features/cv_builder/presentation/generated_cv_screen.dart';
@@ -122,7 +121,6 @@ Future<void> _pump(
   String? markdown,
   String? cvLanguage,
   bool templateLink = false,
-  List<SavedAnalysisCv>? analysisCvs,
   Map<String, dynamic>? export,
 }) async {
   AppLocale.languageCode.value = language;
@@ -132,9 +130,6 @@ Future<void> _pump(
     overrides: [
       cvApiServiceProvider.overrideWithValue(api ?? _Api()),
       pdfShareProvider.overrideWithValue(_captureShare),
-      if (analysisCvs != null)
-        analysisSavedCvsProvider
-            .overrideWith((ref, english) async => analysisCvs),
       authApiServiceProvider.overrideWithValue(FakeAuth(subscription())),
     ],
     child: MaterialApp(
@@ -434,11 +429,7 @@ void main() {
         await _pump(tester,
             id: id,
             api: api,
-            markdown: entry.value,
-            analysisCvs: [
-              SavedAnalysisCv(id: id + 1, title: 'Another CV'),
-              SavedAnalysisCv(id: id, title: 'Selected CV'),
-            ]);
+            markdown: entry.value);
         await _tap(tester, GeneratedCvScreen.atsStepKey);
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.byType(CvAnalysisScreen), findsOneWidget);
@@ -464,18 +455,15 @@ void main() {
                 .arguments as CvHubAtsCheckArguments;
         expect(args.cvId, id);
         expect(args.markdown, screen.initialMarkdown);
-        expect(
-            tester
-                .widget<DropdownButtonFormField<int>>(
-                    find.byType(DropdownButtonFormField<int>))
-                .initialValue,
-            id);
-        final savedSource = tester
-            .element(find.byKey(const ValueKey(AnalysisCvSource.saved)))
+        expect(find.byType(DropdownButtonFormField<int>), findsNothing);
+        final pasteSource = tester
+            .element(find.byKey(const ValueKey(AnalysisCvSource.paste)))
             .findAncestorWidgetOfExactType<Semantics>()!;
-        expect(savedSource.properties.selected, isTrue);
-        expect(
-            find.byKey(const ValueKey('ats-input-resume-text')), findsNothing);
+        expect(pasteSource.properties.selected, isTrue);
+        final resumeField = tester.widget<TextFormField>(
+          find.byKey(const ValueKey('ats-input-resume-text')),
+        );
+        expect(resumeField.controller?.text, screen.initialMarkdown!.trim());
         expect(api.fetches, 0);
       });
     }

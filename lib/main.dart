@@ -29,6 +29,7 @@ import 'package:sirati/shared/services/notification_service.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/theme/app_theme_controller.dart';
 import 'package:sirati/shared/widgets/ambient_motion.dart';
+import 'package:sirati/shared/widgets/keyboard_dismiss_layer.dart';
 import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
 
 /// Top-level background message handler — MUST be a top-level function.
@@ -307,7 +308,10 @@ class SiratiApp extends StatelessWidget {
                 themeMode: themeMode,
                 scrollBehavior: const SiratiScrollBehavior(),
                 locale: AppLocale.locale,
-                navigatorObservers: AnalyticsService.navigatorObservers,
+                navigatorObservers: [
+                  ...AnalyticsService.navigatorObservers,
+                  KeyboardDismissNavigatorObserver(),
+                ],
                 supportedLocales: appSupportedLocales(remoteL10n),
                 localizationsDelegates: appLocalizationsDelegates(remoteL10n),
                 builder: (context, child) {
@@ -342,7 +346,9 @@ class SiratiApp extends StatelessWidget {
                                   maxScaleFactor: 2.0,
                                   child: Directionality(
                                     textDirection: AppLocale.direction(context),
-                                    child: child ?? const SizedBox.shrink(),
+                                    child: KeyboardDismissLayer(
+                                      child: child ?? const SizedBox.shrink(),
+                                    ),
                                   ),
                                 ),
                               ),

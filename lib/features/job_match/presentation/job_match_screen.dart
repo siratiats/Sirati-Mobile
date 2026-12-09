@@ -157,6 +157,7 @@ class _JobMatchScreenState extends ConsumerState<JobMatchScreen> {
     final remaining = access.remaining;
 
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
         MediaQuery.paddingOf(context).top + kToolbarHeight + AppSpacing.md,
@@ -542,6 +543,7 @@ class _GateView extends StatelessWidget {
     final c = context.sirati;
     final hasPrimary = primaryLabel != null && onPrimary != null;
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
         MediaQuery.paddingOf(context).top + AppSpacing.lg,

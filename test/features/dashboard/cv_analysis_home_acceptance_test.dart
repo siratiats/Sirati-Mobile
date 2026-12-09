@@ -8,7 +8,6 @@ import 'package:http/http.dart' as http;
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/utils/app_format.dart';
 import 'package:sirati/core/utils/app_locale.dart';
-import 'package:sirati/features/ats_scanner/application/saved_analysis_cvs.dart';
 import 'package:sirati/features/ats_scanner/domain/analysis_draft.dart';
 import 'package:sirati/features/ats_scanner/presentation/analysis_result/prioritized_fixes.dart';
 import 'package:sirati/features/ats_scanner/presentation/analysis_result_screen.dart';
@@ -157,8 +156,9 @@ class Content extends MobileContentService {
 }
 
 class Api extends CvApiService {
-  Api({this.latest});
+  Api({this.latest, this.missingCvIds = const {}});
   final GeneratedCv? latest;
+  final Set<int> missingCvIds;
   String? submittedText;
   String? submittedJd;
   http.MultipartFile? submittedFile;
@@ -167,6 +167,9 @@ class Api extends CvApiService {
   @override
   Future<GeneratedCv> getGeneratedCv(int id) async {
     fetchedCvIds.add(id);
+    if (missingCvIds.contains(id)) {
+      throw StateError('CV $id not found');
+    }
     return latest?.id == id
         ? latest!
         : cv(72, id: id, text: 'CV $id SQL خبرة مهنية');
@@ -271,6 +274,11 @@ void main() {
           tester.view.physicalSize = const Size(390, 900);
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
+          expect(
+            AnalysisCvSource.values,
+            const [AnalysisCvSource.upload, AnalysisCvSource.paste],
+            reason: label,
+          );
           for (final source in AnalysisCvSource.values) {
             await tester.pumpWidget(
               app(
@@ -282,6 +290,14 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
+            expect(
+              find.descendant(
+                of: find.byKey(const ValueKey(AnalysisCvSource.upload)),
+                matching: find.byKey(CvAnalysisScreen.selectedSourceCheckKey),
+              ),
+              findsOneWidget,
+              reason: '$label default upload',
+            );
             await tester.ensureVisible(find.byKey(ValueKey(source)));
             await tester.tap(find.byKey(ValueKey(source)));
             await tester.pumpAndSettle();
@@ -396,7 +412,7 @@ void main() {
             scrollable: verticalScroll(),
           );
           await tester.pumpAndSettle();
-          expect(tiles, findsNWidgets(3), reason: label);
+          expect(tiles, findsNWidgets(2), reason: label);
           final rects = [
             for (final e in tiles.evaluate())
               tester.getRect(find.byWidget(e.widget))
@@ -422,17 +438,13 @@ void main() {
     }
     expect(sideBySide, greaterThan(0), reason: 'row layout was exercised');
   });
-  testWidgets('saved CV markdown and JD reach analysis result without upload', (
+  testWidgets('pasted CV text and JD reach analysis result without upload', (
     tester,
   ) async {
     final api = Api();
     await tester.pumpWidget(
       app(
-        const CvAnalysisScreen(
-          savedCvs: AsyncData([
-            SavedAnalysisCv(id: 71, title: 'محلل بيانات Data Analyst'),
-          ]),
-        ),
+        const CvAnalysisScreen(),
         arabic: true,
         dark: true,
         scale: 1,
@@ -440,6 +452,24 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<int>), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey(AnalysisCvSource.upload)),
+        matching: find.byKey(CvAnalysisScreen.selectedSourceCheckKey),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey(AnalysisCvSource.paste)));
+    await tester.pumpAndSettle();
+    const pastedResume = 'سيرة ذاتية: محلل بيانات SQL و Python وخبرة 5 سنوات';
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('ats-input-resume-text')),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('ats-input-resume-text')),
+      pastedResume,
+    );
     await tester.ensureVisible(
       find.byKey(const ValueKey('ats-input-job-title')),
     );
@@ -462,10 +492,10 @@ void main() {
         i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
-    expect(api.submittedText,
-        cv(72, id: 71, text: 'CV 71 SQL خبرة مهنية').resumeText);
+    expect(api.submittedText, pastedResume);
     expect(api.submittedJd, 'متطلبات SQL إدارة البيانات');
     expect(api.submittedFile, isNull);
+    expect(api.savedCvFetches, 0);
     expect(find.byType(AnalysisResultScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -475,20 +505,15 @@ void main() {
     'mixed multiline':
         '  ## الخبرات Experience\n\n**مهندسة Systems**\n- C++ / SQL\n\n',
   };
-  const savedRows = AsyncData([
-    SavedAnalysisCv(id: 83, title: 'Another CV'),
-    SavedAnalysisCv(id: 71, title: 'Selected CV'),
-  ]);
   for (final entry in markdowns.entries) {
     testWidgets(
-      'hub markdown reaches the analysis without a saved-CV refetch (${entry.key})',
+      'hub markdown prefills paste field without a saved-CV refetch (${entry.key})',
       (tester) async {
         final api = Api(latest: cv(72, text: 'Stale server version'));
         await tester.pumpWidget(app(
           CvAnalysisScreen(
             initialCvId: 71,
             initialMarkdown: entry.value,
-            savedCvs: savedRows,
           ),
           arabic: true,
           dark: true,
@@ -496,15 +521,26 @@ void main() {
           api: api,
         ));
         await tester.pumpAndSettle();
+        expect(find.byType(DropdownButtonFormField<int>), findsNothing);
         expect(
-            tester
-                .widget<DropdownButtonFormField<int>>(
-                    find.byType(DropdownButtonFormField<int>))
-                .initialValue,
-            71);
+          find.descendant(
+            of: find.byKey(const ValueKey(AnalysisCvSource.paste)),
+            matching: find.byKey(CvAnalysisScreen.selectedSourceCheckKey),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<TextFormField>(
+                find.byKey(const ValueKey('ats-input-resume-text')),
+              )
+              .controller
+              ?.text,
+          entry.value.trim(),
+        );
         expect(api.savedCvFetches, 0);
         await submitSavedAnalysis(tester);
-        expect(api.submittedText, entry.value);
+        expect(api.submittedText, entry.value.trim());
         expect(api.submittedFile, isNull);
         expect(api.savedCvFetches, 0);
         expect(find.byType(AnalysisResultScreen), findsOneWidget);
@@ -518,26 +554,27 @@ void main() {
           : seed.isEmpty
               ? 'empty hub markdown'
               : 'blank hub markdown';
-      testWidgets('$label falls back to the fetched saved CV (${entry.key})',
+      testWidgets('$label prefills paste field from fetched CV (${entry.key})',
           (tester) async {
         final api = Api(latest: cv(72, text: entry.value));
         await tester.pumpWidget(app(
-          CvAnalysisScreen(
-              initialCvId: 71, initialMarkdown: seed, savedCvs: savedRows),
+          CvAnalysisScreen(initialCvId: 71, initialMarkdown: seed),
           arabic: false,
           dark: false,
           scale: 1,
           api: api,
         ));
         await tester.pumpAndSettle();
+        expect(find.byType(DropdownButtonFormField<int>), findsNothing);
         expect(
-            tester
-                .widget<DropdownButtonFormField<int>>(
-                    find.byType(DropdownButtonFormField<int>))
-                .initialValue,
-            71);
+          find.descendant(
+            of: find.byKey(const ValueKey(AnalysisCvSource.paste)),
+            matching: find.byKey(CvAnalysisScreen.selectedSourceCheckKey),
+          ),
+          findsOneWidget,
+        );
         await submitSavedAnalysis(tester);
-        expect(api.submittedText, api.latest!.resumeText);
+        expect(api.submittedText, api.latest!.resumeText.trim());
         expect(api.submittedFile, isNull);
         expect(api.savedCvFetches, greaterThanOrEqualTo(1));
         expect(api.fetchedCvIds, everyElement(71));
@@ -545,73 +582,46 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
-
-    testWidgets(
-        'changing the selected CV stops using hub markdown (${entry.key})',
-        (tester) async {
-      final api = Api();
-      await tester.pumpWidget(app(
-        CvAnalysisScreen(
-            initialCvId: 71, initialMarkdown: entry.value, savedCvs: savedRows),
-        arabic: false,
-        dark: false,
-        scale: 1,
-        api: api,
-      ));
-      await tester.pumpAndSettle();
-      expect(api.savedCvFetches, 0);
-      final dropdown = find.byType(DropdownButtonFormField<int>);
-      await tester.ensureVisible(dropdown);
-      await tester.tap(dropdown);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Another CV').last);
-      await tester.pumpAndSettle();
-      expect(tester.widget<DropdownButtonFormField<int>>(dropdown).initialValue,
-          83);
-      await submitSavedAnalysis(tester);
-      expect(api.submittedText,
-          cv(72, id: 83, text: 'CV 83 SQL خبرة مهنية').resumeText);
-      expect(api.fetchedCvIds, isNotEmpty);
-      expect(api.fetchedCvIds, everyElement(83));
-      expect(find.byType(AnalysisResultScreen), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets(
-        'carried markdown cannot bypass a missing saved CV (${entry.key})',
-        (tester) async {
-      final api = Api();
-      await tester.pumpWidget(app(
-        CvAnalysisScreen(
-            initialCvId: 999,
-            initialMarkdown: entry.value,
-            savedCvs: savedRows),
-        arabic: false,
-        dark: false,
-        scale: 1,
-        api: api,
-      ));
-      await tester.pumpAndSettle();
-      expect(
-          tester
-              .widget<DropdownButtonFormField<int>>(
-                  find.byType(DropdownButtonFormField<int>))
-              .initialValue,
-          isNull);
-      await tester
-          .ensureVisible(find.byKey(const ValueKey('ats-input-job-title')));
-      await tester.enterText(
-          find.byKey(const ValueKey('ats-input-job-title')), 'Engineer');
-      await tester.tap(find.byKey(const ValueKey('ats-input-docked-analyze')));
-      await tester.pumpAndSettle();
-      expect(api.submittedText, isNull);
-      expect(api.savedCvFetches, 0);
-      expect(find.byType(AnalysisResultScreen), findsNothing);
-      final l =
-          AppLocalizations.of(tester.element(find.byType(CvAnalysisScreen)));
-      expect(find.text(l.atsInputSelectSourceRequired), findsOneWidget);
-    });
   }
+  testWidgets(
+      'upload-missing and paste-empty validation block submission cleanly',
+      (tester) async {
+    final api = Api();
+    await tester.pumpWidget(app(
+      const CvAnalysisScreen(),
+      arabic: false,
+      dark: false,
+      scale: 1,
+      api: api,
+    ));
+    await tester.pumpAndSettle();
+    final l = AppLocalizations.of(tester.element(find.byType(CvAnalysisScreen)));
+
+    // Upload mode without a file blocks submission with a snackbar error.
+    await tester.ensureVisible(find.byKey(const ValueKey('ats-input-job-title')));
+    await tester.enterText(
+      find.byKey(const ValueKey('ats-input-job-title')),
+      'Systems Engineer',
+    );
+    await tester.tap(find.byKey(const ValueKey('ats-input-docked-analyze')));
+    await tester.pumpAndSettle();
+    expect(api.submittedText, isNull);
+    expect(api.submittedFile, isNull);
+    expect(api.savedCvFetches, 0);
+    expect(find.byType(AnalysisResultScreen), findsNothing);
+    expect(find.text(l.atsInputResumeTextRequired), findsOneWidget);
+
+    // Switching to paste mode with empty text blocks via field validation.
+    await tester.drag(verticalScroll(), const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey(AnalysisCvSource.paste)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ats-input-docked-analyze')));
+    await tester.pumpAndSettle();
+    expect(api.submittedText, isNull);
+    expect(find.byType(AnalysisResultScreen), findsNothing);
+    expect(find.text(l.atsInputResumeTextRequired), findsAtLeastNWidgets(1));
+  });
   additionalTests();
 }
 
@@ -724,7 +734,7 @@ void expectRenderedControls(WidgetTester tester, String label) {
     }
   }
   // The chosen CV source is marked by a check, not by its tint alone.
-  if (find.byKey(const ValueKey(AnalysisCvSource.saved)).evaluate().isNotEmpty) {
+  if (find.byKey(const ValueKey(AnalysisCvSource.upload)).evaluate().isNotEmpty) {
     expect(
       find.byKey(CvAnalysisScreen.selectedSourceCheckKey),
       findsOneWidget,
@@ -908,7 +918,7 @@ void additionalTests() {
             );
           }
 
-          // ATS check preselects it and runs on its text.
+          // ATS check prefills its text into paste mode and runs on its text.
           await tester.ensureVisible(check);
           await tester.pumpAndSettle();
           await tester.tap(check);
@@ -919,13 +929,22 @@ void additionalTests() {
                 .initialCvId,
             latest.id,
           );
+          expect(find.byType(DropdownButtonFormField<int>), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey(AnalysisCvSource.paste)),
+              matching: find.byKey(CvAnalysisScreen.selectedSourceCheckKey),
+            ),
+            findsOneWidget,
+          );
           expect(
             tester
-                .widget<DropdownButtonFormField<int>>(
-                  find.byType(DropdownButtonFormField<int>),
+                .widget<TextFormField>(
+                  find.byKey(const ValueKey('ats-input-resume-text')),
                 )
-                .initialValue,
-            latest.id,
+                .controller
+                ?.text,
+            latest.resumeText.trim(),
           );
           expectAllTextAa('preselected $arabic $dark');
           expectRenderedControls(tester, 'preselected');
@@ -951,7 +970,7 @@ void additionalTests() {
               i++) {
             await tester.pump(const Duration(milliseconds: 300));
           }
-          expect(api.submittedText, latest.resumeText);
+          expect(api.submittedText, latest.resumeText.trim());
           expect(api.submittedJd, 'SQL إدارة البيانات');
           expect(api.submittedFile, isNull);
           expect(find.byType(AnalysisResultScreen), findsOneWidget);
@@ -1049,26 +1068,30 @@ void additionalTests() {
         Navigator.of(tester.element(find.text('CV builder destination'))).pop();
         await tester.pumpAndSettle();
 
-        // The ATS start card and "upload a CV" both upload, never preselect.
-        for (final key in const ['home-start-ats', 'home-service-upload']) {
-          final finder = find.byKey(ValueKey(key));
-          await tester.scrollUntilVisible(
-            finder,
-            -300,
-            scrollable: verticalScroll(),
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(finder);
-          await tester.pumpAndSettle();
-          final screen =
-              tester.widget<CvAnalysisScreen>(find.byType(CvAnalysisScreen));
-          expect(screen.initialCvId, isNull, reason: key);
-          if (key == 'home-service-upload') {
-            expect(screen.initialSource, AnalysisCvSource.upload);
-          }
-          Navigator.of(tester.element(find.byType(CvAnalysisScreen))).pop();
-          await tester.pumpAndSettle();
-        }
+        // The duplicate upload service tile is gone; ATS start card opens on upload.
+        expect(find.byKey(const ValueKey('home-service-upload')), findsNothing);
+        final atsStart = find.byKey(const ValueKey('home-start-ats'));
+        await tester.scrollUntilVisible(
+          atsStart,
+          -300,
+          scrollable: verticalScroll(),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(atsStart);
+        await tester.pumpAndSettle();
+        final screen =
+            tester.widget<CvAnalysisScreen>(find.byType(CvAnalysisScreen));
+        expect(screen.initialCvId, isNull);
+        expect(screen.initialSource, AnalysisCvSource.upload);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey(AnalysisCvSource.upload)),
+            matching: find.byKey(CvAnalysisScreen.selectedSourceCheckKey),
+          ),
+          findsOneWidget,
+        );
+        Navigator.of(tester.element(find.byType(CvAnalysisScreen))).pop();
+        await tester.pumpAndSettle();
 
         // Target a job opens job match.
         const jobMatchRoute = 'route ${AppRoutes.jobMatch}';
@@ -1257,7 +1280,7 @@ void additionalTests() {
   testWidgets(
     'missing requested CV blocks submission instead of selecting another',
     (tester) async {
-      final api = Api();
+      final api = Api(latest: cv(64), missingCvIds: const {999});
       await tester.pumpWidget(
         app(
           const CvAnalysisScreen(initialCvId: 999),
@@ -1269,13 +1292,13 @@ void additionalTests() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byType(DropdownButtonFormField<int>), findsNothing);
       expect(
-        tester
-            .widget<DropdownButtonFormField<int>>(
-              find.byType(DropdownButtonFormField<int>),
-            )
-            .initialValue,
-        isNull,
+        find.descendant(
+          of: find.byKey(const ValueKey(AnalysisCvSource.upload)),
+          matching: find.byKey(CvAnalysisScreen.selectedSourceCheckKey),
+        ),
+        findsOneWidget,
       );
       await tester.enterText(
         find.byKey(const ValueKey('ats-input-job-title')),
@@ -1287,7 +1310,7 @@ void additionalTests() {
       expect(
         find.text(
           lookupAppLocalizations(const Locale('en'))
-              .atsInputSelectSourceRequired,
+              .atsInputResumeTextRequired,
         ),
         findsOneWidget,
       );
