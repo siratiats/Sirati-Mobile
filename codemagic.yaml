@@ -5,7 +5,8 @@ workflows:
     max_build_duration: 60
 
     environment:
-      flutter: stable
+      # Pinned to 3.44.8 (matches lockfiles; avoids 3.47+ material.dart deprecations).
+      flutter: 3.44.8
       vars:
         SIRATI_API_BASE_URL: "https://siratie.com/api"
 
@@ -39,7 +40,8 @@ workflows:
     max_build_duration: 60
 
     environment:
-      flutter: stable
+      # Pinned to 3.44.8 (matches lockfiles; avoids 3.47+ material.dart deprecations).
+      flutter: 3.44.8
       xcode: latest
       vars:
         SIRATI_API_BASE_URL: "https://siratie.com/api"
@@ -73,7 +75,8 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
-      flutter: stable
+      # Pinned to 3.44.8 (matches lockfiles; avoids 3.47+ material.dart deprecations).
+      flutter: 3.44.8
       xcode: 26
       cocoapods: default
     scripts:
@@ -99,7 +102,8 @@ workflows:
     integrations:
       app_store_connect: Codemagic Sirati CI
     environment:
-      flutter: stable
+      # Pinned to 3.44.8 (matches lockfiles; avoids 3.47+ material.dart deprecations).
+      flutter: 3.44.8
       # App Store uploads require the iOS 26 SDK (Xcode 26).
       xcode: 26
       cocoapods: default
