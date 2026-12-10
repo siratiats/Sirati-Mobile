@@ -1030,6 +1030,59 @@
       }
     }
   },
+  "sharedCitySelectHint": "اختر مدينتك",
+  "@sharedCitySelectHint": {
+    "description": "Hint of the city picker field when nothing is selected."
+  },
+  "sharedCitySheetTitle": "المدينة",
+  "@sharedCitySheetTitle": {
+    "description": "Title of the city picker sheet."
+  },
+  "sharedCitySearchHint": "ابحث عن المدينة…",
+  "@sharedCitySearchHint": {
+    "description": "Search box hint in the city picker sheet."
+  },
+  "sharedCityNoMatches": "لا توجد مدن مطابقة",
+  "@sharedCityNoMatches": {
+    "description": "Shown when the city search has no results."
+  },
+  "sharedCityEnterManually": "أدخل «{query}» يدويًا",
+  "@sharedCityEnterManually": {
+    "description": "Option shown when the city search has no results; picks Other and prefills the typed text.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "sharedCityOtherHint": "مثال: دبي، الإمارات",
+  "@sharedCityOtherHint": {
+    "description": "Hint of the manual city/country field shown for Other."
+  },
+  "sharedCityRegionAll": "الكل",
+  "@sharedCityRegionAll": {
+    "description": "Region filter chip showing all Saudi cities."
+  },
+  "sharedCityRegionCentral": "الوسطى",
+  "@sharedCityRegionCentral": {
+    "description": "Region filter chip for Central Saudi Arabia."
+  },
+  "sharedCityRegionWestern": "الغربية",
+  "@sharedCityRegionWestern": {
+    "description": "Region filter chip for Western Saudi Arabia."
+  },
+  "sharedCityRegionEastern": "الشرقية",
+  "@sharedCityRegionEastern": {
+    "description": "Region filter chip for Eastern Saudi Arabia."
+  },
+  "sharedCityRegionNorthern": "الشمالية",
+  "@sharedCityRegionNorthern": {
+    "description": "Region filter chip for Northern Saudi Arabia."
+  },
+  "sharedCityRegionSouthern": "الجنوبية",
+  "@sharedCityRegionSouthern": {
+    "description": "Region filter chip for Southern Saudi Arabia."
+  },
   "sharedNotifications": "الإشعارات",
   "@sharedNotifications": {
     "description": "Tooltip and screen-reader label of the notification bell."
@@ -2122,6 +2175,10 @@
   "authLocationRequired": "يرجى إدخال المدينة أو الدولة",
   "@authLocationRequired": {
     "description": "Validation error for an empty location."
+  },
+  "authCityRequired": "يرجى اختيار المدينة",
+  "@authCityRequired": {
+    "description": "Validation error when no city has been selected."
   },
   "authJobTitleOptionalLabel": "المسمى الوظيفي (اختياري)",
   "@authJobTitleOptionalLabel": {

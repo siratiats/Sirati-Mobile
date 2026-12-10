@@ -2477,6 +2477,62 @@ class RemoteAppLocalizations extends AppLocalizations {
       _base.sharedJobTitleEnterManually(query);
 
   @override
+  String get sharedCitySelectHint =>
+      remote.text('sharedCitySelectHint') ?? _base.sharedCitySelectHint;
+
+  @override
+  String get sharedCitySheetTitle =>
+      remote.text('sharedCitySheetTitle') ?? _base.sharedCitySheetTitle;
+
+  @override
+  String get sharedCitySearchHint =>
+      remote.text('sharedCitySearchHint') ?? _base.sharedCitySearchHint;
+
+  @override
+  String get sharedCityNoMatches =>
+      remote.text('sharedCityNoMatches') ?? _base.sharedCityNoMatches;
+
+  @override
+  String sharedCityEnterManually(String query) =>
+      remote.format(
+        'sharedCityEnterManually',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'query': query},
+        ),
+      ) ??
+      _base.sharedCityEnterManually(query);
+
+  @override
+  String get sharedCityOtherHint =>
+      remote.text('sharedCityOtherHint') ?? _base.sharedCityOtherHint;
+
+  @override
+  String get sharedCityRegionAll =>
+      remote.text('sharedCityRegionAll') ?? _base.sharedCityRegionAll;
+
+  @override
+  String get sharedCityRegionCentral =>
+      remote.text('sharedCityRegionCentral') ?? _base.sharedCityRegionCentral;
+
+  @override
+  String get sharedCityRegionWestern =>
+      remote.text('sharedCityRegionWestern') ?? _base.sharedCityRegionWestern;
+
+  @override
+  String get sharedCityRegionEastern =>
+      remote.text('sharedCityRegionEastern') ?? _base.sharedCityRegionEastern;
+
+  @override
+  String get sharedCityRegionNorthern =>
+      remote.text('sharedCityRegionNorthern') ?? _base.sharedCityRegionNorthern;
+
+  @override
+  String get sharedCityRegionSouthern =>
+      remote.text('sharedCityRegionSouthern') ?? _base.sharedCityRegionSouthern;
+
+  @override
   String get sharedNotifications =>
       remote.text('sharedNotifications') ?? _base.sharedNotifications;
 
@@ -3620,6 +3676,10 @@ class RemoteAppLocalizations extends AppLocalizations {
   @override
   String get authLocationRequired =>
       remote.text('authLocationRequired') ?? _base.authLocationRequired;
+
+  @override
+  String get authCityRequired =>
+      remote.text('authCityRequired') ?? _base.authCityRequired;
 
   @override
   String get authJobTitleOptionalLabel =>
@@ -7394,6 +7454,18 @@ class RemoteAppLocalizations extends AppLocalizations {
     'sharedJobTitleSearchHint': [],
     'sharedJobTitleNoMatches': [],
     'sharedJobTitleEnterManually': ['String'],
+    'sharedCitySelectHint': [],
+    'sharedCitySheetTitle': [],
+    'sharedCitySearchHint': [],
+    'sharedCityNoMatches': [],
+    'sharedCityEnterManually': ['String'],
+    'sharedCityOtherHint': [],
+    'sharedCityRegionAll': [],
+    'sharedCityRegionCentral': [],
+    'sharedCityRegionWestern': [],
+    'sharedCityRegionEastern': [],
+    'sharedCityRegionNorthern': [],
+    'sharedCityRegionSouthern': [],
     'sharedNotifications': [],
     'sharedNotificationsUnread': ['int'],
     'sharedProfile': [],
@@ -7651,6 +7723,7 @@ class RemoteAppLocalizations extends AppLocalizations {
     'authLocationLabel': [],
     'authLocationHint': [],
     'authLocationRequired': [],
+    'authCityRequired': [],
     'authJobTitleOptionalLabel': [],
     'authJobTitleOtherLabel': [],
     'authJobTitleOtherHint': [],
@@ -8789,6 +8862,18 @@ class RemoteAppLocalizations extends AppLocalizations {
         'sharedJobTitleNoMatches' => l.sharedJobTitleNoMatches,
         'sharedJobTitleEnterManually' =>
           l.sharedJobTitleEnterManually(a[0] as String),
+        'sharedCitySelectHint' => l.sharedCitySelectHint,
+        'sharedCitySheetTitle' => l.sharedCitySheetTitle,
+        'sharedCitySearchHint' => l.sharedCitySearchHint,
+        'sharedCityNoMatches' => l.sharedCityNoMatches,
+        'sharedCityEnterManually' => l.sharedCityEnterManually(a[0] as String),
+        'sharedCityOtherHint' => l.sharedCityOtherHint,
+        'sharedCityRegionAll' => l.sharedCityRegionAll,
+        'sharedCityRegionCentral' => l.sharedCityRegionCentral,
+        'sharedCityRegionWestern' => l.sharedCityRegionWestern,
+        'sharedCityRegionEastern' => l.sharedCityRegionEastern,
+        'sharedCityRegionNorthern' => l.sharedCityRegionNorthern,
+        'sharedCityRegionSouthern' => l.sharedCityRegionSouthern,
         'sharedNotifications' => l.sharedNotifications,
         'sharedNotificationsUnread' => l.sharedNotificationsUnread(a[0] as int),
         'sharedProfile' => l.sharedProfile,
@@ -9060,6 +9145,7 @@ class RemoteAppLocalizations extends AppLocalizations {
         'authLocationLabel' => l.authLocationLabel,
         'authLocationHint' => l.authLocationHint,
         'authLocationRequired' => l.authLocationRequired,
+        'authCityRequired' => l.authCityRequired,
         'authJobTitleOptionalLabel' => l.authJobTitleOptionalLabel,
         'authJobTitleOtherLabel' => l.authJobTitleOtherLabel,
         'authJobTitleOtherHint' => l.authJobTitleOtherHint,

@@ -72,6 +72,7 @@ class RegistrationInput {
     required this.password,
     required String phone,
     required String location,
+    String? cityCode,
     required this.jobTitleId,
     required bool jobTitleIsOther,
     required String jobTitleOther,
@@ -79,6 +80,9 @@ class RegistrationInput {
         email = email.trim(),
         phone = latinDigits(phone.trim()),
         location = location.trim(),
+        cityCode = (cityCode?.trim().isNotEmpty ?? false)
+            ? cityCode!.trim()
+            : null,
         // Free text is only meaningful with "Other"; never send a stale value.
         jobTitleOther = jobTitleIsOther ? jobTitleOther.trim() : null;
 
@@ -87,6 +91,7 @@ class RegistrationInput {
   final String password;
   final String phone;
   final String location;
+  final String? cityCode;
   final int? jobTitleId;
   final String? jobTitleOther;
 }

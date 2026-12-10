@@ -1,3 +1,4 @@
+import 'package:sirati/shared/models/city.dart';
 import 'package:sirati/shared/models/subscription_status.dart';
 
 class AuthSession {
@@ -26,6 +27,8 @@ class AuthUser {
   final String email;
   final String? phone;
   final String? location;
+  final String? cityCode;
+  final City? city;
 
   /// Public URL of the profile photo; null without one.
   final String? avatarUrl;
@@ -56,6 +59,8 @@ class AuthUser {
     required this.email,
     this.phone,
     this.location,
+    this.cityCode,
+    this.city,
     this.avatarUrl,
     this.jobTitleId,
     this.jobTitleOther,
@@ -68,12 +73,17 @@ class AuthUser {
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
     final rawTitle = json['job_title'];
+    final rawCity = json['city'];
     return AuthUser(
       id: _asInt(json['id']),
       name: json['name']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
       phone: json['phone']?.toString(),
       location: json['location']?.toString(),
+      cityCode: _nullable(json['city_code']),
+      city: rawCity is Map
+          ? City.fromJson(Map<String, dynamic>.from(rawCity))
+          : null,
       avatarUrl: _nullable(json['avatar_url']),
       jobTitleId: _asNullableInt(json['job_title_id']),
       jobTitleOther: _nullable(json['job_title_other']),
@@ -98,6 +108,8 @@ class AuthUser {
     String? name,
     String? phone,
     String? location,
+    String? cityCode,
+    City? city,
     int? jobTitleId,
     String? jobTitleOther,
     Map<String, dynamic>? jobTitle,
@@ -109,6 +121,8 @@ class AuthUser {
       email: email,
       phone: phone ?? this.phone,
       location: location ?? this.location,
+      cityCode: cityCode ?? this.cityCode,
+      city: city ?? this.city,
       avatarUrl: avatarUrl,
       jobTitleId: jobTitleId ?? this.jobTitleId,
       jobTitleOther: jobTitleOther ?? this.jobTitleOther,

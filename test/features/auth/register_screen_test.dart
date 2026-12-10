@@ -34,6 +34,7 @@ class _GatedAuth extends AuthApiService {
     required String passwordConfirmation,
     String? phone,
     String? location,
+    String? cityCode,
     int? jobTitleId,
     String? jobTitleOther,
   }) async {
@@ -194,12 +195,22 @@ void main() {
       'Enter your full name': 'Sara',
       'name@example.com': 'sara@x.io',
       '05XXXXXXXX': '0501234567',
-      'e.g. Riyadh, Saudi Arabia': 'Riyadh',
       '••••••••': 'secret123',
     };
     for (final MapEntry(key: hint, :value) in values.entries) {
       await tester.enterText(field(hint), value);
     }
+    await tester.tap(find.byKey(const ValueKey('register-city-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.textContaining('Riyadh'),
+            matching: find.byType(ListTile),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
     final password = find.byType(TextField).last;
     await tester
         .tap(find.text('I agree to Terms & Conditions', findRichText: true));
@@ -279,12 +290,22 @@ void main() {
       'Enter your full name': 'Sara',
       'name@example.com': 'sara@x.io',
       '05XXXXXXXX': '0501234567',
-      'e.g. Riyadh, Saudi Arabia': 'Riyadh',
       '••••••••': 'secret123',
     };
     for (final MapEntry(key: hint, :value) in values.entries) {
       await tester.enterText(field(hint), value);
     }
+    await tester.tap(find.byKey(const ValueKey('register-city-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.textContaining('Riyadh'),
+            matching: find.byType(ListTile),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
     await tester
         .tap(find.text('I agree to Terms & Conditions', findRichText: true));
     await tester.pump();
@@ -335,12 +356,22 @@ void main() {
       'Enter your full name': 'Sara',
       'name@example.com': 'sara@x.io',
       '05XXXXXXXX': '0501234567',
-      'e.g. Riyadh, Saudi Arabia': 'Riyadh',
       '••••••••': 'secret123',
     };
     for (final MapEntry(key: hint, :value) in values.entries) {
       await tester.enterText(field(hint), value);
     }
+    await tester.tap(find.byKey(const ValueKey('register-city-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.textContaining('Riyadh'),
+            matching: find.byType(ListTile),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
     await tester
         .tap(find.text('I agree to Terms & Conditions', findRichText: true));
     await tester.pump();
@@ -412,4 +443,51 @@ void main() {
       });
     }
   }
+
+  testWidgets('switching from Saudi city to Other clears stale city label',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final auth = _GatedAuth();
+    await tester.pumpWidget(
+      _subject(AppTheme.lightFor(arabic: false), auth: auth),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('register-city-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.textContaining('Riyadh'),
+            matching: find.byType(ListTile),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('register-city-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'outside');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.textContaining('Other / Outside Saudi Arabia'),
+            matching: find.byType(ListTile),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+
+    final otherField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const ValueKey('register-city-other')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(otherField.controller!.text, isEmpty);
+  });
 }

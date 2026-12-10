@@ -13,14 +13,17 @@ import 'package:sirati/features/settings/domain/profile_update.dart';
 import 'package:sirati/features/settings/presentation/avatar_crop_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/auth_session.dart';
+import 'package:sirati/shared/models/city.dart';
 import 'package:sirati/shared/models/job_title.dart';
 import 'package:sirati/shared/services/auth_api_service_provider.dart';
+import 'package:sirati/shared/services/cities_provider.dart';
 import 'package:sirati/shared/services/job_titles_provider.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_list_tile.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/city_picker_field.dart';
 import 'package:sirati/shared/widgets/components/app_sheet.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
@@ -56,6 +59,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _jobTitleEdited = false;
   bool _locationEdited = false;
   int? _selectedId;
+  String? _selectedCityCode;
 
   @override
   void initState() {
@@ -66,6 +70,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       (_, next) {
         final user = next.value;
         if (user != null) setState(() => _prefill(user));
+      },
+    );
+    ref.listenManual<AsyncValue<List<City>>>(
+      citiesProvider,
+      (_, next) {
+        if (!_locationEdited && next.hasValue) {
+          final user = ref.read(settingsUserProvider).value ??
+              SessionCache.instance.user.value;
+          if (user != null) setState(() => _prefill(user));
+        }
       },
     );
   }
@@ -85,7 +99,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _emailCtrl.text = user.email;
     _phoneCtrl.text = user.phone ?? '';
     if (!_nameEdited) _nameCtrl.text = user.name;
-    if (!_locationEdited) _locationCtrl.text = user.location ?? '';
+    if (!_locationEdited) {
+      final explicitCode = user.cityCode?.trim();
+      if (explicitCode != null && explicitCode.isNotEmpty) {
+        // Always keep the server's city_code verbatim even if the catalogue
+        // hasn't finished loading or contains a newly added city.
+        _selectedCityCode = explicitCode;
+      } else {
+        final cities = ref.read(citiesProvider).value ?? City.bundledSaudiCities;
+        final matchedCity = City.findByCodeOrText(
+          cities,
+          location: user.location,
+        );
+        if (matchedCity != null) {
+          _selectedCityCode = matchedCity.code;
+        } else if ((user.location?.trim().isNotEmpty ?? false)) {
+          _selectedCityCode = 'other';
+        } else {
+          _selectedCityCode = null;
+        }
+      }
+      _locationCtrl.text = user.location ?? '';
+    }
     if (!_jobTitleEdited) {
       _selectedId = user.jobTitleId;
       _otherCtrl.text = user.jobTitleOther ?? '';
@@ -190,7 +225,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final hasName = _nameCtrl.text.trim().isNotEmpty;
     final hasPhone = _phoneCtrl.text.trim().isNotEmpty ||
         (cached?.phone ?? user?.phone ?? '').trim().isNotEmpty;
-    final hasLocation = _locationCtrl.text.trim().isNotEmpty;
+    final hasLocation = _selectedCityCode == 'other'
+        ? _locationCtrl.text.trim().isNotEmpty
+        : (_selectedCityCode != null || _locationCtrl.text.trim().isNotEmpty);
     final hasJobTitle = isOther
         ? _otherCtrl.text.trim().isNotEmpty
         : (_selectedId != null || _otherCtrl.text.trim().isNotEmpty);
@@ -296,7 +333,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return null;
   }
 
-  Future<void> _save(List<JobTitle> titles) async {
+  City? _selectedCity(List<City> cities, AuthUser? user) {
+    final code = _selectedCityCode;
+    if (code == null) return null;
+    for (final c in cities) {
+      if (c.code == code) return c;
+    }
+    if (user?.city?.code == code) return user!.city;
+    final label = _locationCtrl.text.trim();
+    if (label.isNotEmpty) {
+      return City(
+        code: code,
+        nameAr: label,
+        nameEn: label,
+        region: 'central',
+      );
+    }
+    return null;
+  }
+
+  Future<void> _save(
+    List<JobTitle> titles,
+    List<City> cities,
+    AuthUser? user,
+  ) async {
     if (ref.read(profileSaveProvider)) return;
     final l10n = AppLocalizations.of(context);
     setState(() => _submitted = true);
@@ -316,11 +376,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 otherText: isOther ? _otherCtrl.text : null,
               );
 
+    final selectedCity = _selectedCity(cities, user);
+    final bool clearCity = _locationEdited && _selectedCityCode == null;
+    final String? cityCodeToSend =
+        !_locationEdited || clearCity ? null : _selectedCityCode;
+    final String? locationToSend = !_locationEdited
+        ? null
+        : clearCity
+            ? ''
+            : _selectedCityCode == 'other'
+                ? _locationCtrl.text
+                : (selectedCity?.nameAr ?? _locationCtrl.text);
+
     final outcome =
         await ref.read(profileSaveProvider.notifier).save(ProfileUpdate(
               name: _nameCtrl.text,
               jobTitle: jobTitle,
-              location: _locationEdited ? _locationCtrl.text : null,
+              location: locationToSend,
+              cityCode: cityCodeToSend,
+              clearCity: clearCity,
             ));
     if (!mounted) return;
     switch (outcome) {
@@ -361,6 +435,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final l10n = AppLocalizations.of(context);
     final userAsync = ref.watch(settingsUserProvider);
     final titlesAsync = ref.watch(jobTitlesProvider);
+    final citiesAsync = ref.watch(citiesProvider);
+    final cities = citiesAsync.value ?? City.bundledSaudiCities;
     final saving = ref.watch(profileSaveProvider);
     final cached = SessionCache.instance.user.value;
     final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
@@ -401,7 +477,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final user = userAsync.value ?? cached;
       final titles = titlesAsync.value ?? const <JobTitle>[];
       final selected = _selected(titles);
+      final selectedCity = _selectedCity(cities, user);
       final isOther = selected?.isOther ?? false;
+      final isCityOther = selectedCity?.isOther ?? (_selectedCityCode == 'other');
       final autovalidate = _submitted
           ? AutovalidateMode.onUserInteraction
           : AutovalidateMode.disabled;
@@ -450,7 +528,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
               onChanged: (_) => _nameEdited = true,
-              onFieldSubmitted: (_) => unawaited(_save(titles)),
+              onFieldSubmitted: (_) => unawaited(_save(titles, cities, user)),
               prefixIcon: const Icon(Icons.person_outline_rounded),
               hintText: l10n.settingsProfileNameHint,
               validator: (v) => _errorText(
@@ -552,22 +630,62 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ],
             const SizedBox(height: AppSpacing.md),
             label(l10n.authLocationLabel),
-            AppTextFormField(
+            CityPickerField(
               key: const ValueKey('profile-location'),
-              controller: _locationCtrl,
-              autovalidateMode: autovalidate,
-              textAlign: TextAlign.start,
-              textInputAction: TextInputAction.done,
-              maxLength: ProfileRules.locationMax,
-              onChanged: (_) => _locationEdited = true,
-              onFieldSubmitted: (_) => unawaited(_save(titles)),
-              prefixIcon: const Icon(Icons.place_outlined),
-              hintText: l10n.authLocationHint,
-              validator: (v) => _errorText(
-                ProfileRules.location(v),
-                requiredText: '',
-                max: ProfileRules.locationMax,
-              ),
+              cities: cities,
+              value: selectedCity,
+              english: en,
+              allowClear: true,
+              loading: false,
+              onChanged: (city) {
+                final wasOther = isCityOther;
+                setState(() {
+                  _locationEdited = true;
+                  _selectedCityCode = city?.code;
+                  if (city == null) {
+                    _locationCtrl.clear();
+                  } else if (!city.isOther) {
+                    _locationCtrl.text = city.nameAr;
+                  } else if (!wasOther) {
+                    _locationCtrl.clear();
+                  }
+                });
+              },
+              onManualEntry: (text) => setState(() {
+                _locationEdited = true;
+                _selectedCityCode = 'other';
+                _locationCtrl.text = text;
+              }),
+            ),
+            MotionExpandSlot(
+              child: isCityOther
+                  ? Column(
+                      key: const ValueKey('profile-location-other'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: AppSpacing.md),
+                        AppTextFormField(
+                          controller: _locationCtrl,
+                          autovalidateMode: autovalidate,
+                          textAlign: TextAlign.start,
+                          textInputAction: TextInputAction.done,
+                          maxLength: ProfileRules.locationMax,
+                          onChanged: (_) => setState(() => _locationEdited = true),
+                          onFieldSubmitted: (_) =>
+                              unawaited(_save(titles, cities, user)),
+                          prefixIcon: const Icon(Icons.edit_outlined),
+                          hintText: l10n.sharedCityOtherHint,
+                          validator: (v) => _errorText(
+                            ProfileRules.location(v, isOther: true),
+                            requiredText: l10n.authLocationRequired,
+                            max: ProfileRules.locationMax,
+                          ),
+                        ),
+                      ],
+                    )
+                  : const SizedBox.shrink(
+                      key: ValueKey('profile-location-other-empty'),
+                    ),
             ),
             const SizedBox(height: AppSpacing.xl),
             SubmitButton(
@@ -575,7 +693,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               loadingLabel: l10n.authSaving,
               isLoading: saving,
               icon: Icons.check_rounded,
-              onPressed: () => unawaited(_save(titles)),
+              onPressed: () => unawaited(_save(titles, cities, user)),
             ),
           ],
         ),

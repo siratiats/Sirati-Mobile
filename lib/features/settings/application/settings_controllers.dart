@@ -197,12 +197,16 @@ class ProfileSaveController extends Notifier<bool> {
           await auth.updateProfile(
             name: update.name,
             location: update.location,
+            cityCode: update.cityCode,
+            clearCity: update.clearCity,
           );
         case JobTitleCleared():
           await auth.updateProfile(
             name: update.name,
             clearJobTitle: true,
             location: update.location,
+            cityCode: update.cityCode,
+            clearCity: update.clearCity,
           );
         case JobTitleSelected(:final id, :final otherText):
           await auth.updateProfile(
@@ -210,6 +214,8 @@ class ProfileSaveController extends Notifier<bool> {
             jobTitleId: id,
             jobTitleOther: otherText?.trim(),
             location: update.location,
+            cityCode: update.cityCode,
+            clearCity: update.clearCity,
           );
       }
       return const ProfileSaved();

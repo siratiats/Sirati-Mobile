@@ -9,9 +9,11 @@ import 'package:sirati/features/settings/domain/profile_update.dart';
 import 'package:sirati/features/settings/presentation/profile_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/auth_session.dart';
+import 'package:sirati/shared/models/city.dart';
 import 'package:sirati/shared/models/job_title.dart';
 import 'package:sirati/shared/services/auth_api_service.dart';
 import 'package:sirati/shared/services/auth_api_service_provider.dart';
+import 'package:sirati/shared/services/cities_provider.dart';
 import 'package:sirati/shared/services/job_titles_provider.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
@@ -22,12 +24,14 @@ import '../../support/contrast_probe.dart';
 
 class _Call {
   _Call(this.name, this.jobTitleId, this.jobTitleOther, this.clear,
-      this.location);
+      this.location, this.cityCode, this.clearCity);
   final String name;
   final int? jobTitleId;
   final String? jobTitleOther;
   final bool clear;
   final String? location;
+  final String? cityCode;
+  final bool clearCity;
 
   /// Whether the request body mentions the job title at all — mirrors
   /// AuthApiService.updateProfile's body construction.
@@ -56,8 +60,11 @@ class _FakeAuth extends AuthApiService {
     String? jobTitleOther,
     bool clearJobTitle = false,
     String? location,
+    String? cityCode,
+    bool clearCity = false,
   }) async {
-    calls.add(_Call(name, jobTitleId, jobTitleOther, clearJobTitle, location));
+    calls.add(_Call(name, jobTitleId, jobTitleOther, clearJobTitle, location,
+        cityCode, clearCity));
     await saveGate?.future;
     return user;
   }
@@ -96,6 +103,8 @@ void main() {
       const max = ProfileRules.locationMax;
       expect(ProfileRules.location('  ${'a' * max}  '), isNull);
       expect(ProfileRules.location('a' * (max + 1)), ProfileFieldError.tooLong);
+      expect(ProfileRules.location('', isOther: true), ProfileFieldError.required);
+      expect(ProfileRules.location('Dubai, UAE', isOther: true), isNull);
     });
   });
 
@@ -299,15 +308,29 @@ void main() {
               } else {
                 expect(fieldText(tester, 'phone'), phone);
               }
-              expect(fieldText(tester, 'location'), location ?? '');
+              final cityFinder = find.byKey(const ValueKey('profile-location'));
+              expect(cityFinder, findsOneWidget);
+              if (location == null) {
+                expect(
+                  find.descendant(
+                      of: cityFinder, matching: find.textContaining('Dammam')),
+                  findsNothing,
+                );
+              } else {
+                expect(
+                  find.descendant(
+                      of: cityFinder, matching: find.textContaining('Dammam')),
+                  findsOneWidget,
+                );
+              }
             });
           }
         }
       }
     }
 
-    for (final typed in [null, 'Riyadh', '  الرياض  ', '']) {
-      testWidgets('location is sent only when edited (typed=$typed)',
+    for (final pickedCity in [null, 'Riyadh', 'clear']) {
+      testWidgets('location is sent only when edited (action=$pickedCity)',
           (tester) async {
         final auth = _FakeAuth(
           user: const AuthUser(
@@ -315,20 +338,116 @@ void main() {
         );
         await pump(tester, auth, titles: () async => [_title(5, 'pm')]);
 
-        if (typed != null) {
-          await tester.enterText(
-              find.descendant(
-                of: find.byKey(const ValueKey('profile-location')),
-                matching: find.byType(TextField),
-              ),
-              typed);
+        if (pickedCity == 'Riyadh') {
+          await tester.tap(find.byKey(const ValueKey('profile-location')));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find
+                .ancestor(
+                  of: find.textContaining('Riyadh'),
+                  matching: find.byType(ListTile),
+                )
+                .first,
+          );
+          await tester.pumpAndSettle();
+        } else if (pickedCity == 'clear') {
+          await tester.tap(find.byKey(const ValueKey('profile-location')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Clear'));
+          await tester.pumpAndSettle();
         }
         await tester.tap(find.text('Save changes'));
         await tester.pumpAndSettle();
-        expect(auth.calls.single.location, typed?.trim(),
-            reason: 'untouched location must not be sent; edits are trimmed');
+        if (pickedCity == null) {
+          expect(auth.calls.single.location, isNull);
+          expect(auth.calls.single.cityCode, isNull);
+          expect(auth.calls.single.clearCity, isFalse);
+        } else if (pickedCity == 'Riyadh') {
+          expect(auth.calls.single.cityCode, 'riyadh');
+          expect(auth.calls.single.location, 'الرياض');
+          expect(auth.calls.single.clearCity, isFalse);
+        } else {
+          expect(auth.calls.single.clearCity, isTrue);
+          expect(auth.calls.single.location, '');
+        }
       });
     }
+
+    testWidgets(
+        'unknown server city_code never downgrades to Other even before catalogue arrives',
+        (tester) async {
+      const user = AuthUser(
+        id: 1,
+        name: 'Amina',
+        email: 'amina@x.io',
+        cityCode: 'future_governorate',
+        location: 'محافظة جديدة',
+      );
+      final auth = _FakeAuth(user: user);
+      tester.view.physicalSize = const Size(1080, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authApiServiceProvider.overrideWithValue(auth),
+          jobTitlesProvider.overrideWith((ref) async => const <JobTitle>[]),
+          citiesProvider.overrideWith((ref) async => [City.bundledSaudiCities.first]),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightFor(arabic: true),
+          locale: const Locale('ar'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: const ProfileScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Must NOT show the free-text "Other" field and must keep showing the stored label.
+      expect(find.byKey(const ValueKey('profile-location-other')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('profile-location')),
+          matching: find.text('محافظة جديدة'),
+        ),
+        findsOneWidget,
+      );
+
+      // Saving a name change leaves city_code untouched.
+      await tester.enterText(find.byType(TextField).first, 'أمينة');
+      await tester.tap(find.text('حفظ التغييرات'));
+      await tester.pumpAndSettle();
+      expect(auth.calls.single.cityCode, isNull);
+      expect(auth.calls.single.location, isNull);
+      expect(auth.calls.single.clearCity, isFalse);
+    });
+
+    testWidgets(
+        'selecting Other without manual text fails validation before calling server',
+        (tester) async {
+      final auth = _FakeAuth(user: _user);
+      await pump(tester, auth, titles: () async => [_title(5, 'pm')]);
+
+      await tester.tap(find.byKey(const ValueKey('profile-location')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'outside');
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.textContaining('Other / Outside Saudi Arabia'),
+              matching: find.byType(ListTile),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(auth.calls, isEmpty);
+      expect(find.byKey(const ValueKey('profile-location-other')), findsOneWidget);
+    });
 
     testWidgets('a late profile response does not overwrite typed edits',
         (tester) async {
@@ -385,13 +504,9 @@ void main() {
       );
 
       // 2/5: Location -> 40%
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const ValueKey('profile-location')),
-          matching: find.byType(TextField),
-        ),
-        'الرياض',
-      );
+      await tester.tap(find.byKey(const ValueKey('profile-location')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'الرياض').first);
       await tester.pumpAndSettle();
       expect(
         find.descendant(of: ring, matching: find.text('40%')),
@@ -430,13 +545,9 @@ void main() {
       );
 
       // Clearing location drops back to 80%.
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const ValueKey('profile-location')),
-          matching: find.byType(TextField),
-        ),
-        '',
-      );
+      await tester.tap(find.byKey(const ValueKey('profile-location')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.sharedClear));
       await tester.pumpAndSettle();
       expect(
         find.descendant(of: ring, matching: find.text('80%')),

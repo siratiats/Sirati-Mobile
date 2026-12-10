@@ -307,7 +307,7 @@ void main() {
 
       expect(find.byKey(const ValueKey('register-job-title-other')),
           findsOneWidget);
-      expect(find.byType(MotionExpandSlot), findsNWidgets(2));
+      expect(find.byType(MotionExpandSlot), findsNWidgets(3));
     });
   });
 
@@ -359,8 +359,6 @@ void main() {
         ('Enter your full name', 'Sara Al-Qahtani'),
         ('name@example.com', 'sara@example.com'),
         ('05XXXXXXXX', '0501234567'),
-        ('e.g. Riyadh, Saudi Arabia', 'Riyadh'),
-        ('••••••••', 'StrongP@ss1'),
       ];
 
       for (var i = 0; i < steps.length; i++) {
@@ -374,6 +372,24 @@ void main() {
         );
       }
 
+      // Picking a canonical city completes step 4/6.
+      await tester.tap(find.byKey(const ValueKey('register-city-picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.textContaining('Riyadh'),
+              matching: find.byType(ListTile),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(railProgress(), closeTo(4 / 6.0, 0.001), reason: 'step 4 (city)');
+
+      await tester.enterText(field('••••••••'), 'StrongP@ss1');
+      await tester.pumpAndSettle();
+      expect(railProgress(), closeTo(5 / 6.0, 0.001), reason: 'step 5 (password)');
+
       // Agreeing to terms brings progress to 1.0.
       await tester
           .tap(find.text('I agree to Terms & Conditions', findRichText: true));
@@ -381,7 +397,7 @@ void main() {
       expect(railProgress(), closeTo(1.0, 0.001));
 
       // Clearing a required field drops progress back below 1.0.
-      await tester.enterText(field('e.g. Riyadh, Saudi Arabia'), '');
+      await tester.enterText(field('05XXXXXXXX'), '');
       await tester.pumpAndSettle();
       expect(railProgress(), closeTo(5 / 6.0, 0.001));
     });

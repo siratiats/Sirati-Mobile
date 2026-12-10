@@ -21,11 +21,14 @@ import 'package:sirati/features/auth/presentation/login_screen.dart';
 import 'package:sirati/features/auth/presentation/register/register_widgets.dart';
 import 'package:sirati/features/auth/presentation/social_sign_in_section.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
+import 'package:sirati/shared/models/city.dart';
 import 'package:sirati/shared/models/job_title.dart';
+import 'package:sirati/shared/services/cities_provider.dart';
 import 'package:sirati/shared/services/job_titles_provider.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/auth_hero_page.dart';
+import 'package:sirati/shared/widgets/city_picker_field.dart';
 import 'package:sirati/shared/widgets/form_fields.dart';
 import 'package:sirati/shared/widgets/form_reveal.dart';
 import 'package:sirati/shared/widgets/job_title_picker_field.dart';
@@ -59,16 +62,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   bool _showFormBanner = false;
   int _bannerShakeCount = 0;
   int _lastValidRequiredCount = 0;
+  City? _selectedCity;
   JobTitle? _selectedJobTitle;
 
+  bool get _isCityOther => _selectedCity?.isOther == true;
   bool get _isOther => _selectedJobTitle?.isOther == true;
+
+  bool get _hasValidCity =>
+      _selectedCity != null &&
+      (!_isCityOther || RegistrationRules.location(_locationController.text) == null);
 
   int get _validRequiredCount {
     var count = 0;
     if (RegistrationRules.name(_nameController.text) == null) count++;
     if (RegistrationRules.email(_emailController.text) == null) count++;
     if (RegistrationRules.phone(_phoneController.text) == null) count++;
-    if (RegistrationRules.location(_locationController.text) == null) count++;
+    if (_hasValidCity) count++;
     if (RegistrationRules.password(_passwordController.text) == null) count++;
     if (_agreedToTerms) count++;
     return count;
@@ -125,11 +134,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     });
 
     final valid = validateAndReveal(_formKey);
+    final cityValid = _hasValidCity;
     final otherError = RegistrationRules.jobTitleOther(
       _jobTitleOtherController.text,
       isOther: _isOther,
     );
-    if (!valid || !_agreedToTerms || otherError != null) {
+    if (!valid || !cityValid || !_agreedToTerms || otherError != null) {
       setState(() {
         _showFormBanner = true;
         _bannerShakeCount++;
@@ -144,13 +154,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       return;
     }
 
+    final resolvedLocation = _isCityOther
+        ? _locationController.text
+        : (_selectedCity?.nameAr ?? _locationController.text);
+
     final outcome = await ref.read(registerControllerProvider.notifier).submit(
           RegistrationInput(
             name: _nameController.text,
             email: _emailController.text,
             password: _passwordController.text,
             phone: _phoneController.text,
-            location: _locationController.text,
+            location: resolvedLocation,
+            cityCode: _selectedCity?.code,
             jobTitleId: _selectedJobTitle?.id,
             jobTitleIsOther: _isOther,
             jobTitleOther: _jobTitleOtherController.text,
@@ -226,10 +241,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final l10n = AppLocalizations.of(context);
     final isLoading = ref.watch(registerControllerProvider);
     final isSocialSigningIn = ref.watch(loginControllerProvider);
+    final citiesAsync = ref.watch(citiesProvider);
+    final cities = citiesAsync.value ?? City.bundledSaudiCities;
     final jobTitles = ref.watch(jobTitlesProvider);
     final looksGood = l10n.authLooksGood;
     void next(String _) => FocusScope.of(context).nextFocus();
 
+    final cityError =
+        _submitted && _selectedCity == null ? l10n.authCityRequired : null;
     final otherError = _submitted
         ? RegistrationRules.jobTitleOther(
             _jobTitleOtherController.text,
@@ -332,21 +351,64 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 FieldLabel(text: l10n.authLocationLabel),
-                AppTextFormField(
-                  controller: _locationController,
-                  showSuccessWhenValid: true,
-                  successMessage: looksGood,
-                  autovalidateMode: _autovalidate,
-                  textAlign: TextAlign.start,
-                  textInputAction: TextInputAction.next,
-                  onFieldSubmitted: next,
-                  hintText: l10n.authLocationHint,
-                  prefixIcon: const Icon(Icons.place_outlined),
-                  validator: _validator(
-                    RegistrationRules.location,
-                    requiredText: l10n.authLocationRequired,
-                    max: RegistrationRules.locationMax,
-                  ),
+                CityPickerField(
+                  key: const ValueKey('register-city-picker'),
+                  cities: cities,
+                  value: _selectedCity,
+                  english: en,
+                  allowClear: false,
+                  loading: false,
+                  errorText: cityError,
+                  onChanged: (city) {
+                    final wasOther = _isCityOther;
+                    setState(() {
+                      _selectedCity = city;
+                      if (city == null) {
+                        _locationController.clear();
+                      } else if (!city.isOther) {
+                        _locationController.text = city.nameAr;
+                      } else if (!wasOther) {
+                        _locationController.clear();
+                      }
+                    });
+                    _onRequiredFieldChanged();
+                  },
+                  onManualEntry: (text) {
+                    setState(() {
+                      _locationController.text = text;
+                    });
+                    _onRequiredFieldChanged();
+                  },
+                ),
+                MotionExpandSlot(
+                  child: _isCityOther
+                      ? Column(
+                          key: const ValueKey('register-city-other'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: AppSpacing.md),
+                            AppTextFormField(
+                              controller: _locationController,
+                              showSuccessWhenValid: true,
+                              successMessage: looksGood,
+                              autovalidateMode: _autovalidate,
+                              textAlign: TextAlign.start,
+                              textInputAction: TextInputAction.next,
+                              onFieldSubmitted: next,
+                              maxLength: RegistrationRules.locationMax,
+                              hintText: l10n.sharedCityOtherHint,
+                              prefixIcon: const Icon(Icons.edit_outlined),
+                              validator: _validator(
+                                RegistrationRules.location,
+                                requiredText: l10n.authLocationRequired,
+                                max: RegistrationRules.locationMax,
+                              ),
+                            ),
+                          ],
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey('register-city-other-empty'),
+                        ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 FieldLabel(

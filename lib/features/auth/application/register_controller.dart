@@ -52,6 +52,7 @@ class RegisterController extends Notifier<bool> {
             passwordConfirmation: input.password,
             phone: input.phone,
             location: input.location,
+            cityCode: input.cityCode,
             jobTitleId: input.jobTitleId,
             jobTitleOther: input.jobTitleOther,
           );

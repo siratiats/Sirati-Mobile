@@ -9,11 +9,13 @@ abstract final class ProfileRules {
   static ProfileFieldError? name(String? value) =>
       _requiredWithin(value, nameMax);
 
-  /// Optional: empty clears the saved location.
-  static ProfileFieldError? location(String? value) =>
-      (value?.trim().length ?? 0) > locationMax
-          ? ProfileFieldError.tooLong
-          : null;
+  /// Optional: empty clears the saved location; required when city is "other".
+  static ProfileFieldError? location(String? value, {bool isOther = false}) =>
+      isOther
+          ? _requiredWithin(value, locationMax)
+          : ((value?.trim().length ?? 0) > locationMax
+              ? ProfileFieldError.tooLong
+              : null);
 
   static ProfileFieldError? jobTitleOther(String? value,
           {required bool isOther}) =>
@@ -58,8 +60,11 @@ class ProfileUpdate {
     required String name,
     required this.jobTitle,
     String? location,
+    String? cityCode,
+    this.clearCity = false,
   })  : name = name.trim(),
-        location = location?.trim();
+        location = location?.trim(),
+        cityCode = cityCode?.trim();
 
   final String name;
   final JobTitleChange jobTitle;
@@ -67,4 +72,6 @@ class ProfileUpdate {
   /// Null when the user did not touch it, so the saved value is kept;
   /// empty clears it.
   final String? location;
+  final String? cityCode;
+  final bool clearCity;
 }

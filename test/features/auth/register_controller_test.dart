@@ -23,6 +23,7 @@ class _FakeAuth extends AuthApiService {
     required String passwordConfirmation,
     String? phone,
     String? location,
+    String? cityCode,
     int? jobTitleId,
     String? jobTitleOther,
   }) async {
@@ -33,6 +34,7 @@ class _FakeAuth extends AuthApiService {
       'passwordConfirmation': passwordConfirmation,
       'phone': phone,
       'location': location,
+      'cityCode': cityCode,
       'jobTitleId': jobTitleId,
       'jobTitleOther': jobTitleOther,
     });
@@ -53,6 +55,7 @@ RegistrationInput _input({String email = 'typed@x.io'}) => RegistrationInput(
       password: 'secret123',
       phone: '٠٥٠١٢٣٤٥٦٧',
       location: 'Riyadh',
+      cityCode: 'riyadh',
       jobTitleId: 3,
       jobTitleIsOther: true,
       jobTitleOther: ' Chef ',
@@ -79,6 +82,7 @@ void main() {
     await controller().submit(_input());
     final call = auth.calls.single;
     expect(call['phone'], '0501234567');
+    expect(call['cityCode'], 'riyadh');
     expect(call['jobTitleOther'], 'Chef');
     expect(call['passwordConfirmation'], call['password']);
   });

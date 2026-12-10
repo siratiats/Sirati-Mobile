@@ -4,6 +4,7 @@ import 'package:sirati/core/network/api_client.dart';
 import 'package:sirati/core/storage/auth_token_store.dart';
 import 'package:sirati/core/storage/disk_cache.dart';
 import 'package:sirati/core/utils/app_locale.dart';
+import 'package:sirati/shared/models/city.dart';
 import 'package:sirati/shared/models/job_title.dart';
 
 /// Short-lived in-memory cache for mobile content endpoints.
@@ -21,9 +22,11 @@ class _CacheEntry {
 class MobileContentService {
   MobileContentService({ApiClient? apiClient})
       : _apiClient = apiClient ??
-            ApiClient(tokenProvider: const AuthTokenStore().readToken);
+            ApiClient(tokenProvider: const AuthTokenStore().readToken),
+        _publicClient = apiClient ?? ApiClient();
 
   final ApiClient _apiClient;
+  final ApiClient _publicClient;
 
   /// Shared process-wide cache (service is often re-created per call site).
   static final Map<String, _CacheEntry> _cache = {};
@@ -33,6 +36,7 @@ class MobileContentService {
 
   /// Taxonomy list changes almost never — keep warm for a full day.
   static const jobTitlesTtl = Duration(hours: 24);
+  static const citiesTtl = Duration(hours: 24);
 
   /// Marker keys attached when a payload is served after network failure.
   /// UI should read these and not treat them as API fields.
@@ -141,6 +145,29 @@ class MobileContentService {
     return raw
         .whereType<Map>()
         .map((item) => JobTitle.fromJson(Map<String, dynamic>.from(item)))
+        .toList(growable: false);
+  }
+
+  /// Public canonical Saudi cities for registration / profile pickers.
+  Future<List<City>> cities({bool force = false}) async {
+    final payload = await _cached(
+      'cities',
+      force: force,
+      ttl: citiesTtl,
+      fetch: () async {
+        final response = await _publicClient.getJson('/mobile/cities');
+        final data = response['data'];
+        final items = data is List ? data : const [];
+        return {'items': items};
+      },
+    );
+
+    final raw = payload['items'];
+    if (raw is! List) return const [];
+
+    return raw
+        .whereType<Map>()
+        .map((item) => City.fromJson(Map<String, dynamic>.from(item)))
         .toList(growable: false);
   }
 

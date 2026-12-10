@@ -69,6 +69,7 @@ class AuthApiService {
     required String passwordConfirmation,
     String? phone,
     String? location,
+    String? cityCode,
     int? jobTitleId,
     String? jobTitleOther,
   }) async {
@@ -81,6 +82,9 @@ class AuthApiService {
     };
     if (phone != null && phone.trim().isNotEmpty) {
       body['phone'] = phone.trim();
+    }
+    if (cityCode != null && cityCode.trim().isNotEmpty) {
+      body['city_code'] = cityCode.trim();
     }
     if (location != null && location.trim().isNotEmpty) {
       body['location'] = location.trim();
@@ -247,12 +251,22 @@ class AuthApiService {
     String? jobTitleOther,
     bool clearJobTitle = false,
     String? location,
+    String? cityCode,
+    bool clearCity = false,
   }) async {
     final body = <String, dynamic>{
       'name': name.trim(),
     };
-    if (location != null) {
-      body['location'] = location.trim().isEmpty ? null : location.trim();
+    if (clearCity) {
+      body['city_code'] = null;
+      body['location'] = null;
+    } else {
+      if (cityCode != null && cityCode.trim().isNotEmpty) {
+        body['city_code'] = cityCode.trim();
+      }
+      if (location != null) {
+        body['location'] = location.trim().isEmpty ? null : location.trim();
+      }
     }
     if (clearJobTitle) {
       body['job_title_id'] = null;
