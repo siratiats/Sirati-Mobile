@@ -92,25 +92,22 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
     if (id == null) return;
     final english = _english;
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showSiratiDialog<bool>(
+    final confirmed = await showSiratiSheetDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(AppLocalizations.of(context).cvDeleteTitle),
-        content: Text(AppLocalizations.of(context).cvDeleteBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(AppLocalizations.of(context).cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(
-              foregroundColor: context.sirati.error,
-            ),
-            child: Text(AppLocalizations.of(context).deleteItem),
-          ),
-        ],
-      ),
+      title: l10n.cvDeleteTitle,
+      body: l10n.cvDeleteBody,
+      actions: [
+        SiratiDialogAction<bool>(
+          label: l10n.cancel,
+          value: false,
+          tone: SiratiDialogActionTone.neutral,
+        ),
+        SiratiDialogAction<bool>(
+          label: l10n.deleteItem,
+          value: true,
+          tone: SiratiDialogActionTone.destructive,
+        ),
+      ],
     );
     if (confirmed != true || !mounted) return;
     try {

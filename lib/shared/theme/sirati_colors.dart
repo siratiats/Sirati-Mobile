@@ -339,7 +339,7 @@ class SiratiColors extends ThemeExtension<SiratiColors> {
     separator: Color(0xFFE5E5EA),
   );
 
-  /// Dark palette — teal brand, WCAG-minded text/surface pairs.
+  /// Dark palette — OLED pure black pages, elevated neutral cards, WCAG AA inks.
   static const dark = SiratiColors(
     primary: Color(0xFF007F73),
     primaryDark: Color(0xFF1A9E8F),
@@ -347,7 +347,7 @@ class SiratiColors extends ThemeExtension<SiratiColors> {
     primaryMid: Color(0xFF3DD4C2),
     primaryContainer: Color(0xFF007F73),
     onPrimary: Color(0xFFFFFFFF),
-    primaryInk: Color(0xFF2FC4B2),
+    primaryInk: Color(0xFF32D0BE),
     teal: Color(0xFF007F73),
     tealLight: Color(0xFF0E3B36),
     tealDark: Color(0xFF1A9E8F),
@@ -364,23 +364,23 @@ class SiratiColors extends ThemeExtension<SiratiColors> {
     successLight: Color(0xFF1A3D2E),
     warning: Color(0xFFE0A03A),
     warningLight: Color(0xFF3D2E14),
-    info: Color(0xFF2FC4B2),
+    info: Color(0xFF32D0BE),
     infoLight: Color(0xFF0E3B36),
     onSuccessContainer: Color(0xFF5FBF92),
     onWarningContainer: Color(0xFFE0A03A),
     onErrorContainer: Color(0xFFF2726C),
-    onInfoContainer: Color(0xFF2FC4B2),
-    surface: Color(0xFF1A201D),
-    background: Color(0xFF121614),
-    surfaceLow: Color(0xFF202623),
-    surfaceContainer: Color(0xFF252C28),
-    surfaceHigh: Color(0xFF2B332E),
-    border: Color(0xFF31423E),
-    borderStrong: Color(0xFF445753),
-    outline: Color(0xFF71857C),
-    textPrimary: Color(0xFFE6EAE7),
-    textSecondary: Color(0xFFAEB8B4),
-    textHint: Color(0xFF95A19B),
+    onInfoContainer: Color(0xFF32D0BE),
+    surface: Color(0xFF16181A),
+    background: Color(0xFF000000),
+    surfaceLow: Color(0xFF1C1F21),
+    surfaceContainer: Color(0xFF222528),
+    surfaceHigh: Color(0xFF2A2E31),
+    border: Color(0xFF2C3235),
+    borderStrong: Color(0xFF3E4549),
+    outline: Color(0xFF7D858B),
+    textPrimary: Color(0xFFF2F4F5),
+    textSecondary: Color(0xFFB0B8BE),
+    textHint: Color(0xFF919A9F),
     brandSurface: Color(0xFF0F5C54),
     brandSurfaceDeep: Color(0xFF0A3D38),
     onBrandSurface: Color(0xFFFFFFFF),
@@ -389,13 +389,12 @@ class SiratiColors extends ThemeExtension<SiratiColors> {
     softShadow: [
       BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2)),
     ],
-    // Derived: the grouped page sits darker than the plain page, cards sit
-    // lighter than both. No pure black (design rule).
-    pageBackground: Color(0xFF121614),
-    groupedBackground: Color(0xFF0C0F0E),
-    cardFill: Color(0xFF1F2522),
-    groupedCard: Color(0xFF1A201D),
-    separator: Color(0xFF2E3632),
+    // OLED pure black page surfaces with elevated #16181A / #1C1F22 cards.
+    pageBackground: Color(0xFF000000),
+    groupedBackground: Color(0xFF000000),
+    cardFill: Color(0xFF1C1F22),
+    groupedCard: Color(0xFF16181A),
+    separator: Color(0xFF262A2D),
   );
 
   @override

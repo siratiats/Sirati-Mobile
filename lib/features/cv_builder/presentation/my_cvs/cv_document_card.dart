@@ -246,10 +246,11 @@ class _DocumentIcon extends StatelessWidget {
       height: 48,
       decoration: BoxDecoration(
         color: muted ? colors.pageBackground : colors.primaryLight,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Icon(
         Icons.description_outlined,
+        size: 22,
         color: muted ? colors.textSecondary : colors.primaryInk,
       ),
     );
@@ -314,7 +315,19 @@ class _CardMenu extends StatelessWidget {
               reverseDuration: MotionDurations.fast,
               curve: MotionCurves.standard,
             ),
-      icon: Icon(Icons.more_horiz_rounded, color: colors.textSecondary),
+      icon: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: colors.pageBackground,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          Icons.more_horiz_rounded,
+          size: 18,
+          color: colors.textSecondary,
+        ),
+      ),
       onOpened: () {
         if (!MotionSettings.reduce(context)) {
           unawaited(HapticFeedback.selectionClick());

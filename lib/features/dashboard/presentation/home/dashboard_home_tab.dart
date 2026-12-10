@@ -12,7 +12,6 @@ import 'package:sirati/features/dashboard/application/history_controllers.dart';
 import 'package:sirati/features/dashboard/domain/dashboard_summary.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_jobs_section.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_career_readiness_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_glass_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_intro.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_large_title.dart';
@@ -36,10 +35,10 @@ import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/offline_cache_banner.dart';
 import 'package:sirati/shared/widgets/sirati_refresh_indicator.dart';
 
-/// Home tab in the iOS 26 style: a white page with a large greeting that
-/// collapses into a small pinned title, a floating profile/notifications
-/// pill, then the create and ATS start cards, two services, latest jobs,
-/// and the latest CV with the honesty line, on grey shadowless cards.
+/// Home tab in the iOS 26 style: floating glass profile/notifications pill,
+/// large greeting that collapses into a pinned title, a horizontal peeking
+/// carousel for Create CV and ATS Check, two service tiles, grouped latest
+/// jobs, latest CV, and the free-only Premium card at the bottom.
 class DashboardHomeTab extends ConsumerWidget {
   const DashboardHomeTab({super.key, required this.onNavigate});
 
@@ -312,54 +311,77 @@ class _DashboardListState extends State<_DashboardList>
                     ),
                   ),
                 const SizedBox(height: 16),
-                Padding(
-                  padding: gutter,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Each start card grows in, then a flash of light crosses it.
-                      _enter(
-                        .08,
-                        .42,
-                        motion: HomeIntroMotion.zoom,
-                        _sweep(
-                          .30,
-                          .70,
-                          IdleNudge(
-                            child: HomeStartCard(
-                              inkKey: const ValueKey('home-start-create'),
-                              tone: HomeStartTone.create,
-                              title: l.homeStartCreateTitle,
-                              body: l.homeStartCreateBody,
-                              onTap: () => unawaited(
-                                Navigator.pushNamed(
-                                    context, AppRoutes.createCv),
+                // Horizontal peeking carousel: Create CV fills ~84% width and
+                // ATS Check peeks from the end edge in both LTR & RTL.
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final innerWidth =
+                        (constraints.maxWidth - widget.horizontalPadding * 2)
+                            .clamp(240.0, double.infinity);
+                    final cardWidth = innerWidth >= 620
+                        ? (innerWidth - 12) / 2
+                        : innerWidth * 0.84;
+
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      padding: gutter,
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              width: cardWidth,
+                              child: _enter(
+                                .08,
+                                .42,
+                                motion: HomeIntroMotion.zoom,
+                                _sweep(
+                                  .30,
+                                  .70,
+                                  IdleNudge(
+                                    child: HomeStartCard(
+                                      inkKey:
+                                          const ValueKey('home-start-create'),
+                                      tone: HomeStartTone.create,
+                                      title: l.homeStartCreateTitle,
+                                      body: l.homeStartCreateBody,
+                                      onTap: () => unawaited(
+                                        Navigator.pushNamed(
+                                            context, AppRoutes.createCv),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                            const SizedBox(width: 12),
+                            SizedBox(
+                              width: cardWidth,
+                              child: _enter(
+                                .16,
+                                .50,
+                                motion: HomeIntroMotion.zoom,
+                                _sweep(
+                                  .40,
+                                  .80,
+                                  HomeStartCard(
+                                    inkKey: const ValueKey('home-start-ats'),
+                                    tone: HomeStartTone.ats,
+                                    title: l.homeStartAtsTitle,
+                                    body: l.homeStartAtsBody,
+                                    onTap: () => _push(
+                                        context, const CvAnalysisScreen()),
+                                  ),
+                                  shineDelay: const Duration(seconds: 10),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      _enter(
-                        .16,
-                        .50,
-                        motion: HomeIntroMotion.zoom,
-                        _sweep(
-                          .40,
-                          .80,
-                          HomeStartCard(
-                            inkKey: const ValueKey('home-start-ats'),
-                            tone: HomeStartTone.ats,
-                            title: l.homeStartAtsTitle,
-                            body: l.homeStartAtsBody,
-                            onTap: () =>
-                                _push(context, const CvAnalysisScreen()),
-                          ),
-                          shineDelay: const Duration(seconds: 10),
-                        ),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 12),
                 Padding(
@@ -393,27 +415,12 @@ class _DashboardListState extends State<_DashboardList>
                     },
                   ),
                 ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: gutter,
-                  child: _enter(
-                    .42,
-                    .74,
-                    HomeCareerReadinessCard(
-                      summary: widget.summary,
-                      onNavigate: widget.onNavigate,
-                    ),
-                  ),
-                ),
-                // Free accounts only; collapses to nothing for Premium.
-                _enter(.45, .78,
-                    HomePremiumCard(padding: gutter.copyWith(top: 12))),
                 const SizedBox(height: 24),
                 Padding(
                   padding: gutter,
                   child: _enter(
-                    .52,
-                    .86,
+                    .42,
+                    .78,
                     DashboardJobsSection(
                       onViewAll: () => widget.onNavigate(DashboardTab.jobNews),
                       onOpenSaved: () => widget.onNavigate(DashboardTab.myCvs),
@@ -424,13 +431,16 @@ class _DashboardListState extends State<_DashboardList>
                 Padding(
                   padding: gutter,
                   child: _enter(
-                    .60,
-                    1,
+                    .52,
+                    .90,
                     HomeLatestCvSection(
                       onViewAll: () => widget.onNavigate(DashboardTab.myCvs),
                     ),
                   ),
                 ),
+                // Free accounts only; collapses to nothing for Premium.
+                _enter(.60, 1,
+                    HomePremiumCard(padding: gutter.copyWith(top: 16))),
               ],
             ),
           ),

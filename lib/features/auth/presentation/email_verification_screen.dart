@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/network/api_exception.dart';
@@ -31,6 +32,9 @@ class EmailVerificationScreen extends ConsumerStatefulWidget {
   const EmailVerificationScreen({super.key, required this.email});
 
   static const resendMorphKey = ValueKey('otp-resend-morph');
+  static const otpBoxesKey = ValueKey('otp-boxes-row');
+
+  static ValueKey<String> otpBoxKey(int index) => ValueKey('otp-box-$index');
 
   static ValueKey<String> errorShakeKey(int trigger) =>
       ValueKey('otp-error-shake-$trigger');
@@ -45,7 +49,10 @@ class EmailVerificationScreen extends ConsumerStatefulWidget {
 class _EmailVerificationScreenState
     extends ConsumerState<EmailVerificationScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _codeFieldKey = GlobalKey<FormFieldState<String>>();
   final _codeController = TextEditingController();
+  final _codeFocusNode = FocusNode(debugLabel: 'OtpCodeInput');
+  final _codeErrorNotifier = ValueNotifier<String?>(null);
   bool _leaving = false;
 
   bool _isLoading = false;
@@ -67,7 +74,27 @@ class _EmailVerificationScreenState
   void dispose() {
     _cooldownTimer?.cancel();
     _codeController.dispose();
+    _codeFocusNode.dispose();
+    _codeErrorNotifier.dispose();
     super.dispose();
+  }
+
+  void _focusOtpInput() {
+    if (!_codeFocusNode.hasFocus) {
+      _codeFocusNode.requestFocus();
+    }
+  }
+
+  void _syncValidationError(String? error) {
+    if (_codeErrorNotifier.value == error) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _codeErrorNotifier.value = error;
+      });
+    } else {
+      _codeErrorNotifier.value = error;
+    }
   }
 
   void _startCooldown(int seconds) {
@@ -224,8 +251,7 @@ class _EmailVerificationScreenState
                         children: [
                           MotionReveal(
                             order: 0,
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
+                            child: Center(
                               child: AnimatedContainer(
                                 duration: MotionSettings.reduce(context)
                                     ? Duration.zero
@@ -263,7 +289,7 @@ class _EmailVerificationScreenState
                             header: true,
                             child: Text(
                               l10n.authVerifyTitle,
-                              textAlign: TextAlign.start,
+                              textAlign: TextAlign.center,
                               style: AppTypography.of(
                                 context,
                                 AppTypography.largeTitle,
@@ -273,7 +299,7 @@ class _EmailVerificationScreenState
                           const SizedBox(height: AppSpacing.xs),
                           Text(
                             l10n.authVerifyCodeSentTo,
-                            textAlign: TextAlign.start,
+                            textAlign: TextAlign.center,
                             style: AppTypography.of(
                               context,
                               AppTypography.bodyLg,
@@ -281,13 +307,11 @@ class _EmailVerificationScreenState
                             ),
                           ),
                           const SizedBox(height: 4),
-                          // The address reads left to right in both
-                          // languages but sits on the start side.
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
+                          Center(
                             child: Text(
                               email,
                               textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
@@ -303,76 +327,44 @@ class _EmailVerificationScreenState
                               children: [
                                 Text(
                                   l10n.authVerificationCodeLabel,
-                                  textAlign: TextAlign.start,
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
                                     color: context.sirati.textSecondary,
                                   ),
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 12),
                                 _OtpErrorShake(
                                   trigger: _errorShakeTrigger,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      ValueListenableBuilder<TextEditingValue>(
-                                        valueListenable: _codeController,
-                                        builder: (context, value, _) =>
-                                            _OtpProgressDots(
-                                          filledCount:
-                                              value.text.trim().length,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      AppTextFormField(
-                                        controller: _codeController,
-                                        autovalidateMode: _submitted
-                                            ? AutovalidateMode.onUserInteraction
-                                            : AutovalidateMode.disabled,
-                                        keyboardType: TextInputType.number,
-                                        textDirection: TextDirection.ltr,
-                                        textAlign: TextAlign.center,
-                                        textInputAction: TextInputAction.done,
-                                        onFieldSubmitted: (_) =>
-                                            unawaited(_verify()),
-                                        // Submit as soon as the full code is in (typed,
-                                        // pasted, or autofilled).
-                                        onChanged: (value) {
-                                          final length = value.trim().length;
-                                          if (length > _previousCodeLength &&
-                                              !MotionSettings.reduce(context)) {
-                                            unawaited(
-                                              HapticFeedback.selectionClick(),
-                                            );
-                                          }
-                                          _previousCodeLength = length;
-                                          if (length == 6) {
-                                            unawaited(_verify());
-                                          }
-                                        },
-                                        maxLength: 6,
-                                        hintText: '••••••',
-                                        autofillHints: const [
-                                          AutofillHints.oneTimeCode
-                                        ],
-                                        // Accepts codes typed on Arabic keyboards (٠-٩), unlike digitsOnly.
-                                        inputFormatters: const [
-                                          LatinDigitsInputFormatter(
-                                              maxLength: 6)
-                                        ],
-                                        prefixIcon:
-                                            const Icon(Icons.pin_outlined),
-                                        validator: (value) {
-                                          final code = value?.trim() ?? '';
-                                          if (code.length != 6) {
-                                            return l10n.authCodeRequired;
-                                          }
-                                          return null;
-                                        },
-                                      ),
-                                    ],
+                                  child: _OtpCodeInput(
+                                    fieldKey: _codeFieldKey,
+                                    controller: _codeController,
+                                    focusNode: _codeFocusNode,
+                                    errorNotifier: _codeErrorNotifier,
+                                    submitted: _submitted,
+                                    label: l10n.authVerificationCodeLabel,
+                                    requiredMessage: l10n.authCodeRequired,
+                                    onTapFocus: _focusOtpInput,
+                                    onChanged: (value) {
+                                      final length = value.trim().length;
+                                      if (_codeErrorNotifier.value != null &&
+                                          length == 6) {
+                                        _codeFieldKey.currentState?.validate();
+                                      }
+                                      if (length > _previousCodeLength &&
+                                          !MotionSettings.reduce(context)) {
+                                        unawaited(
+                                          HapticFeedback.selectionClick(),
+                                        );
+                                      }
+                                      _previousCodeLength = length;
+                                      if (length == 6) {
+                                        unawaited(_verify());
+                                      }
+                                    },
+                                    onSubmitted: () => unawaited(_verify()),
+                                    onSyncError: _syncValidationError,
                                   ),
                                 ),
                               ],
@@ -451,52 +443,247 @@ class _EmailVerificationScreenState
   }
 }
 
-/// 6-dot progress indicator tied to the OTP input length.
-class _OtpProgressDots extends StatelessWidget {
-  const _OtpProgressDots({required this.filledCount});
+/// Backed 6-box OTP input combining a real [TextFormField] (for native
+/// autofill, paste, Arabic-digit normalization, and form validation) with the
+/// 6 visual iOS 26 boxes and [AppFieldError].
+class _OtpCodeInput extends StatelessWidget {
+  const _OtpCodeInput({
+    required this.fieldKey,
+    required this.controller,
+    required this.focusNode,
+    required this.errorNotifier,
+    required this.submitted,
+    required this.label,
+    required this.requiredMessage,
+    required this.onTapFocus,
+    required this.onChanged,
+    required this.onSubmitted,
+    required this.onSyncError,
+  });
 
-  static const keyIndicator = ValueKey('otp-progress-dots');
-  final int filledCount;
+  final GlobalKey<FormFieldState<String>> fieldKey;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueNotifier<String?> errorNotifier;
+  final bool submitted;
+  final String label;
+  final String requiredMessage;
+  final VoidCallback onTapFocus;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onSubmitted;
+  final ValueChanged<String?> onSyncError;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<String?>(
+      valueListenable: errorNotifier,
+      builder: (context, errorText, _) {
+        final hasError = errorText != null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTapFocus,
+              child: Semantics(
+                label: label,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    ListenableBuilder(
+                      listenable: Listenable.merge([controller, focusNode]),
+                      builder: (context, _) => _OtpCodeBoxes(
+                        code: controller.text.trim(),
+                        hasFocus: focusNode.hasFocus,
+                        hasError: hasError,
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: ClipRect(
+                        child: Opacity(
+                          opacity: 0,
+                          child: TextFormField(
+                            key: fieldKey,
+                            controller: controller,
+                            focusNode: focusNode,
+                            autovalidateMode: submitted
+                                ? AutovalidateMode.onUserInteraction
+                                : AutovalidateMode.disabled,
+                            keyboardType: TextInputType.number,
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.center,
+                            textInputAction: TextInputAction.done,
+                            maxLength: 6,
+                            showCursor: false,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 1.0,
+                              color: Colors.transparent, // ignore: hardcoded_color -- transparent backing input inside 6-box Stack
+                            ),
+                            autofillHints: const [AutofillHints.oneTimeCode],
+                            // Accepts codes typed on Arabic keyboards (٠-٩), unlike digitsOnly.
+                            inputFormatters: const [
+                              LatinDigitsInputFormatter(maxLength: 6),
+                            ],
+                            decoration: const InputDecoration(
+                              isCollapsed: true,
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              errorBorder: InputBorder.none,
+                              focusedErrorBorder: InputBorder.none,
+                              disabledBorder: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                              counterText: '',
+                              errorStyle: TextStyle(
+                                fontSize: 0,
+                                height: 0.01,
+                                color: Colors.transparent, // ignore: hardcoded_color -- hidden backing error; rendered via AppFieldError
+                              ),
+                            ),
+                            onFieldSubmitted: (_) => onSubmitted(),
+                            onChanged: onChanged,
+                            validator: (value) {
+                              final code = value?.trim() ?? '';
+                              final error =
+                                  code.length != 6 ? requiredMessage : null;
+                              onSyncError(error);
+                              return error;
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (errorText != null) AppFieldError(message: errorText),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 6-box iOS 26 OTP input visual layer, always left-to-right.
+class _OtpCodeBoxes extends StatelessWidget {
+  const _OtpCodeBoxes({
+    required this.code,
+    required this.hasFocus,
+    required this.hasError,
+  });
+
+  final String code;
+  final bool hasFocus;
+  final bool hasError;
 
   @override
   Widget build(BuildContext context) {
     final c = context.sirati;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final reduce = MotionSettings.reduce(context);
     final duration = reduce ? Duration.zero : MotionDurations.fast;
-    final count = filledCount.clamp(0, 6);
+    final boxFill = isDark ? c.surfaceLow : c.cardFill;
+    final count = code.length.clamp(0, 6);
+    final activeIndex = count < 6 ? count : 5;
 
     return ExcludeSemantics(
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Row(
-          key: keyIndicator,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(6, (i) {
-            final filled = i < count;
-            final active = i == count && count < 6;
-            return AnimatedScale(
-              scale: reduce ? 1.0 : (filled ? 1.0 : (active ? 0.96 : 0.85)),
-              duration: duration,
-              curve: MotionCurves.pop,
-              child: AnimatedContainer(
-                duration: duration,
-                curve: MotionCurves.state,
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                width: filled ? 12 : (active ? 10 : 8),
-                height: 8,
-                decoration: BoxDecoration(
-                  color: filled
-                      ? c.primary
-                      : (active ? c.primaryLight : c.borderStrong),
-                  borderRadius: BorderRadius.circular(999),
-                  border: active
-                      ? Border.all(color: c.primaryInk, width: 1.2)
-                      : null,
+          key: EmailVerificationScreen.otpBoxesKey,
+          children: [
+            for (var i = 0; i < 6; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: _OtpDigitBox(
+                  key: EmailVerificationScreen.otpBoxKey(i),
+                  digit: i < count ? code[i] : null,
+                  active: hasFocus && i == activeIndex,
+                  hasError: hasError,
+                  fill: boxFill,
+                  duration: duration,
+                  reduce: reduce,
                 ),
               ),
-            );
-          }),
+            ],
+          ],
         ),
+      ),
+    );
+  }
+}
+
+class _OtpDigitBox extends StatelessWidget {
+  const _OtpDigitBox({
+    super.key,
+    required this.digit,
+    required this.active,
+    required this.hasError,
+    required this.fill,
+    required this.duration,
+    required this.reduce,
+  });
+
+  final String? digit;
+  final bool active;
+  final bool hasError;
+  final Color fill;
+  final Duration duration;
+  final bool reduce;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final Border? ringBorder;
+    if (hasError) {
+      ringBorder = Border.all(color: c.error, width: 2.0);
+    } else if (active) {
+      ringBorder = Border.all(color: c.primaryInk, width: 2.0);
+    } else {
+      ringBorder = null;
+    }
+
+    return AnimatedScale(
+      scale: reduce ? 1.0 : (digit != null || active ? 1.0 : 0.96),
+      duration: duration,
+      curve: MotionCurves.pop,
+      child: AnimatedContainer(
+        duration: duration,
+        curve: MotionCurves.state,
+        height: 56,
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(16),
+          border: ringBorder,
+        ),
+        alignment: Alignment.center,
+        child: digit != null
+            ? FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  digit!,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                    color: c.textPrimary,
+                  ),
+                ),
+              )
+            : active
+                ? Container(
+                    width: 2,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: c.primaryInk,
+                      borderRadius: BorderRadius.circular(1),
+                    ),
+                  )
+                : null,
       ),
     );
   }

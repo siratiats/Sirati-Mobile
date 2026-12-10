@@ -27,6 +27,7 @@ import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_list_tile.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/app_dialog.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
@@ -171,27 +172,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _logout() async {
     if (_loggingOut) return;
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showSiratiDialog<bool>(
+    final confirmed = await showSiratiSheetDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.logOutConfirmTitle, textAlign: TextAlign.center),
-        content: Text(l10n.logOutConfirmBody, textAlign: TextAlign.center),
-        actionsAlignment: MainAxisAlignment.spaceEvenly,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            // Same destructive ink as the sign-out row (AA when pressed).
-            style: TextButton.styleFrom(
-              foregroundColor: context.sirati.onErrorContainer,
-            ),
-            child: Text(l10n.logOut),
-          ),
-        ],
-      ),
+      title: l10n.logOutConfirmTitle,
+      body: l10n.logOutConfirmBody,
+      actions: [
+        SiratiDialogAction(
+          label: l10n.cancel,
+          value: false,
+          tone: SiratiDialogActionTone.neutral,
+        ),
+        SiratiDialogAction(
+          label: l10n.logOut,
+          value: true,
+          tone: SiratiDialogActionTone.destructive,
+        ),
+      ],
     );
     if (confirmed != true || !mounted) return;
 
@@ -275,11 +271,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           user?.subscriptionStatus ?? const SubscriptionStatus.free();
       final premium = subscription.isPremium;
       final c = context.sirati;
-      final reduce = MotionSettings.reduce(context);
       // Switch rows line up with AppListTile rows inside a section.
       Widget switchRow({
         Key? key,
         required IconData icon,
+        AppIconBadgeTone badgeTone = AppIconBadgeTone.teal,
         Widget? secondary,
         required String title,
         String? subtitle,
@@ -293,7 +289,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             horizontalTitleGap: AppListTileMetrics.gap,
             minLeadingWidth: AppListTileMetrics.groupedIcon,
-            secondary: secondary ?? AppListIcon(icon),
+            secondary: secondary ??
+                AppIconBadge(
+                  icon: icon,
+                  tone: badgeTone,
+                  size: AppListTileMetrics.groupedIcon,
+                ),
             title: Text(title),
             subtitle: subtitle == null ? null : Text(subtitle),
             value: value,
@@ -301,20 +302,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
       final subscriptionTile = AppListTile(
         key: SettingsScreen.subscriptionKey,
-        leading: Container(
-          width: AppListTileMetrics.groupedIcon,
-          height: AppListTileMetrics.groupedIcon,
-          decoration: BoxDecoration(
-            color: premium ? c.amberLight : c.primaryLight,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: LivelyIcon(
-            Icons.workspace_premium_rounded,
-            color: premium ? c.onWarningContainer : c.primaryInk,
-            size: 18,
-            life: premium ? IconLife.twinkle : IconLife.none,
-            plays: premium ? 2 : 0,
-          ),
+        leading: AppIconBadge(
+          icon: Icons.workspace_premium_rounded,
+          tone: premium ? AppIconBadgeTone.amber : AppIconBadgeTone.teal,
+          size: AppListTileMetrics.groupedIcon,
         ),
         title: premium ? l10n.premiumGateAppBar : l10n.subscriptionFreePlan,
         subtitle: _subscriptionSubtitle(subscription),
@@ -362,7 +353,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         null)
                   AppListTile(
                     key: SettingsScreen.manageSubscriptionKey,
-                    leadingIcon: Icons.manage_accounts_outlined,
+                    leading: const AppIconBadge(
+                      icon: Icons.manage_accounts_outlined,
+                      tone: AppIconBadgeTone.blue,
+                      size: AppListTileMetrics.groupedIcon,
+                    ),
                     title: l10n.subscriptionManage,
                     subtitle: l10n.subscriptionManageHint,
                     onTap: () => unawaited(_manageSubscription()),
@@ -377,7 +372,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               header: l10n.accountSection,
               children: [
                 AppListTile(
-                  leadingIcon: Icons.person_outline_rounded,
+                  leading: const AppIconBadge(
+                    icon: Icons.person_outline_rounded,
+                    tone: AppIconBadgeTone.blue,
+                    size: AppListTileMetrics.groupedIcon,
+                  ),
                   title: l10n.editProfile,
                   onTap: () => unawaited(_editProfile()),
                 ),
@@ -385,7 +384,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 // change; "Forgot password" on the login screen can set one.
                 if (user?.hasPassword ?? true)
                   AppListTile(
-                    leadingIcon: Icons.lock_outline_rounded,
+                    leading: const AppIconBadge(
+                      icon: Icons.lock_outline_rounded,
+                      tone: AppIconBadgeTone.purple,
+                      size: AppListTileMetrics.groupedIcon,
+                    ),
                     title: l10n.changePassword,
                     onTap: () => _push(const ChangePasswordScreen()),
                   ),
@@ -399,7 +402,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               header: l10n.preferencesSection,
               children: [
                 AppListTile(
-                  leadingIcon: Icons.language_rounded,
+                  leading: const AppIconBadge(
+                    icon: Icons.language_rounded,
+                    tone: AppIconBadgeTone.teal,
+                    size: AppListTileMetrics.groupedIcon,
+                  ),
                   title: l10n.language,
                   subtitle: currentLanguageName(),
                   onTap: () => unawaited(showLanguagePicker(context)),
@@ -410,14 +417,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       AppListTile(
-                        leading: Container(
-                          width: AppListTileMetrics.groupedIcon,
-                          height: AppListTileMetrics.groupedIcon,
-                          decoration: BoxDecoration(
-                            color: c.primaryLight,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: MotionMorph(
+                        leading: AppIconBadge(
+                          icon: Icons.brightness_auto_rounded,
+                          tone: AppIconBadgeTone.purple,
+                          size: AppListTileMetrics.groupedIcon,
+                          glyph: MotionMorph(
                             morphKey: mode,
                             child: Icon(
                               switch (mode) {
@@ -426,7 +430,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ThemeMode.system =>
                                   Icons.brightness_auto_rounded,
                               },
-                              color: c.primaryInk,
+                              color: c.onPrimary,
                               size: 18,
                             ),
                           ),
@@ -459,6 +463,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 switchRow(
                   icon: Icons.notifications_none_rounded,
+                  badgeTone: AppIconBadgeTone.red,
                   title: l10n.pushNotifications,
                   value: notifications.value ?? true,
                   // Wait for the persisted value before accepting changes.
@@ -473,21 +478,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   builder: (context, on, _) => switchRow(
                     key: SettingsScreen.decorativeMotionKey,
                     icon: Icons.auto_awesome_outlined,
-                    secondary: AnimatedContainer(
-                      duration: reduce ? Duration.zero : MotionDurations.medium,
-                      curve: MotionCurves.expoOut,
-                      width: AppListTileMetrics.groupedIcon,
-                      height: AppListTileMetrics.groupedIcon,
-                      decoration: BoxDecoration(
-                        color: on ? c.primaryLight : c.surfaceLow,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: LivelyIcon(
+                    badgeTone: AppIconBadgeTone.orange,
+                    secondary: AppIconBadge(
+                      icon: on
+                          ? Icons.auto_awesome_rounded
+                          : Icons.auto_awesome_outlined,
+                      tone: AppIconBadgeTone.orange,
+                      size: AppListTileMetrics.groupedIcon,
+                      glyph: LivelyIcon(
                         on
                             ? Icons.auto_awesome_rounded
                             : Icons.auto_awesome_outlined,
                         key: SettingsScreen.decorativeMotionPreviewKey,
-                        color: on ? c.primaryInk : c.textSecondary,
+                        color: c.onPrimary,
                         size: 18,
                         life: on ? IconLife.twinkle : IconLife.none,
                         plays: on ? 2 : 0,
@@ -498,7 +501,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: l10n.settingsDecorativeMotionHint,
                     value: on,
                     onChanged: (value) {
-                      if (!reduce) {
+                      if (!MotionSettings.reduce(context)) {
                         unawaited(HapticFeedback.selectionClick());
                       }
                       unawaited(AmbientMotion.setEnabled(value));
@@ -515,18 +518,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               header: l10n.aboutSection,
               children: [
                 AppListTile(
-                  leadingIcon: Icons.privacy_tip_outlined,
+                  leading: const AppIconBadge(
+                    icon: Icons.privacy_tip_outlined,
+                    tone: AppIconBadgeTone.green,
+                    size: AppListTileMetrics.groupedIcon,
+                  ),
                   title: l10n.privacyPolicy,
                   onTap: () => _push(const PrivacyPolicyScreen()),
                 ),
                 AppListTile(
-                  leadingIcon: Icons.mail_outline_rounded,
+                  leading: const AppIconBadge(
+                    icon: Icons.mail_outline_rounded,
+                    tone: AppIconBadgeTone.blue,
+                    size: AppListTileMetrics.groupedIcon,
+                  ),
                   title: l10n.contactUs,
                   subtitle: ApiConfig.supportEmail,
                   onTap: () => unawaited(_contactUs()),
                 ),
                 AppListTile(
-                  leadingIcon: Icons.info_outline_rounded,
+                  leading: const AppIconBadge(
+                    icon: Icons.info_outline_rounded,
+                    tone: AppIconBadgeTone.neutral,
+                    size: AppListTileMetrics.groupedIcon,
+                  ),
                   title: l10n.appVersion,
                   subtitle: ApiConfig.appVersion,
                   showChevron: false,
@@ -544,18 +559,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               header: l10n.dangerZone,
               children: [
                 AppListTile(
-                  leadingIcon: Icons.logout_rounded,
-                  leadingBackground: c.errorLight,
-                  leadingIconColor: c.onErrorContainer,
+                  leading: const AppIconBadge(
+                    icon: Icons.logout_rounded,
+                    tone: AppIconBadgeTone.red,
+                    size: AppListTileMetrics.groupedIcon,
+                  ),
                   title: l10n.logOut,
                   titleColor: c.onErrorContainer,
                   showChevron: false,
                   onTap: _loggingOut ? null : () => unawaited(_logout()),
                 ),
                 AppListTile(
-                  leadingIcon: Icons.delete_forever_rounded,
-                  leadingBackground: c.errorLight,
-                  leadingIconColor: c.onErrorContainer,
+                  leading: const AppIconBadge(
+                    icon: Icons.delete_forever_rounded,
+                    tone: AppIconBadgeTone.red,
+                    size: AppListTileMetrics.groupedIcon,
+                  ),
                   title: l10n.deleteAccount,
                   titleColor: c.onErrorContainer,
                   onTap: () => _push(const DeleteAccountScreen()),

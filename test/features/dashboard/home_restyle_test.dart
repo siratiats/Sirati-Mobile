@@ -6,16 +6,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_tab.dart';
+import 'package:sirati/features/dashboard/presentation/home/dashboard_jobs_section.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_career_readiness_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_glass_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_large_title.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_latest_cv_section.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_premium_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_pressable_card.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_service_tile.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_start_card.dart';
+import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
 
 import '../../support/contrast_probe.dart';
-import 'cv_analysis_home_acceptance_test.dart' show app, cv, verticalScroll;
+import 'cv_analysis_home_acceptance_test.dart'
+    show Content, app, cv, verticalScroll;
 
 void main() {
   setUp(() {
@@ -211,4 +219,166 @@ void main() {
       });
     }
   });
+
+  group('iOS 26 Home layout & grouped jobs', () {
+    for (final arabic in [false, true]) {
+      for (final dark in [false, true]) {
+        testWidgets(
+            'floating glass pill, peeking start carousel, squircle tiles, '
+            'grouped jobs card, and no readiness card (ar=$arabic dark=$dark)',
+            (tester) async {
+          tester.view.physicalSize = const Size(390, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          final jobsContent = _JobsContent();
+          await tester.pumpWidget(app(
+            Scaffold(body: DashboardHomeTab(onNavigate: (_) {})),
+            arabic: arabic,
+            dark: dark,
+            scale: 1,
+            latest: cv(84, id: 71),
+            content: jobsContent,
+          ));
+          await tester.pumpAndSettle();
+
+          // 1. Header pill is a floating GlassSurface capsule.
+          final pillGlass = tester
+              .widget<GlassSurface>(find.byKey(DashboardHomeHeader.pillKey));
+          expect(pillGlass.variant, GlassVariant.floating);
+          expect(pillGlass.borderRadius, AppRadius.capsuleAll);
+          expect(pillGlass.elevated, isTrue);
+          expect(pillGlass.showBorder, isTrue);
+
+          // 2. HomeCareerReadinessCard is removed from Home.
+          expect(find.byType(HomeCareerReadinessCard), findsNothing);
+
+          // 3. Peeking horizontal start carousel.
+          final starts = find.byType(HomeStartCard);
+          expect(starts, findsNWidgets(2));
+          final createRect = tester.getRect(starts.first);
+          final atsRect = tester.getRect(starts.last);
+          expect(createRect.top, atsRect.top);
+          expect(createRect.height, atsRect.height);
+          if (arabic) {
+            expect(atsRect.right, lessThanOrEqualTo(createRect.left));
+            expect(atsRect.right, greaterThan(0));
+          } else {
+            expect(atsRect.left, greaterThanOrEqualTo(createRect.right));
+            expect(atsRect.left, lessThan(390));
+          }
+
+          // 4. Two service tiles with AppIconBadge squircles (44x44).
+          expect(find.byType(HomeServiceTile), findsNWidgets(2));
+          final badges = tester
+              .widgetList<AppIconBadge>(find.descendant(
+                of: find.byType(HomeServiceTile),
+                matching: find.byType(AppIconBadge),
+              ))
+              .toList();
+          expect(badges.length, 2);
+          expect(badges.first.tone, AppIconBadgeTone.orange);
+          expect(badges.last.tone, AppIconBadgeTone.neutral);
+          expect(badges.every((b) => b.size == 44 && b.radius == 12), isTrue);
+
+          // 5. Grouped jobs card sits above Latest CV, with Divider(indent: 68)
+          // and apply-method chips.
+          await tester.scrollUntilVisible(
+            find.byType(HomeLatestCvSection),
+            300,
+            scrollable: verticalScroll(),
+          );
+          await tester.pumpAndSettle();
+
+          final jobsTop = tester.getRect(find.byType(DashboardJobsSection)).top;
+          final latestTop =
+              tester.getRect(find.byType(HomeLatestCvSection)).top;
+          expect(jobsTop, lessThan(latestTop));
+
+          expect(find.byKey(DashboardJobsSection.cardKey), findsOneWidget);
+          expect(find.byType(HomeJobRow), findsNWidgets(3));
+          final dividers = tester
+              .widgetList<Divider>(find.descendant(
+                of: find.byKey(DashboardJobsSection.cardKey),
+                matching: find.byType(Divider),
+              ))
+              .toList();
+          expect(dividers.length, 2);
+          expect(dividers.every((d) => d.indent == 68), isTrue);
+
+          final l = AppLocalizations.of(
+            tester.element(find.byType(DashboardHomeTab)),
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(DashboardJobsSection.cardKey),
+              matching: find.text(l.jobsApplyMethodLink),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(DashboardJobsSection.cardKey),
+              matching: find.text(l.jobsApplyMethodEmail),
+            ),
+            findsOneWidget,
+          );
+
+          expectAllTextAa('ios26 home ar=$arabic dark=$dark');
+          expectAllIconsAa('ios26 home icons ar=$arabic dark=$dark');
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+}
+
+class _JobsContent extends Content {
+  @override
+  Future<Map<String, dynamic>> jobNews(
+    bool english, {
+    String? category,
+    String? preset,
+    String? city,
+    String? region,
+    int? jobTitleId,
+    bool? isRemote,
+    bool? isVerified,
+    String? sourceType,
+    String? employmentType,
+    String? query,
+    bool force = false,
+  }) async =>
+      {
+        'items': [
+          {
+            'id': 601,
+            'language': 'en',
+            'title': 'Senior Flutter Engineer',
+            'company': 'Elm',
+            'location': 'Riyadh',
+            'apply_method': 'url',
+            'apply_url': 'https://careers.elm.sa/jobs/601',
+            'published_label': '2h ago',
+          },
+          {
+            'id': 602,
+            'language': 'ar',
+            'title': 'محلل بيانات Data Analyst',
+            'company': 'سدايا SDAIA',
+            'location': 'الرياض',
+            'apply_method': 'email',
+            'apply_email': 'jobs@sdaia.gov.sa',
+            'published_label': 'اليوم',
+          },
+          {
+            'id': 603,
+            'language': 'en',
+            'title': 'Product Manager',
+            'company': 'Tamara',
+            'location': 'Jeddah',
+            'published_label': 'Yesterday',
+          },
+        ],
+      };
 }

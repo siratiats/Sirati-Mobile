@@ -16,12 +16,12 @@ import 'package:sirati/features/cv_builder/presentation/cv_generator_screen.dart
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_tab.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_jobs_section.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_career_readiness_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_large_title.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_latest_cv_section.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_pressable_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_service_tile.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_start_card.dart';
-import 'package:sirati/features/jobs/presentation/widgets/job_news_card.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/cv_analysis.dart';
 import 'package:sirati/shared/models/generated_cv.dart';
@@ -859,10 +859,14 @@ void additionalTests() {
           );
 
           // Latest CV: the newest by update time, with its edit time.
+          expect(
+            find.byType(HomeCareerReadinessCard),
+            findsNothing,
+          );
           final section = find.byType(HomeLatestCvSection);
           final check = find.byKey(HomeLatestCvSection.checkKey);
           await tester.scrollUntilVisible(
-            check,
+            find.text(l.homeHonesty),
             300,
             scrollable: verticalScroll(),
           );
@@ -979,15 +983,22 @@ void additionalTests() {
           Navigator.of(tester.element(find.byType(CvAnalysisScreen))).pop();
           await tester.pumpAndSettle();
 
-          // Start cards: create first, then the ATS check.
+          // Start cards: horizontal peeking carousel — create first, then ATS.
           await tester.drag(verticalScroll(), const Offset(0, 4000));
           await tester.pumpAndSettle();
           final starts = find.byType(HomeStartCard);
           expect(starts, findsNWidgets(2));
-          expect(
-            tester.getRect(starts.last).top,
-            greaterThanOrEqualTo(tester.getRect(starts.first).bottom),
-          );
+          final firstRect = tester.getRect(starts.first);
+          final lastRect = tester.getRect(starts.last);
+          expect(lastRect.top, firstRect.top);
+          expect(lastRect.height, firstRect.height);
+          if (arabic) {
+            expect(lastRect.right, lessThanOrEqualTo(firstRect.left));
+            expect(firstRect.left, greaterThan(0));
+          } else {
+            expect(lastRect.left, greaterThanOrEqualTo(firstRect.right));
+            expect(firstRect.right, lessThan(390));
+          }
           await tester.tap(find.byKey(const ValueKey('home-start-create')));
           await tester.pumpAndSettle();
           expect(find.text('CV builder destination'), findsOneWidget);
@@ -996,27 +1007,26 @@ void additionalTests() {
           ).pop();
           await tester.pumpAndSettle();
 
-          // Latest jobs: the feed's first jobs, compact, never more than the limit.
+          // Latest jobs: the feed's first jobs inside one grouped card, never more than the limit.
           await tester.scrollUntilVisible(
             find.byType(DashboardJobsSection),
             300,
             scrollable: verticalScroll(),
           );
           await tester.pumpAndSettle();
+          expect(find.byKey(DashboardJobsSection.cardKey), findsOneWidget);
           expect(
             find.descendant(
               of: find.byType(DashboardJobsSection),
-              matching: find.byType(JobNewsCard),
+              matching: find.byType(HomeJobRow),
             ),
             findsNWidgets(DashboardJobsSection.limit),
           );
-          final cards =
-              tester.widgetList<JobNewsCard>(find.byType(JobNewsCard));
+          final rows = tester.widgetList<HomeJobRow>(find.byType(HomeJobRow));
           expect(
-            cards.map((card) => card.item.title),
+            rows.map((row) => row.item.title),
             homeJobTitles.take(DashboardJobsSection.limit),
           );
-          expect(cards.every((card) => card.compact), isTrue);
           await checkScroll(tester, 'populated home $arabic $dark');
           expect(tester.takeException(), isNull);
         },
@@ -1076,6 +1086,7 @@ void additionalTests() {
           -300,
           scrollable: verticalScroll(),
         );
+        await tester.ensureVisible(atsStart);
         await tester.pumpAndSettle();
         await tester.tap(atsStart);
         await tester.pumpAndSettle();

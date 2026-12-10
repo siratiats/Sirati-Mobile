@@ -15,6 +15,7 @@ import 'package:sirati/shared/services/auth_api_service.dart';
 import 'package:sirati/shared/services/auth_api_service_provider.dart';
 import 'package:sirati/shared/services/local_session_cleanup.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/form_fields.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/submit_button.dart';
 
@@ -236,10 +237,11 @@ void main() {
     await tester.pumpWidget(_app(_FakeAuth()));
     await tester.pumpAndSettle();
 
-    final dotsRow = find.byKey(const ValueKey('otp-progress-dots'));
+    final boxesRow = find.byKey(EmailVerificationScreen.otpBoxesKey);
+    expect(boxesRow, findsOneWidget);
     final scales = tester
         .widgetList<AnimatedScale>(
-          find.descendant(of: dotsRow, matching: find.byType(AnimatedScale)),
+          find.descendant(of: boxesRow, matching: find.byType(AnimatedScale)),
         )
         .toList();
     expect(scales, hasLength(6));
@@ -261,13 +263,13 @@ void main() {
     await tester.pump();
     expect(haptics, hasLength(2));
 
-    // Reduced motion: no entry haptic and dots snap at scale 1.0.
+    // Reduced motion: no entry haptic and boxes snap at scale 1.0.
     haptics.clear();
     await tester.pumpWidget(_app(_FakeAuth(), disableAnimations: true));
     await tester.pump();
     final reducedScales = tester
         .widgetList<AnimatedScale>(
-          find.descendant(of: dotsRow, matching: find.byType(AnimatedScale)),
+          find.descendant(of: boxesRow, matching: find.byType(AnimatedScale)),
         )
         .toList();
     expect(reducedScales.every((s) => s.duration == Duration.zero), isTrue);
@@ -276,6 +278,97 @@ void main() {
     await tester.enterText(_codeField(), '45');
     await tester.pump();
     expect(haptics, isEmpty);
+  });
+
+  testWidgets(
+      '6-box OTP input renders digits LTR with autofill hint, focus ring, and AppFieldError validation',
+      (tester) async {
+    for (final lang in ['en', 'ar']) {
+      await tester.pumpWidget(_app(_FakeAuth(), lang: lang));
+      await tester.pumpAndSettle();
+
+      final boxesRow = find.byKey(EmailVerificationScreen.otpBoxesKey);
+      expect(boxesRow, findsOneWidget);
+
+      // Always LTR even in Arabic RTL locale.
+      final dir = tester.widget<Directionality>(
+        find.ancestor(of: boxesRow, matching: find.byType(Directionality)).first,
+      );
+      expect(dir.textDirection, TextDirection.ltr);
+
+      // Backing TextFormField carries oneTimeCode autofill hint.
+      final textField = tester.widget<TextField>(_codeField());
+      expect(textField.autofillHints, contains(AutofillHints.oneTimeCode));
+      expect(textField.keyboardType, TextInputType.number);
+
+      // 6 equal-width boxes of height 56.
+      final widths = <double>[];
+      for (var i = 0; i < 6; i++) {
+        final size = tester.getSize(
+          find.byKey(EmailVerificationScreen.otpBoxKey(i)),
+        );
+        expect(size.height, 56);
+        widths.add(size.width);
+      }
+      for (final w in widths) {
+        expect(w, closeTo(widths.first, 0.5));
+      }
+
+      // Arabic-Indic + mixed digits normalize into the visual boxes and move focus ring.
+      await tester.enterText(_codeField(), '٤٨٢');
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        expect(
+          find.descendant(
+            of: find.byKey(EmailVerificationScreen.otpBoxKey(i)),
+            matching: find.text(['4', '8', '2'][i]),
+          ),
+          findsOneWidget,
+        );
+      }
+      // Active empty box (index 3) shows the primaryInk focus ring + caret.
+      final c = Theme.of(tester.element(boxesRow)).extension<SiratiColors>()!;
+      final box3Decoration = tester
+          .widget<AnimatedContainer>(
+            find.descendant(
+              of: find.byKey(EmailVerificationScreen.otpBoxKey(3)),
+              matching: find.byType(AnimatedContainer),
+            ),
+          )
+          .decoration! as BoxDecoration;
+      expect((box3Decoration.border! as Border).top.color, c.primaryInk);
+
+      // Incomplete Form.validate() renders AppFieldError below the 6 boxes and error ring.
+      final formState = tester.state<FormState>(find.byType(Form));
+      expect(formState.validate(), isFalse);
+      await tester.pumpAndSettle();
+
+      final errorFinder = find.byType(AppFieldError);
+      expect(errorFinder, findsOneWidget);
+      expect(
+        tester.getTopLeft(errorFinder).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(boxesRow).dy),
+      );
+      final box0Decoration = tester
+          .widget<AnimatedContainer>(
+            find.descendant(
+              of: find.byKey(EmailVerificationScreen.otpBoxKey(0)),
+              matching: find.byType(AnimatedContainer),
+            ),
+          )
+          .decoration! as BoxDecoration;
+      expect((box0Decoration.border! as Border).top.color, c.error);
+
+      // Completing 6 digits clears Form validation error.
+      await tester.enterText(_codeField(), '482915');
+      await tester.pumpAndSettle();
+      expect(formState.validate(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppFieldError), findsNothing);
+
+      // Unmount cleanly so cooldown timer stops before next locale iteration.
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets(

@@ -12,6 +12,7 @@ import 'package:sirati/shared/services/mobile_content_service_provider.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/ambient_motion.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 
 import '../../support/app_screens.dart' show loadAppFonts;
 import '../../support/contrast_probe.dart';
@@ -160,10 +161,34 @@ void main() {
         await pump(tester, language: language, dark: dark, unread: 5);
         expectAllTextAa('$variant rest');
         expectAllIconsAa('$variant rest');
+        final restBellGlass = tester.widget<GlassSurface>(
+          find
+              .ancestor(
+                of: find.byKey(MyCvsHeader.bellKey),
+                matching: find.byType(GlassSurface),
+              )
+              .first,
+        );
+        expect(restBellGlass.variant, GlassVariant.floating);
+        expect(restBellGlass.elevated, isTrue);
+        expect(restBellGlass.showBorder, isTrue);
+        expect(restBellGlass.borderRadius, AppRadius.capsuleAll);
 
         await scrollToSlim(tester);
         expectAllTextAa('$variant slim');
         expectAllIconsAa('$variant slim');
+        final slimBellGlass = tester.widget<GlassSurface>(
+          find
+              .ancestor(
+                of: find.byKey(MyCvsSlimHeader.bellKey),
+                matching: find.byType(GlassSurface),
+              )
+              .first,
+        );
+        expect(slimBellGlass.variant, GlassVariant.floating);
+        expect(slimBellGlass.elevated, isTrue);
+        expect(slimBellGlass.showBorder, isTrue);
+        expect(slimBellGlass.borderRadius, AppRadius.capsuleAll);
         // The bar is opaque, so its title is checked against the bar itself.
         final slimTitle =
             find.descendant(of: slim, matching: find.byType(Text)).first;

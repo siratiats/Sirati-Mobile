@@ -12,7 +12,9 @@ import 'package:sirati/shared/widgets/motion.dart';
 class AppFormStyles {
   AppFormStyles._();
 
-  static const radius = 14.0;
+  static const pillRadius = 26.0;
+  static const multilineRadius = 18.0;
+  static const radius = pillRadius;
 
   /// Content padding of a filled field that has a floating label: the label
   /// sits inside the fill, so less vertical padding keeps the field about as
@@ -57,19 +59,27 @@ class AppFormStyles {
     bool arabic = true,
     required Color fill,
   }) {
-    FilledFieldBorder ring(Color color, double width) =>
-        FilledFieldBorder(borderSide: BorderSide(color: color, width: width));
+    FilledFieldBorder ring(Color color, double width) => FilledFieldBorder(
+          borderSide: BorderSide(color: color, width: width),
+          borderRadius: const BorderRadius.all(Radius.circular(pillRadius)),
+        );
 
     return InputDecorationTheme(
       filled: true,
       fillColor: fill,
       hoverColor: c.pressed(fill),
-      border: const FilledFieldBorder(),
-      enabledBorder: const FilledFieldBorder(),
+      border: const FilledFieldBorder(
+        borderRadius: BorderRadius.all(Radius.circular(pillRadius)),
+      ),
+      enabledBorder: const FilledFieldBorder(
+        borderRadius: BorderRadius.all(Radius.circular(pillRadius)),
+      ),
       focusedBorder: ring(c.primaryInk, focusRingWidth),
       errorBorder: ring(c.error, errorRingWidth),
       focusedErrorBorder: ring(c.error, focusRingWidth),
-      disabledBorder: const FilledFieldBorder(),
+      disabledBorder: const FilledFieldBorder(
+        borderRadius: BorderRadius.all(Radius.circular(pillRadius)),
+      ),
       labelStyle: WidgetStateTextStyle.resolveWith((states) {
         final base = AppTypography.bodyMd.resolve(arabic: arabic);
         if (states.contains(WidgetState.error)) {
@@ -108,7 +118,7 @@ class AppFormStyles {
       ),
       prefixIconColor: c.textSecondary,
       suffixIconColor: c.textSecondary,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
     );
   }
 
@@ -877,11 +887,38 @@ class _AppTextFormFieldState extends FormFieldState<String> {
       resolvedSuffix = suffixIcon;
     }
 
+    final isSingleLine = obscureText || maxLines == 1;
+    final fieldRadius = BorderRadius.circular(
+      isSingleLine ? AppFormStyles.pillRadius : AppFormStyles.multilineRadius,
+    );
+    final baseBorder = FilledFieldBorder(borderRadius: fieldRadius);
+    final focusBorder = FilledFieldBorder(
+      borderSide: BorderSide(
+        color: c.primaryInk,
+        width: AppFormStyles.focusRingWidth,
+      ),
+      borderRadius: fieldRadius,
+    );
+    final errorBorder = FilledFieldBorder(
+      borderSide: BorderSide(
+        color: c.error,
+        width: AppFormStyles.errorRingWidth,
+      ),
+      borderRadius: fieldRadius,
+    );
+    final focusedErrorBorder = FilledFieldBorder(
+      borderSide: BorderSide(
+        color: c.error,
+        width: AppFormStyles.focusRingWidth,
+      ),
+      borderRadius: fieldRadius,
+    );
     final successBorder = FilledFieldBorder(
       borderSide: BorderSide(
         color: c.success,
         width: AppFormStyles.errorRingWidth,
       ),
+      borderRadius: fieldRadius,
     );
 
     final hasSubtext =
@@ -903,7 +940,7 @@ class _AppTextFormFieldState extends FormFieldState<String> {
         duration: focusDuration,
         curve: MotionCurves.expoOut,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppFormStyles.radius),
+          borderRadius: fieldRadius,
           boxShadow: showFocusLift
               ? AppShadows.of(c, elevation: 1.5)
               : const <BoxShadow>[],
@@ -982,13 +1019,25 @@ class _AppTextFormFieldState extends FormFieldState<String> {
                       : null,
               filled: filled,
               fillColor: reduce ? targetFill : (animatedFill ?? targetFill),
-              enabledBorder: showSuccess ? successBorder : null,
-              focusedBorder: showSuccess ? successBorder : null,
+              border: baseBorder,
+              enabledBorder: showSuccess ? successBorder : baseBorder,
+              focusedBorder: showSuccess ? successBorder : focusBorder,
+              errorBorder: errorBorder,
+              focusedErrorBorder: focusedErrorBorder,
+              disabledBorder: baseBorder,
               // A filled field's label floats inside the fill, so a labelled
               // field trims its vertical padding to keep the old height.
               contentPadding: contentPadding ??
                   (labelText == null
-                      ? const EdgeInsets.symmetric(horizontal: 14, vertical: 14)
+                      ? (isSingleLine
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 14,
+                            )
+                          : const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 14,
+                            ))
                       : AppFormStyles.labelledPadding),
               // Native errors are associated with the editable semantics node and
               // announced by InputDecorator's live region, including on submit.

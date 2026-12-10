@@ -11,10 +11,15 @@ import 'package:sirati/features/cv_builder/presentation/my_cvs/my_cvs_tools.dart
 import 'package:sirati/features/cv_builder/presentation/my_cvs_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/ats_grade.dart';
+import 'package:sirati/shared/services/cv_api_service.dart';
+import 'package:sirati/shared/services/cv_api_service_provider.dart';
 import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/services/mobile_content_service_provider.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
+
+import '../../support/contrast_probe.dart';
 
 class _Content extends MobileContentService {
   _Content(this.items);
@@ -24,6 +29,15 @@ class _Content extends MobileContentService {
   Future<Map<String, dynamic>> myCvs(bool english,
           {bool force = false}) async =>
       {'title': english ? 'My CVs' : 'سيرتي', 'items': items};
+}
+
+class _DeleteApi extends CvApiService {
+  final deletedIds = <int>[];
+
+  @override
+  Future<void> deleteGeneratedCv(int id) async {
+    deletedIds.add(id);
+  }
 }
 
 Map<String, dynamic> _cv(int id, {int? score, String? title}) => {
@@ -50,6 +64,7 @@ void main() {
     bool dark = false,
     double textScale = 1,
     bool reduceMotion = false,
+    CvApiService? cvApi,
   }) async {
     AppLocale.languageCode.value = language;
     tester.view.physicalSize = const Size(1080, 2400);
@@ -59,6 +74,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         mobileContentServiceProvider.overrideWithValue(_Content(items)),
+        if (cvApi != null) cvApiServiceProvider.overrideWithValue(cvApi),
       ],
       child: MaterialApp(
         theme: dark
@@ -359,4 +375,56 @@ void main() {
       }
     });
   });
+
+  for (final language in ['ar', 'en']) {
+    for (final dark in [false, true]) {
+      final variant = '$language/${dark ? 'dark' : 'light'}';
+
+      testWidgets('$variant: delete opens sheet dialog with AA pill actions',
+          (tester) async {
+        final api = _DeleteApi();
+        final items = [_cv(42, score: 85)];
+        await pump(tester, items, language: language, dark: dark, cvApi: api);
+        final l = AppLocalizations.of(tester.element(find.byType(MyCvsScreen)));
+
+        Future<void> openDeleteDialog() async {
+          final menu = find.byKey(CvDocumentCard.menuKey(42));
+          await tester.ensureVisible(menu);
+          await tester.pumpAndSettle();
+          await tester.tap(menu);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(l.deleteItem).last);
+          await tester.pumpAndSettle();
+        }
+
+        await openDeleteDialog();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(Dialog), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(Dialog),
+            matching: find.byType(GlassSurface),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(l.cvDeleteTitle), findsOneWidget);
+        expect(find.text(l.cvDeleteBody), findsOneWidget);
+        expectAllTextAa('$variant delete dialog');
+
+        // Cancelling keeps the CV and skips deletion.
+        await tester.tap(find.text(l.cancel));
+        await tester.pumpAndSettle();
+        expect(api.deletedIds, isEmpty);
+        expect(find.byKey(CvDocumentCard.cardKey(42)), findsOneWidget);
+
+        // Confirming calls deleteGeneratedCv and removes the card.
+        await openDeleteDialog();
+        items.clear();
+        await tester.tap(find.text(l.deleteItem).last);
+        await tester.pumpAndSettle();
+        expect(api.deletedIds, [42]);
+        expect(find.byKey(CvDocumentCard.cardKey(42)), findsNothing);
+      });
+    }
+  }
 }

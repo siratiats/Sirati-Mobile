@@ -165,3 +165,175 @@ Future<T?> showAppDialog<T>({
     },
   );
 }
+
+enum SiratiDialogActionTone { neutral, primary, destructive }
+
+class SiratiDialogAction<T> {
+  const SiratiDialogAction({
+    required this.label,
+    required this.value,
+    this.tone = SiratiDialogActionTone.neutral,
+  });
+
+  final String label;
+  final T value;
+  final SiratiDialogActionTone tone;
+}
+
+/// Shows an iOS 26 squircle alert dialog with centered copy and soft-filled
+/// stadium-pill action buttons.
+Future<T?> showSiratiSheetDialog<T>({
+  required BuildContext context,
+  required String title,
+  required String body,
+  required List<SiratiDialogAction<T>> actions,
+  bool stackedActions = false,
+  bool barrierDismissible = true,
+}) {
+  return showSiratiDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: (context) {
+      final c = context.sirati;
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final radius = BorderRadius.circular(28);
+      final textScale = MediaQuery.textScalerOf(context).scale(1);
+
+      return Dialog(
+        backgroundColor: c.surface.withValues(alpha: 0),
+        surfaceTintColor: c.surface.withValues(alpha: 0),
+        elevation: 0,
+        shape: ContinuousRectangleBorder(borderRadius: radius),
+        child: Semantics(
+          scopesRoute: true,
+          explicitChildNodes: true,
+          namesRoute: true,
+          label: MaterialLocalizations.of(context).alertDialogLabel,
+          child: GlassSurface(
+            variant: GlassVariant.floating,
+            borderRadius: radius,
+            elevated: true,
+            showBorder: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.lg,
+                AppSpacing.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.of(context, AppTypography.headline),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Text(
+                        body,
+                        textAlign: TextAlign.center,
+                        style: AppTypography.of(
+                          context,
+                          AppTypography.bodyMd,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final useColumn = stackedActions ||
+                          actions.length > 2 ||
+                          textScale >= 1.35 ||
+                          constraints.maxWidth < 220;
+
+                      if (useColumn) {
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < actions.length; i++) ...[
+                              if (i > 0) const SizedBox(height: AppSpacing.xs),
+                              _SheetDialogPillButton<T>(
+                                action: actions[i],
+                                isDark: isDark,
+                              ),
+                            ],
+                          ],
+                        );
+                      }
+
+                      return Row(
+                        children: [
+                          for (var i = 0; i < actions.length; i++) ...[
+                            if (i > 0) const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: _SheetDialogPillButton<T>(
+                                action: actions[i],
+                                isDark: isDark,
+                              ),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _SheetDialogPillButton<T> extends StatelessWidget {
+  const _SheetDialogPillButton({
+    required this.action,
+    required this.isDark,
+  });
+
+  final SiratiDialogAction<T> action;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final (bg, fg) = switch (action.tone) {
+      SiratiDialogActionTone.neutral => (
+          isDark ? c.surfaceContainer : c.cardFill,
+          c.textPrimary,
+        ),
+      SiratiDialogActionTone.primary => (c.primary, c.onPrimary),
+      SiratiDialogActionTone.destructive => (c.errorLight, c.onErrorContainer),
+    };
+
+    return PressScale(
+      child: FilledButton(
+        onPressed: () => Navigator.of(context).pop(action.value),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(AppTouchTarget.min, AppTouchTarget.min),
+          backgroundColor: bg,
+          foregroundColor: fg,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          shape: const StadiumBorder(),
+        ),
+        child: Text(
+          action.label,
+          textAlign: TextAlign.center,
+          style: AppTypography.of(context, AppTypography.labelLg, color: fg),
+        ),
+      ),
+    );
+  }
+}

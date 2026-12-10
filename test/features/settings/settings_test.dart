@@ -210,7 +210,7 @@ void main() {
       await tester.tap(find.text(l10n.logOut));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(Dialog),
         matching: find.text(l10n.logOut),
       ));
       await tester.pumpAndSettle();
@@ -517,22 +517,22 @@ void main() {
         expectAllTextAa('settings $mode $language');
         expectAllIconsAa('settings $mode $language');
 
-        // The sign-out confirmation keeps AA on the themed dialog.
+        // The sign-out confirmation keeps AA on the iOS 26 sheet dialog.
         final l10n = await AppLocalizations.delegate.load(Locale(language));
         await tester.tap(find.text(l10n.logOut));
         await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.byType(Dialog), findsOneWidget);
         expectAllTextAa('sign-out dialog $mode $language');
-        final confirm = tester.widget<TextButton>(find.ancestor(
+        final confirm = tester.widget<FilledButton>(find.ancestor(
           of: find.descendant(
-            of: find.byType(AlertDialog),
+            of: find.byType(Dialog),
             matching: find.text(l10n.logOut),
           ),
-          matching: find.byType(TextButton),
+          matching: find.byType(FilledButton),
         ));
+        final bg = confirm.style!.backgroundColor!.resolve({})!;
         final ink = confirm.style!.foregroundColor!.resolve({})!;
-        expect(AppContrast.ratio(ink, c.pressed(c.groupedCard)),
-            greaterThanOrEqualTo(4.5));
+        expect(AppContrast.ratio(ink, bg), greaterThanOrEqualTo(4.5));
         await tester.tap(find.text(l10n.cancel));
         await tester.pumpAndSettle();
         AppLocale.languageCode.value = 'en';

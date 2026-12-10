@@ -23,8 +23,10 @@ import 'package:sirati/shared/services/cv_api_service_provider.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/app_card.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/app_sheet.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/language_toggle.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
@@ -422,6 +424,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
               _NextStepCard(
                 key: GeneratedCvScreen.atsStepKey,
                 icon: Icons.fact_check_outlined,
+                tone: AppIconBadgeTone.orange,
                 title: l.cvHubCheckAts,
                 body: l.cvHubCheckAtsBody,
                 tag: l.cvHubRecommended,
@@ -432,6 +435,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
             _NextStepCard(
               key: GeneratedCvScreen.jobMatchStepKey,
               icon: Icons.work_outline_rounded,
+              tone: AppIconBadgeTone.blue,
               title: l.cvHubMatchJob,
               body: l.cvHubMatchJobBody,
               onTap: () => Navigator.of(context).pushNamed(
@@ -443,6 +447,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
             _NextStepCard(
               key: GeneratedCvScreen.editStepKey,
               icon: Icons.edit_note_rounded,
+              tone: AppIconBadgeTone.teal,
               title: l.cvHubEdit,
               body: l.cvHubEditBody,
               onTap: () => unawaited(_edit()),
@@ -455,10 +460,22 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
         title: Text(ready ? l.cvHubTitle : l.cvHubAppBar),
         actions: [
           const LanguageToggle(),
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            tooltip: AppLocalizations.of(context).cvGeneratorEditTitle,
-            onPressed: () => unawaited(_edit()),
+          const SizedBox(width: AppSpacing.xs),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+            child: PressScale(
+              child: GlassSurface(
+                borderRadius: AppRadius.capsuleAll,
+                variant: GlassVariant.floating,
+                elevated: false,
+                showBorder: true,
+                child: IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: AppLocalizations.of(context).cvGeneratorEditTitle,
+                  onPressed: () => unawaited(_edit()),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -884,6 +901,7 @@ class _NextStepCard extends StatelessWidget {
   const _NextStepCard({
     super.key,
     required this.icon,
+    required this.tone,
     required this.title,
     required this.body,
     required this.onTap,
@@ -891,6 +909,7 @@ class _NextStepCard extends StatelessWidget {
   });
 
   final IconData icon;
+  final AppIconBadgeTone tone;
   final String title;
   final String body;
   final String? tag;
@@ -906,15 +925,11 @@ class _NextStepCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.primaryLight,
-                borderRadius: AppRadius.mdAll,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xs),
-                child: Icon(icon, size: 22, color: c.primaryInk),
-              ),
+            AppIconBadge(
+              icon: icon,
+              tone: tone,
+              size: 40,
+              radius: 12,
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(

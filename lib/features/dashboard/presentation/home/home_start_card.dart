@@ -6,9 +6,10 @@ import 'package:sirati/shared/widgets/lively_icon.dart';
 
 enum HomeStartTone { create, ats }
 
-/// One of Home's two start cards (approved board): an 80dp drawing on the
-/// card surface, then a coloured band with the action — brand green to create
-/// a CV, deep navy to check one with ATS. The whole card is one target.
+/// One of Home's two start cards in the iOS 26 hero carousel: a compact,
+/// full-bleed coloured card (brand green to create a CV, deep navy to check
+/// one with ATS) with a miniature white card illustration, bold title, body,
+/// and directional chevron. The whole card is one tap target.
 class HomeStartCard extends StatelessWidget {
   /// Peak strength of the white light that sweeps across these cards. The
   /// cards carry white text on the brand and ink surfaces; at this strength
@@ -25,8 +26,6 @@ class HomeStartCard extends StatelessWidget {
     this.inkKey,
   });
 
-  static const illustrationHeight = 80.0;
-
   final HomeStartTone tone;
   final String title;
   final String body;
@@ -42,159 +41,127 @@ class HomeStartCard extends StatelessWidget {
     return HomePressableCard(
       inkKey: inkKey,
       onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: illustrationHeight,
-            child: _StartIllustration(tone: tone),
-          ),
-          Container(
-            color: band,
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 10, 14),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: ink.withValues(alpha: .16),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: LivelyIcon(
-                    tone == HomeStartTone.create
-                        ? Icons.note_add_outlined
-                        : Icons.document_scanner_outlined,
-                    color: ink,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: ink,
-                          fontSize: 16,
-                          height: 1.35,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        body,
-                        style: TextStyle(
-                          color: ink.withValues(alpha: .92),
-                          fontSize: 12.5,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                // Points the way once the intro has played.
-                AmbientMove(
-                  kind: AmbientKind.nudge,
-                  priority: AmbientPriority.nextStep,
-                  delay: const Duration(seconds: 5),
-                  rest: const Duration(seconds: 6),
-                  child: Transform.flip(
-                    flipX: Directionality.of(context) == TextDirection.rtl,
-                    child: LivelyIcon(
-                      Icons.chevron_right_rounded,
+      color: band,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          children: [
+            _MiniCardIllustration(tone: tone, band: band, ink: ink),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
                       color: ink,
+                      fontSize: 17,
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Text(
+                    body,
+                    style: TextStyle(
+                      color: ink.withValues(alpha: .92),
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 8),
+            // Points the way once the intro has played.
+            AmbientMove(
+              kind: AmbientKind.nudge,
+              priority: AmbientPriority.nextStep,
+              delay: const Duration(seconds: 5),
+              rest: const Duration(seconds: 6),
+              child: Transform.flip(
+                flipX: Directionality.of(context) == TextDirection.rtl,
+                child: LivelyIcon(
+                  Icons.chevron_right_rounded,
+                  color: ink,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// The start card's drawing: a CV page with a check (create) or a page in a
-/// scan frame with sparkles (ATS), between short guide lines.
-class _StartIllustration extends StatelessWidget {
-  const _StartIllustration({required this.tone});
+/// Miniature white CV+ / ATS scan card over a soft alpha halo.
+class _MiniCardIllustration extends StatelessWidget {
+  const _MiniCardIllustration({
+    required this.tone,
+    required this.band,
+    required this.ink,
+  });
 
   final HomeStartTone tone;
+  final Color band;
+  final Color ink;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.sirati;
     final create = tone == HomeStartTone.create;
-    Widget guide() => Container(
-          width: 34,
-          height: 2,
-          decoration: BoxDecoration(
-            color: c.borderStrong,
-            borderRadius: BorderRadius.circular(1),
-          ),
-        );
-    Widget sparkle({Duration delay = const Duration(seconds: 3)}) =>
-        AmbientMove(
-          kind: AmbientKind.twinkle,
-          delay: delay,
-          // One source of motion per icon: the ambient twinkle.
-          child: LivelyIcon(
-            Icons.auto_awesome,
-            size: 16,
-            color: c.primaryInk,
-          ),
-        );
-
-    // The little page bobs by itself, slowly.
     return ExcludeSemantics(
       child: AmbientMove(
         kind: AmbientKind.float,
         delay: Duration(seconds: create ? 2 : 3),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            create ? guide() : sparkle(),
-            const SizedBox(width: 10),
-            Container(
-              width: 44,
-              height: 56,
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: c.primaryInk, width: 1.6),
+        child: SizedBox(
+          width: 66,
+          height: 76,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: ink.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const SizedBox(width: 66, height: 76),
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  LivelyIcon(
-                    create
-                        ? Icons.check_box_rounded
-                        : Icons.face_retouching_natural,
-                    size: 18,
-                    color: c.primaryInk,
-                  ),
-                  const SizedBox(height: 4),
-                  for (final w in const [24.0, 18.0])
-                    Container(
-                      width: w,
-                      height: 2.5,
-                      margin: const EdgeInsets.only(top: 3),
-                      decoration: BoxDecoration(
-                        color: c.borderStrong,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+              Container(
+                width: 56,
+                height: 68,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                decoration: BoxDecoration(
+                  color: ink,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    LivelyIcon(
+                      create
+                          ? Icons.note_add_rounded
+                          : Icons.document_scanner_rounded,
+                      color: band,
+                      size: 22,
                     ),
-                ],
+                    const SizedBox(height: 6),
+                    for (final w in const [32.0, 22.0])
+                      Container(
+                        width: w,
+                        height: 3,
+                        margin: const EdgeInsets.only(top: 3),
+                        decoration: BoxDecoration(
+                          color: band.withValues(alpha: .24),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            create ? guide() : sparkle(),
-          ],
+            ],
+          ),
         ),
       ),
     );

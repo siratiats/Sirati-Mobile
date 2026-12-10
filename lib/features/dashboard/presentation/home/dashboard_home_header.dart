@@ -5,6 +5,7 @@ import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/auth_session.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/profile_photo.dart';
@@ -131,13 +132,12 @@ class _Pill extends StatelessWidget {
     final c = context.sirati;
     final l10n = AppLocalizations.of(context);
 
-    return DecoratedBox(
+    return GlassSurface(
       key: DashboardHomeHeader.pillKey,
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: AppRadius.capsuleAll,
-        boxShadow: c.softShadow,
-      ),
+      variant: GlassVariant.floating,
+      borderRadius: AppRadius.capsuleAll,
+      elevated: true,
+      showBorder: true,
       child: Padding(
         padding: const EdgeInsets.all(DashboardHomeHeader._pillPadding),
         child: Row(

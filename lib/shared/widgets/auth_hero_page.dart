@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/auth_form_constraint.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/language_toggle.dart';
 import 'package:sirati/shared/widgets/motion.dart';
@@ -50,6 +51,9 @@ class AuthHeroPage extends StatelessWidget {
   /// Optional Hero tag for [SiratiMark] across Welcome → Login/Register.
   final Object? markHeroTag;
 
+  /// Centers the brand mark, title, and subtitle (used on Welcome).
+  final bool centered;
+
   const AuthHeroPage({
     super.key,
     required this.size,
@@ -64,6 +68,7 @@ class AuthHeroPage extends StatelessWidget {
     this.subtitleKey,
     this.cardKey,
     this.markHeroTag,
+    this.centered = false,
   });
 
   @override
@@ -103,6 +108,7 @@ class AuthHeroPage extends StatelessWidget {
                     markKey: markKey,
                     subtitleKey: subtitleKey,
                     markHeroTag: markHeroTag,
+                    centered: centered,
                   ),
                   SizedBox(
                     height: effective == AuthHeroSize.compact
@@ -135,7 +141,7 @@ class AuthHeroPage extends StatelessWidget {
 }
 
 /// The top row (back, language), the mark, the large title and the
-/// subtitle, all on the start side.
+/// subtitle, aligned to the start or centered when [centered] is true.
 class AuthLargeTitleHeader extends StatelessWidget {
   final AuthHeroSize size;
   final String title;
@@ -145,6 +151,7 @@ class AuthLargeTitleHeader extends StatelessWidget {
   final Key? markKey;
   final Key? subtitleKey;
   final Object? markHeroTag;
+  final bool centered;
 
   const AuthLargeTitleHeader({
     super.key,
@@ -156,6 +163,7 @@ class AuthLargeTitleHeader extends StatelessWidget {
     this.markKey,
     this.subtitleKey,
     this.markHeroTag,
+    this.centered = false,
   });
 
   /// The mark's side for each header size.
@@ -197,13 +205,17 @@ class AuthLargeTitleHeader extends StatelessWidget {
       children: [
         AuthTopBar(onBack: back ? onBack : null, showBack: back),
         SizedBox(height: compact ? AppSpacing.xxs : AppSpacing.md),
-        Align(alignment: AlignmentDirectional.centerStart, child: markWidget),
+        Align(
+          alignment:
+              centered ? Alignment.center : AlignmentDirectional.centerStart,
+          child: markWidget,
+        ),
         SizedBox(height: compact ? AppSpacing.xs : AppSpacing.md),
         Semantics(
           header: true,
           child: Text(
             title,
-            textAlign: TextAlign.start,
+            textAlign: centered ? TextAlign.center : TextAlign.start,
             style: AppTypography.of(
               context,
               compact ? AppTypography.sectionTitle : AppTypography.largeTitle,
@@ -215,7 +227,7 @@ class AuthLargeTitleHeader extends StatelessWidget {
         Text(
           subtitle,
           key: subtitleKey,
-          textAlign: TextAlign.start,
+          textAlign: centered ? TextAlign.center : TextAlign.start,
           style: AppTypography.of(
             context,
             AppTypography.bodyLg,
@@ -228,7 +240,7 @@ class AuthLargeTitleHeader extends StatelessWidget {
 }
 
 /// Back chevron on the start side and the language toggle on the end side,
-/// both on the page's grey fill.
+/// housed in floating Liquid Glass controls.
 class AuthTopBar extends StatelessWidget {
   /// Runs on back; when null and [showBack], pops the route.
   final VoidCallback? onBack;
@@ -245,25 +257,43 @@ class AuthTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.sirati;
-    final fill = PageSurface.fillOf(context);
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xs),
       child: Row(
         children: [
           if (showBack)
-            IconButton(
-              onPressed: onBack ?? () => Navigator.maybePop(context),
-              tooltip: backTooltip ??
-                  MaterialLocalizations.of(context).backButtonTooltip,
-              style: IconButton.styleFrom(backgroundColor: fill),
-              icon: DirectionalIcon(
-                Icons.arrow_back_ios_new_rounded,
-                color: c.textPrimary,
-                size: 18,
+            GlassSurface(
+              borderRadius: AppRadius.capsuleAll,
+              variant: GlassVariant.floating,
+              elevated: true,
+              showBorder: true,
+              child: IconButton(
+                onPressed: onBack ?? () => Navigator.maybePop(context),
+                tooltip: backTooltip ??
+                    MaterialLocalizations.of(context).backButtonTooltip,
+                constraints: const BoxConstraints.tightFor(
+                  width: AppTouchTarget.min,
+                  height: AppTouchTarget.min,
+                ),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.transparent, // ignore: hardcoded_color -- transparent fill inside GlassSurface
+                  shape: const CircleBorder(),
+                ),
+                icon: DirectionalIcon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: c.textPrimary,
+                  size: 18,
+                ),
               ),
             ),
           const Spacer(),
-          LanguageToggle(backgroundColor: fill),
+          GlassSurface(
+            borderRadius: AppRadius.capsuleAll,
+            variant: GlassVariant.floating,
+            elevated: true,
+            showBorder: true,
+            child: const LanguageToggle(),
+          ),
         ],
       ),
     );

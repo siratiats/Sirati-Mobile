@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/auth_hero_page.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/submit_button.dart';
 
@@ -47,6 +48,14 @@ class WelcomeBody extends StatelessWidget {
     Icons.apartment_rounded,
   ];
 
+  static const _pointTones = [
+    AppIconBadgeTone.teal,
+    AppIconBadgeTone.purple,
+    AppIconBadgeTone.orange,
+    AppIconBadgeTone.blue,
+    AppIconBadgeTone.green,
+  ];
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -61,6 +70,7 @@ class WelcomeBody extends StatelessWidget {
       subtitleKey: sloganKey,
       cardKey: valueCardKey,
       boxedCard: true,
+      centered: true,
       card: MotionReveal(
         order: 1,
         child: _ValueCard(
@@ -141,18 +151,14 @@ class _ValueCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: c.primaryLight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      WelcomeBody.pointIcons[i % WelcomeBody.pointIcons.length],
-                      size: 20,
-                      color: c.primaryInk,
-                    ),
+                  AppIconBadge(
+                    icon: WelcomeBody
+                        .pointIcons[i % WelcomeBody.pointIcons.length],
+                    tone: WelcomeBody
+                        ._pointTones[i % WelcomeBody._pointTones.length],
+                    size: 36,
+                    iconSize: 20,
+                    radius: 10,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(

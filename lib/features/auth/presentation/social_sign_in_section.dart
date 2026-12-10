@@ -61,6 +61,9 @@ void handleLoginOutcome(
 /// "Or continue with" and the Google / Apple Liquid Glass buttons, on Login
 /// and Register. Renders nothing when the build offers neither provider.
 class SocialSignInSection extends ConsumerStatefulWidget {
+  static const googleButtonKey = ValueKey('social-google-button');
+  static const appleButtonKey = ValueKey('social-apple-button');
+
   /// When true, renders the Google / Apple buttons above the divider line
   /// (used at the top of RegisterScreen so one-tap sign-up is immediately
   /// visible). Defaults to false (divider above buttons, used on LoginScreen).
@@ -137,6 +140,14 @@ class _SocialSignInSectionState extends ConsumerState<SocialSignInSection> {
       ),
     );
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final appleBg = isDark
+        ? const Color(0xFFFFFFFF) // ignore: hardcoded_color -- Apple HIG dark-mode white pill
+        : const Color(0xFF000000); // ignore: hardcoded_color -- Apple HIG light-mode black pill
+    final appleFg = isDark
+        ? const Color(0xFF000000) // ignore: hardcoded_color -- Apple HIG dark-mode black ink
+        : const Color(0xFFFFFFFF); // ignore: hardcoded_color -- Apple HIG light-mode white ink
+
     final buttons = Row(
       children: [
         if (social.google)
@@ -144,6 +155,7 @@ class _SocialSignInSectionState extends ConsumerState<SocialSignInSection> {
             child: MotionReveal(
               order: 0,
               child: _SocialButton(
+                key: SocialSignInSection.googleButtonKey,
                 mark: const _GoogleMark(size: 20),
                 label: l10n.authSocialGoogle,
                 loading: _busyProvider == 'google',
@@ -163,9 +175,11 @@ class _SocialSignInSectionState extends ConsumerState<SocialSignInSection> {
             child: MotionReveal(
               order: 1,
               child: _SocialButton(
-                mark: Icon(Icons.apple,
-                    size: 22, color: context.sirati.textPrimary),
+                key: SocialSignInSection.appleButtonKey,
+                mark: Icon(Icons.apple, size: 22, color: appleFg),
                 label: l10n.authSocialApple,
+                solidBackgroundColor: appleBg,
+                solidForegroundColor: appleFg,
                 loading: _busyProvider == 'apple',
                 enabled: !anyBusy,
                 onTap: () => unawaited(_runProvider(
@@ -199,20 +213,25 @@ class _SocialSignInSectionState extends ConsumerState<SocialSignInSection> {
   }
 }
 
-/// A frosted Liquid Glass capsule button with hairline rim, soft lift,
-/// tactile press scale, one-shot specular glass sweep, and an animated
-/// loading transition.
+/// A capsule social sign-in button: either a frosted Liquid Glass pill (Google)
+/// or an Apple HIG solid high-contrast stadium pill (Apple), with tactile
+/// press scale, one-shot specular sweep, and an animated loading transition.
 class _SocialButton extends StatefulWidget {
   final Widget mark;
   final String label;
+  final Color? solidBackgroundColor;
+  final Color? solidForegroundColor;
   final bool loading;
   final bool enabled;
   final VoidCallback onTap;
 
   const _SocialButton({
+    super.key,
     required this.mark,
     required this.label,
     required this.onTap,
+    this.solidBackgroundColor,
+    this.solidForegroundColor,
     this.loading = false,
     this.enabled = true,
   });
@@ -271,83 +290,96 @@ class _SocialButtonState extends State<_SocialButton>
     final reduced = MotionSettings.reduce(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    return PressScale(
-      enabled: widget.enabled && !widget.loading,
-      child: GlassSurface(
-        borderRadius: BorderRadius.circular(999),
-        elevated: true,
-        showBorder: true,
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            InkWell(
-              onTap: widget.enabled && !widget.loading ? widget.onTap : null,
-              borderRadius: BorderRadius.circular(999),
-              overlayColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.pressed)
-                    ? c.pressOverlay(c.surface)
-                    : null,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  child: AnimatedSwitcher(
-                    duration: reduced ? Duration.zero : MotionDurations.morph,
-                    switchInCurve: MotionCurves.expoOut,
-                    switchOutCurve: MotionCurves.exit,
-                    child: widget.loading
-                        ? SizedBox(
-                            key: const ValueKey('social-loading'),
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              valueColor:
-                                  AlwaysStoppedAnimation<Color>(c.primary),
-                            ),
-                          )
-                        : Row(
-                            key: const ValueKey('social-content'),
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              widget.mark,
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  widget.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: c.textPrimary,
-                                  ),
-                                ),
+    final solidBg = widget.solidBackgroundColor;
+    final foregroundColor = widget.solidForegroundColor ?? c.textPrimary;
+    final spinnerColor = widget.solidForegroundColor ?? c.primary;
+    final pressBase = solidBg ?? c.surface;
+
+    final inner = Stack(
+      fit: StackFit.passthrough,
+      children: [
+        InkWell(
+          onTap: widget.enabled && !widget.loading ? widget.onTap : null,
+          customBorder: const StadiumBorder(),
+          overlayColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.pressed)
+                ? c.pressOverlay(pressBase)
+                : null,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: AnimatedSwitcher(
+                duration: reduced ? Duration.zero : MotionDurations.morph,
+                switchInCurve: MotionCurves.expoOut,
+                switchOutCurve: MotionCurves.exit,
+                child: widget.loading
+                    ? SizedBox(
+                        key: const ValueKey('social-loading'),
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(spinnerColor),
+                        ),
+                      )
+                    : Row(
+                        key: const ValueKey('social-content'),
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          widget.mark,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              widget.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: foregroundColor,
                               ),
-                            ],
+                            ),
                           ),
-                  ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ),
+        if (!reduced)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                key: const ValueKey('social-specular-sweep'),
+                painter: _SpecularSweepPainter(
+                  progress: _sweepCurve,
+                  isDark: isDark,
+                  rtl: rtl,
                 ),
               ),
             ),
-            if (!reduced)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    key: const ValueKey('social-specular-sweep'),
-                    painter: _SpecularSweepPainter(
-                      progress: _sweepCurve,
-                      isDark: isDark,
-                      rtl: rtl,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+          ),
+      ],
+    );
+
+    return PressScale(
+      enabled: widget.enabled && !widget.loading,
+      child: solidBg != null
+          ? Material(
+              color: solidBg,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: inner,
+            )
+          : GlassSurface(
+              borderRadius: BorderRadius.circular(999),
+              elevated: true,
+              showBorder: true,
+              child: inner,
+            ),
     );
   }
 }

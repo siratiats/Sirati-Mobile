@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
-import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
@@ -191,60 +191,66 @@ class _HeaderBell extends StatelessWidget {
             ? l10n.sharedNotificationsUnread(unreadCount)
             : l10n.sharedNotifications,
         excludeSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          shape: const CircleBorder(),
-          child: InkWell(
-            key: bellKey,
-            customBorder: const CircleBorder(),
-            onTap: () {
-              if (!MotionSettings.reduce(context)) {
-                unawaited(HapticFeedback.selectionClick());
-              }
-              onTap();
-            },
-            child: SizedBox.square(
-              dimension: AppTouchTarget.min,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Center(
-                    child: LivelyIcon(
-                      Icons.notifications_none_rounded,
-                      color: ink,
+        child: GlassSurface(
+          borderRadius: AppRadius.capsuleAll,
+          variant: GlassVariant.floating,
+          elevated: true,
+          showBorder: true,
+          child: Material(
+            type: MaterialType.transparency,
+            shape: const CircleBorder(),
+            child: InkWell(
+              key: bellKey,
+              customBorder: const CircleBorder(),
+              onTap: () {
+                if (!MotionSettings.reduce(context)) {
+                  unawaited(HapticFeedback.selectionClick());
+                }
+                onTap();
+              },
+              child: SizedBox.square(
+                dimension: AppTouchTarget.min,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Center(
+                      child: LivelyIcon(
+                        Icons.notifications_none_rounded,
+                        color: ink,
+                      ),
                     ),
-                  ),
-                  if (unreadCount > 0)
-                    PositionedDirectional(
-                      top: 4,
-                      end: 4,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: c.error,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: ConstrainedBox(
-                          constraints:
-                              const BoxConstraints(minWidth: 16, minHeight: 16),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 4, vertical: 1),
-                            // Gated pair: onError on error.
-                            child: RollingNumber(
-                              value: unreadCount,
-                              cap: 9,
-                              textAlign: TextAlign.center,
-                              style: AppTypography.of(
-                                context,
-                                AppTypography.labelSm,
-                                color: c.onError,
+                    if (unreadCount > 0)
+                      PositionedDirectional(
+                        top: 6,
+                        end: 6,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.error,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                                minWidth: 16, minHeight: 16),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 4, vertical: 1),
+                              // Gated pair: onError on error.
+                              child: RollingNumber(
+                                value: unreadCount,
+                                cap: 9,
+                                textAlign: TextAlign.center,
+                                style: AppTypography.of(
+                                  context,
+                                  AppTypography.labelSm,
+                                  color: c.onError,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -299,9 +305,9 @@ class MyCvsToolsCard extends StatelessWidget {
         _ToolTile(
           key: createKey,
           icon: Icons.note_add_outlined,
+          tone: AppIconBadgeTone.teal,
           title: l.myCvsToolCreateTitle,
           body: l.myCvsToolCreateBody,
-          primary: true,
           wide: true,
           onTap: onCreate,
         ),
@@ -310,6 +316,7 @@ class MyCvsToolsCard extends StatelessWidget {
           _ToolTile(
             key: scanKey,
             icon: Icons.document_scanner_outlined,
+            tone: AppIconBadgeTone.purple,
             title: l.myCvsToolScanTitle,
             body: l.myCvsToolScanBody,
             onTap: onScan,
@@ -317,6 +324,7 @@ class MyCvsToolsCard extends StatelessWidget {
           _ToolTile(
             key: targetKey,
             icon: Icons.track_changes_rounded,
+            tone: AppIconBadgeTone.orange,
             title: l.myCvsToolTargetTitle,
             body: l.myCvsToolTargetBody,
             onTap: onTarget,
@@ -331,20 +339,18 @@ class _ToolTile extends StatelessWidget {
   const _ToolTile({
     super.key,
     required this.icon,
+    required this.tone,
     required this.title,
     required this.body,
     required this.onTap,
-    this.primary = false,
     this.wide = false,
   });
 
   final IconData icon;
+  final AppIconBadgeTone tone;
   final String title;
   final String body;
   final VoidCallback onTap;
-
-  /// Brand-filled tile; uses the brand-surface pair so white ink stays AA.
-  final bool primary;
 
   /// Full-width horizontal hero layout.
   final bool wide;
@@ -352,27 +358,16 @@ class _ToolTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.sirati;
-    final ink = primary ? c.onBrandSurface : c.textPrimary;
-    final muted = primary ? c.onBrandSurface : c.textSecondary;
-    final iconInk = primary ? c.onBrandSurface : c.primaryInk;
-    final iconFill =
-        primary ? c.onBrandSurface.withValues(alpha: .16) : c.primaryLight;
+    final ink = c.textPrimary;
+    final muted = c.textSecondary;
     const radius = BorderRadius.all(Radius.circular(AppRadius.card));
-    final fill = primary ? c.brandSurface : c.cardFill;
+    final fill = c.cardFill;
 
-    final iconBox = Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: iconFill,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: LivelyIcon(icon, size: 22, color: iconInk),
-    );
-    final chevron = DirectionalIcon(
-      Icons.chevron_right_rounded,
-      size: 20,
-      color: muted,
+    final iconBox = AppIconBadge(
+      icon: icon,
+      tone: tone,
+      size: 42,
+      radius: 12,
     );
     final titleText = Text(
       title,
@@ -428,21 +423,12 @@ class _ToolTile extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.sm),
-                        chevron,
                       ],
                     )
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            iconBox,
-                            const Spacer(),
-                            chevron,
-                          ],
-                        ),
+                        iconBox,
                         const SizedBox(height: AppSpacing.md),
                         titleText,
                         const SizedBox(height: 4),
@@ -534,22 +520,45 @@ class MyCvsEmptyCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               ExcludeSemantics(
-                child: Container(
-                  width: AppStateIcon.size,
-                  height: AppStateIcon.size,
-                  decoration: BoxDecoration(
-                    color: c.primaryLight,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: LivelyIcon(
-                      Icons.description_outlined,
-                      size: 34,
-                      color: c.primaryInk,
-                      life: IconLife.float,
-                      plays: 2,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: AppStateIcon.size,
+                      height: AppStateIcon.size,
+                      decoration: BoxDecoration(
+                        color: c.primary,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Center(
+                        child: LivelyIcon(
+                          Icons.description_outlined,
+                          size: 34,
+                          color: c.onPrimary,
+                          life: IconLife.float,
+                          plays: 2,
+                        ),
+                      ),
                     ),
-                  ),
+                    PositionedDirectional(
+                      top: -4,
+                      end: -4,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: c.primaryLight,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 16,
+                            color: c.primaryInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: AppSpacing.md + 2),
@@ -585,25 +594,29 @@ class MyCvsEmptyCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
-              PressScale(
-                child: FilledButton.icon(
-                  key: createKey,
-                  onPressed: () {
-                    triggerHaptic();
-                    onCreate();
-                  },
-                  icon: const LivelyIcon(Icons.add_rounded, size: 18),
-                  label: Text(l.myCvsEmptyCreate),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: c.primary,
-                    foregroundColor: c.onPrimary,
-                    minimumSize: const Size(0, AppTouchTarget.min),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 22,
-                      vertical: 12,
+              SizedBox(
+                width: double.infinity,
+                child: PressScale(
+                  child: FilledButton.icon(
+                    key: createKey,
+                    onPressed: () {
+                      triggerHaptic();
+                      onCreate();
+                    },
+                    icon: const LivelyIcon(Icons.add_rounded, size: 18),
+                    label: Text(l.myCvsEmptyCreate),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: c.primary,
+                      foregroundColor: c.onPrimary,
+                      minimumSize: const Size(0, AppTouchTarget.min),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 12,
+                      ),
+                      shape: const StadiumBorder(),
+                      textStyle:
+                          AppTypography.of(context, AppTypography.labelLg),
                     ),
-                    shape: const StadiumBorder(),
-                    textStyle: AppTypography.of(context, AppTypography.labelLg),
                   ),
                 ),
               ),

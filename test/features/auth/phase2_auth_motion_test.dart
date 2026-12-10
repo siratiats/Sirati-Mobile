@@ -147,8 +147,9 @@ void main() {
     });
   });
 
-  group('EmailVerificationScreen 6-dot progress', () {
-    testWidgets('updates dot indicators as digits are typed', (tester) async {
+  group('EmailVerificationScreen 6-box OTP input', () {
+    testWidgets('updates 6 boxes and active focus ring as digits are typed',
+        (tester) async {
       await tester.pumpWidget(
         _app(
           const EmailVerificationScreen(email: 'sara@x.io'),
@@ -156,27 +157,104 @@ void main() {
         ),
       );
       await tester.pump();
-      final dotsRow = find.byKey(const ValueKey('otp-progress-dots'));
-      expect(dotsRow, findsOneWidget);
+      final boxesRow = find.byKey(EmailVerificationScreen.otpBoxesKey);
+      expect(boxesRow, findsOneWidget);
       expect(
-        find.descendant(of: dotsRow, matching: find.byType(AnimatedContainer)),
+        find.descendant(of: boxesRow, matching: find.byType(AnimatedContainer)),
         findsNWidgets(6),
       );
 
-      await tester.enterText(find.byType(TextField).first, '123');
+      await tester.enterText(find.byType(TextFormField).first, '123');
       await tester.pump();
-      final dots = tester
-          .widgetList<AnimatedContainer>(
-            find.descendant(
-                of: dotsRow, matching: find.byType(AnimatedContainer)),
-          )
-          .toList();
-      final widths = dots
-          .map((d) => d.constraints?.maxWidth)
-          .toList();
-      // First 3 filled (12), 4th active (10), last 2 unfilled (8).
-      expect(widths, [12.0, 12.0, 12.0, 10.0, 8.0, 8.0]);
+
+      for (var i = 0; i < 3; i++) {
+        expect(
+          find.descendant(
+            of: find.byKey(EmailVerificationScreen.otpBoxKey(i)),
+            matching: find.text('${i + 1}'),
+          ),
+          findsOneWidget,
+        );
+      }
+
+      // 4th box (index 3) is active and carries the 2.0px primaryInk ring.
+      final box3 = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: find.byKey(EmailVerificationScreen.otpBoxKey(3)),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      final decoration = box3.decoration! as BoxDecoration;
+      expect(decoration.borderRadius, BorderRadius.circular(16));
+      final border = decoration.border! as Border;
+      expect(border.top.width, 2.0);
+      expect(border.top.color, SiratiColors.light.primaryInk);
     });
+  });
+
+  group('SocialSignInSection Apple button HIG contrast', () {
+    for (final (mode, theme, expectedBg, expectedFg) in [
+      (
+        'light',
+        AppTheme.lightFor(arabic: false),
+        const Color(0xFF000000),
+        const Color(0xFFFFFFFF),
+      ),
+      (
+        'dark',
+        AppTheme.darkFor(arabic: false),
+        const Color(0xFFFFFFFF),
+        const Color(0xFF000000),
+      ),
+    ]) {
+      testWidgets('Apple pill uses strict HIG black/white contrast in $mode',
+          (tester) async {
+        AppLocale.languageCode.value = 'en';
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              socialSignInOptionsProvider.overrideWithValue(
+                const SocialSignInOptions(google: true, apple: true),
+              ),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: SocialSignInSection()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final appleBtn = find.byKey(SocialSignInSection.appleButtonKey);
+        expect(appleBtn, findsOneWidget);
+        expect(tester.getSize(appleBtn).height, greaterThanOrEqualTo(52));
+
+        final material = tester.widget<Material>(
+          find
+              .descendant(of: appleBtn, matching: find.byType(Material))
+              .first,
+        );
+        expect(material.color, expectedBg);
+        expect(material.shape, isA<StadiumBorder>());
+
+        final icon = tester.widget<Icon>(
+          find.descendant(of: appleBtn, matching: find.byIcon(Icons.apple)),
+        );
+        expect(icon.color, expectedFg);
+
+        final label = tester.widget<Text>(
+          find.descendant(of: appleBtn, matching: find.text('Apple')),
+        );
+        expect(label.style?.color, expectedFg);
+        expect(
+          AppContrast.ratio(expectedFg, expectedBg),
+          greaterThanOrEqualTo(4.5),
+        );
+      });
+    }
   });
 
   group('RegisterScreen MotionExpandSlot', () {

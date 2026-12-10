@@ -105,7 +105,8 @@ class SubmitButton extends StatelessWidget {
               child: outlinedButton,
             );
     } else {
-      button = ElevatedButton(
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final elevated = ElevatedButton(
         onPressed: enabled ? onPressed : null,
         style: ElevatedButton.styleFrom(
           minimumSize: Size(
@@ -121,6 +122,22 @@ class SubmitButton extends StatelessWidget {
           disabledForegroundColor: isLoading ? c.onPrimary : c.textSecondary,
         ),
         child: content,
+      );
+      button = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: AppRadius.capsuleAll,
+          boxShadow: enabled
+              ? [
+                  BoxShadow(
+                    color: c.primary.withValues(alpha: isDark ? 0.34 : 0.26),
+                    blurRadius: 18,
+                    spreadRadius: -2,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : const <BoxShadow>[],
+        ),
+        child: elevated,
       );
     }
 

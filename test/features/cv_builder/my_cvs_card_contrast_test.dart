@@ -7,6 +7,7 @@ import 'package:sirati/features/cv_builder/presentation/my_cvs/my_cvs_tools.dart
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/cv_template.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 
 import '../../support/contrast_probe.dart';
 
@@ -123,6 +124,7 @@ void main() {
           final ink = open.style!.foregroundColor!.resolve(states)!;
           expect(AppContrast.ratio(ink, fill), greaterThanOrEqualTo(4.5));
           expectAllTextAa('$label card $id');
+          expectAllIconsAa('$label card $id');
         });
       }
 
@@ -202,12 +204,30 @@ void main() {
           final material = tester.widget<Material>(find
               .descendant(of: find.byKey(key), matching: find.byType(Material))
               .first);
-          expect(material.color,
-              key == MyCvsToolsCard.createKey ? c.brandSurface : c.cardFill);
+          expect(material.color, c.cardFill);
           final shape = material.shape! as RoundedRectangleBorder;
           expect(shape.side, BorderSide.none);
         }
         expect(find.byKey(const ValueKey('my-cvs-tool-upload')), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(MyCvsToolsCard),
+            matching: find.byIcon(Icons.chevron_right_rounded),
+          ),
+          findsNothing,
+        );
+        final badges = tester
+            .widgetList<AppIconBadge>(find.descendant(
+              of: find.byType(MyCvsToolsCard),
+              matching: find.byType(AppIconBadge),
+            ))
+            .map((b) => b.tone)
+            .toList();
+        expect(badges, [
+          AppIconBadgeTone.teal,
+          AppIconBadgeTone.purple,
+          AppIconBadgeTone.orange,
+        ]);
         final createRect =
             tester.getRect(find.byKey(MyCvsToolsCard.createKey));
         final scanRect = tester.getRect(find.byKey(MyCvsToolsCard.scanKey));
@@ -236,6 +256,7 @@ void main() {
           }
         }
         expectAllTextAa('$label tools');
+        expectAllIconsAa('$label tools');
       });
     }
   }

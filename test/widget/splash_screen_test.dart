@@ -11,6 +11,9 @@ import 'package:sirati/features/dashboard/presentation/splash_screen.dart';
 import 'package:sirati/features/settings/presentation/onboarding_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/auth_hero_page.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
+import 'package:sirati/shared/widgets/components/glass_surface.dart';
 
 import '../support/contrast_probe.dart';
 
@@ -196,6 +199,44 @@ void main() {
         ));
         await tester.pumpAndSettle();
         expectAllTextAa('welcome $mode');
+
+        final hero = tester.widget<AuthHeroPage>(find.byType(AuthHeroPage));
+        expect(hero.centered, isTrue);
+
+        // Logo and slogan are horizontally centered on the page.
+        final pageCenterX = tester.getCenter(find.byType(AuthHeroPage)).dx;
+        expect(
+          tester.getCenter(find.byKey(WelcomeBody.logoKey)).dx,
+          closeTo(pageCenterX, 1.0),
+        );
+        expect(
+          tester.getCenter(find.byKey(WelcomeBody.sloganKey)).dx,
+          closeTo(pageCenterX, 1.0),
+        );
+
+        // Floating GlassSurface wraps the top-bar LanguageToggle.
+        final topBar = find.byType(AuthTopBar);
+        expect(
+          find.descendant(
+            of: topBar,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is GlassSurface &&
+                  w.variant == GlassVariant.floating &&
+                  w.showBorder,
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        // 5 vibrant AppIconBadge value rows inside valueCardKey.
+        expect(
+          find.descendant(
+            of: find.byKey(WelcomeBody.valueCardKey),
+            matching: find.byType(AppIconBadge),
+          ),
+          findsNWidgets(5),
+        );
       });
 
       testWidgets('boot texts are AA in $mode mode', (tester) async {

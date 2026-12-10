@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_pressable_card.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
-import 'package:sirati/shared/widgets/lively_icon.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 
-/// One of Home's three service tiles (approved board): a 48dp icon circle and
+/// One of Home's two service tiles: an iOS-style squircle [AppIconBadge] and
 /// a label on the card surface. A service that is not ready yet is muted, not
 /// tappable, and carries a "soon" chip.
 class HomeServiceTile extends StatelessWidget {
@@ -15,6 +15,7 @@ class HomeServiceTile extends StatelessWidget {
     required this.onTap,
     this.inkKey,
     this.comingSoon = false,
+    this.badgeTone,
   });
 
   final IconData icon;
@@ -22,12 +23,14 @@ class HomeServiceTile extends StatelessWidget {
   final VoidCallback onTap;
   final Key? inkKey;
   final bool comingSoon;
+  final AppIconBadgeTone? badgeTone;
 
   @override
   Widget build(BuildContext context) {
     final c = context.sirati;
     final l = AppLocalizations.of(context);
-    final ink = comingSoon ? c.textSecondary : c.primaryInk;
+    final tone = badgeTone ??
+        (comingSoon ? AppIconBadgeTone.neutral : AppIconBadgeTone.orange);
 
     return HomePressableCard(
       inkKey: inkKey,
@@ -38,21 +41,12 @@ class HomeServiceTile extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: comingSoon ? c.surfaceContainer : c.primaryLight,
-                shape: BoxShape.circle,
-              ),
-              // Hops once as the tile appears, squishes when pressed.
-              child: LivelyIcon(
-                icon,
-                color: ink,
-                size: 22,
-                life: IconLife.float,
-                plays: 1,
-              ),
+            AppIconBadge(
+              icon: icon,
+              tone: tone,
+              size: 44,
+              iconSize: 22,
+              radius: 12,
             ),
             const SizedBox(height: 10),
             Text(
