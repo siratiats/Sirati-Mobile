@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
-import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/core/utils/safe_url.dart';
 import 'package:sirati/features/jobs/domain/apply_destination.dart';
 import 'package:sirati/features/jobs/presentation/widgets/job_apply_actions.dart';
+import 'package:sirati/features/jobs/presentation/widgets/job_description_view.dart';
 import 'package:sirati/features/jobs/presentation/widgets/job_news_card.dart';
 import 'package:sirati/features/jobs/presentation/widgets/job_news_format.dart';
 import 'package:sirati/features/jobs/presentation/widgets/job_pressable_card.dart';
@@ -25,7 +25,36 @@ import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
 
-/// One posting: facts, how to apply, the text, and where it came from. The
+/// Returns the canonical public Siratie URL shared externally for [item]
+/// (`https://siratie.com/jobs/{id}-{slug}` or `/jobs/{id}` when ASCII slug is empty).
+String jobShareUrl(JobNews item) {
+  final serverShare = item.shareUrl?.trim();
+  if (serverShare != null && serverShare.isNotEmpty) {
+    final uri = Uri.tryParse(serverShare);
+    if (uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.toLowerCase() == 'siratie.com' &&
+        uri.path.startsWith('/jobs/')) {
+      return serverShare;
+    }
+  }
+
+  final raw = [
+    item.title,
+    if ((item.company ?? '').trim().isNotEmpty) item.company!.trim(),
+  ].join(' ').toLowerCase();
+  var slug = raw
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+  if (slug.length > 64) {
+    slug = slug.substring(0, 64).replaceAll(RegExp(r'-+$'), '');
+  }
+  return slug.isEmpty
+      ? 'https://siratie.com/jobs/${item.id}'
+      : 'https://siratie.com/jobs/${item.id}-$slug';
+}
+
+/// One posting: facts, skills, the text, and where it came from. The
 /// bottom bar's primary action is the real application (link or email);
 /// without one, tailoring the CV is primary and nothing pretends to apply.
 class JobNewsDetailScreen extends StatefulWidget {
@@ -128,7 +157,7 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
             builder: (buttonContext) => IconButton(
               tooltip: l.jobsShare,
               icon: const Icon(Icons.ios_share_rounded),
-              onPressed: () => unawaited(_share(buttonContext, destination)),
+              onPressed: () => unawaited(_share(buttonContext)),
             ),
           ),
         ],
@@ -217,18 +246,8 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: _sectionGap),
             MotionReveal(
               order: 2,
-              child: AppListSection(
-                header: l.jobsHowToApply,
-                children: [
-                  _HowToApplyRow(item: item, destination: destination),
-                ],
-              ),
-            ),
-            MotionReveal(
-              order: 3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -260,17 +279,9 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
                         // The server stores the language the post is written
                         // in; aggregated posts show in both apps, so the body
                         // follows the post, not the app.
-                        child: Text(
-                          LocaleFormat.mixedBody(item.body,
-                              english:
-                                  AppLocale.baseLanguageOf(item.language) ==
-                                      'en'),
-                          textDirection: AppLocale.directionOf(item.language),
-                          textAlign: TextAlign.start,
-                          style: TextStyle(
-                              fontSize: 15.5,
-                              height: 1.8,
-                              color: c.textPrimary),
+                        child: JobDescriptionView(
+                          body: item.body,
+                          language: item.language,
                         ),
                       ),
                     ],
@@ -307,16 +318,11 @@ class _JobNewsDetailScreenState extends State<JobNewsDetailScreen> {
     return const Rect.fromLTWH(0, 0, 1, 1);
   }
 
-  Future<void> _share(BuildContext buttonContext, ApplyDestination destination) {
+  Future<void> _share(BuildContext buttonContext) {
     final item = widget.item;
     final english = AppLocale.isEnglish(buttonContext);
     final meta = jobMetaLine(item, english: english);
-    final link = switch (destination) {
-      ApplyLink(:final uri) => uri.toString(),
-      ApplyEmail(:final address) => address,
-      // The source post (e.g. Telegram) is not an application link.
-      ApplyNone() => '',
-    };
+    final link = jobShareUrl(item);
     final text = [item.title, meta, link].where((s) => s.isNotEmpty).join('\n');
     return Share.share(
       text,
@@ -354,131 +360,6 @@ class _FactTile extends StatelessWidget {
       title: text,
       titleColor: highlight ? c.primaryInk : null,
       showChevron: false,
-    );
-  }
-}
-
-class _HowToApplyRow extends StatefulWidget {
-  const _HowToApplyRow({required this.item, required this.destination});
-
-  final JobNews item;
-  final ApplyDestination destination;
-
-  @override
-  State<_HowToApplyRow> createState() => _HowToApplyRowState();
-}
-
-class _HowToApplyRowState extends State<_HowToApplyRow> {
-  bool _copied = false;
-  Timer? _copyResetTimer;
-
-  @override
-  void dispose() {
-    _copyResetTimer?.cancel();
-    super.dispose();
-  }
-
-  void _handleCopyEmail(String address) {
-    unawaited(copyApplicationEmail(context, address));
-    if (!MotionSettings.reduce(context)) {
-      unawaited(HapticFeedback.lightImpact());
-    }
-    setState(() => _copied = true);
-    _copyResetTimer?.cancel();
-    _copyResetTimer = Timer(const Duration(milliseconds: 1200), () {
-      if (mounted) setState(() => _copied = false);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final c = context.sirati;
-    final destination = widget.destination;
-    final item = widget.item;
-
-    final (icon, headline, detail) = switch (destination) {
-      ApplyLink(:final displayHost) => (
-          Icons.link_rounded,
-          l.jobsApplyMethodLink,
-          l.jobsApplyOpensHost(ltrIsolate(displayHost)),
-        ),
-      ApplyEmail(:final address) => (
-          Icons.mail_outline_rounded,
-          l.jobsApplyEmailHint,
-          address,
-        ),
-      ApplyNone() => (
-          Icons.info_outline_rounded,
-          l.jobsNoDirectApply,
-          item.applyInstructions ?? l.jobsNoDirectApplyHint,
-        ),
-    };
-
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-          _sectionInset, 14, _sectionInset, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 22, color: c.primaryInk),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(headline,
-                        style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.textPrimary)),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail,
-                      // A bare email is all Latin: lay it out left-to-right.
-                      // The host sentence mixes scripts and isolates the
-                      // host itself (ltrIsolate).
-                      textDirection:
-                          destination is ApplyEmail ? TextDirection.ltr : null,
-                      textAlign: TextAlign.start,
-                      style: TextStyle(
-                          fontSize: 14,
-                          height: 1.6,
-                          color: destination is ApplyNone
-                              ? c.textSecondary
-                              : c.primaryInk),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (destination case ApplyEmail(:final address)) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                onPressed: () => _handleCopyEmail(address),
-                icon: MotionMorph(
-                  morphKey: _copied,
-                  child: Icon(
-                    _copied ? Icons.check_rounded : Icons.copy_rounded,
-                    size: 18,
-                  ),
-                ),
-                label: Text(l.jobsCopyEmail),
-                style: TextButton.styleFrom(
-                  foregroundColor: c.primaryInk,
-                  minimumSize: const Size(48, 48),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

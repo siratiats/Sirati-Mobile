@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sirati/core/routing/expand_page_route.dart';
@@ -247,16 +246,8 @@ void main() {
     for (final lang in ['en', 'ar']) {
       for (final dark in [false, true]) {
         testWidgets(
-            '$lang (dark=$dark): detail reveals, copy morphs for 1.2s, and meets AA',
+            '$lang (dark=$dark): detail reveals, omits How to Apply, and meets AA',
             (tester) async {
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-            return null;
-          });
-          addTearDown(() => TestDefaultBinaryMessengerBinding
-              .instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(SystemChannels.platform, null));
-
           final job = JobNews.fromJson({
             'id': 42,
             'language': lang,
@@ -278,24 +269,17 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.byType(MotionReveal), findsNWidgets(4));
+          expect(find.byType(MotionReveal), findsNWidgets(3));
           expectAllTextAa('detail $lang dark=$dark');
 
           final l = AppLocalizations.of(
               tester.element(find.byType(JobNewsDetailScreen)));
-          expect(find.byIcon(Icons.copy_rounded), findsOneWidget);
-
-          await tester.tap(find.text(l.jobsCopyEmail));
-          await tester.pump();
-          await tester.pump(MotionDurations.morph);
-          expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-          expect(find.text(l.jobsCopyEmail), findsOneWidget);
-
-          // Reverts after 1.2s.
-          await tester.pump(const Duration(milliseconds: 1200));
-          await tester.pumpAndSettle();
-          expect(find.byIcon(Icons.copy_rounded), findsOneWidget);
-          expect(find.byIcon(Icons.check_rounded), findsNothing);
+          expect(find.text(l.jobsHowToApply), findsNothing);
+          expect(find.text(l.jobsCopyEmail), findsNothing);
+          expect(
+            find.widgetWithText(FilledButton, l.jobsApplyByEmail),
+            findsOneWidget,
+          );
         });
       }
     }

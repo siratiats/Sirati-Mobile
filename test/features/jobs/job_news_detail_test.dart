@@ -76,6 +76,82 @@ void main() {
     });
   });
 
+  group('jobShareUrl', () {
+    test('builds canonical siratie.com slug URL for Latin, mixed, Arabic-only, and long titles', () {
+      expect(
+        jobShareUrl(_job()),
+        'https://siratie.com/jobs/1-backend-developer-acme',
+      );
+
+      final arabicOnly = JobNews.fromJson({
+        'id': 42,
+        'title': 'مهندس برمجيات أول في الرياض',
+        'body': 'الوصف',
+        'company': 'شركة أفق',
+      });
+      expect(jobShareUrl(arabicOnly), 'https://siratie.com/jobs/42');
+
+      final mixed = JobNews.fromJson({
+        'id': 88,
+        'title': 'مطور Flutter في جدة',
+        'body': 'الوصف',
+        'company': 'Qiddiya Digital!',
+      });
+      expect(
+        jobShareUrl(mixed),
+        'https://siratie.com/jobs/88-flutter-qiddiya-digital',
+      );
+
+      final longTitle = JobNews.fromJson({
+        'id': 99,
+        'title': List.generate(12, (i) => 'segment$i').join(' '),
+        'body': 'Body',
+        'company': 'Mega Corporation Holdings',
+      });
+      final longUrl = jobShareUrl(longTitle);
+      expect(longUrl, startsWith('https://siratie.com/jobs/99-'));
+      final slug = longUrl.substring('https://siratie.com/jobs/99-'.length);
+      expect(slug.length, lessThanOrEqualTo(64));
+      expect(slug.startsWith('-'), isFalse);
+      expect(slug.endsWith('-'), isFalse);
+    });
+
+    test('prefers trusted server share_url and rejects untrusted hosts', () {
+      final serverCanonical = JobNews.fromJson({
+        'id': 7,
+        'title': 'Café Manager',
+        'body': 'Body',
+        'company': 'AlUla Hospitality',
+        'share_url': 'https://siratie.com/jobs/7-cafe-manager-alula-hospitality',
+      });
+      expect(
+        jobShareUrl(serverCanonical),
+        'https://siratie.com/jobs/7-cafe-manager-alula-hospitality',
+      );
+
+      for (final badUrl in [
+        'https://evil.example/jobs/7-phish',
+        'http://siratie.com/jobs/7-insecure',
+        'https://siratie.com/admin',
+        'https://t.me/channel/99',
+        'javascript:alert(1)',
+      ]) {
+        final untrusted = JobNews.fromJson({
+          'id': 7,
+          'title': 'DevOps Engineer',
+          'body': 'Body',
+          'company': 'Siratie',
+          'share_url': badUrl,
+        });
+        expect(
+          jobShareUrl(untrusted),
+          'https://siratie.com/jobs/7-devops-engineer-siratie',
+          reason: badUrl,
+        );
+      }
+    });
+  });
+
   group('JobNewsDetailScreen', () {
     setUp(() => AppLocale.languageCode.value = 'en');
 
@@ -111,9 +187,8 @@ void main() {
             expectsEmail ? findsOneWidget : findsNothing);
         expect(find.widgetWithText(FilledButton, l.jobsTailorCv),
             expectsLink || expectsEmail ? findsNothing : findsOneWidget);
-        if (!expectsLink && !expectsEmail) {
-          expect(find.text(l.jobsNoDirectApply), findsOneWidget);
-        }
+        expect(find.text(l.jobsHowToApply), findsNothing);
+        expect(find.text(l.jobsNoDirectApply), findsNothing);
 
         // Telegram/social never appears as an apply destination…
         for (final host in ['t.me', 'instagram.com']) {
@@ -150,10 +225,19 @@ void main() {
             home: JobNewsDetailScreen(item: job),
           ));
           await tester.pumpAndSettle();
-          final text = tester.widget<Text>(find.byWidgetPredicate((w) =>
-              w is Text && (w.data ?? '').contains(body.split(' ').last)));
+          final finder = find.byWidgetPredicate((w) =>
+              w is Text &&
+              ((w.data ?? w.textSpan?.toPlainText() ?? '')
+                  .contains(body.split(' ').last)));
+          expect(finder, findsOneWidget,
+              reason: 'app=$appLanguage post=$postLanguage');
+          final element = tester.element(finder);
           expect(
-              text.textDirection,
+              Directionality.of(element),
+              postLanguage == 'en' ? TextDirection.ltr : TextDirection.rtl,
+              reason: 'app=$appLanguage post=$postLanguage');
+          expect(
+              paragraphOf(tester.renderObject(finder)).textDirection,
               postLanguage == 'en' ? TextDirection.ltr : TextDirection.rtl,
               reason: 'app=$appLanguage post=$postLanguage');
         }
@@ -182,26 +266,18 @@ void main() {
       }
     });
 
-    testWidgets('email applications show the address and can copy it',
+    testWidgets(
+        'email applications omit How to Apply section and keep Apply by Email dock CTA',
         (tester) async {
-      String? copied;
-      tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String?;
-        }
-        return null;
-      });
-      addTearDown(() => tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null));
-
       await tester.pumpWidget(
           app(_variants['email']!, AppTheme.lightFor(arabic: false)));
       await tester.pumpAndSettle();
-      expect(find.text('hr@acme.example'), findsOneWidget);
-      await tester.tap(find.text(l10n(tester).jobsCopyEmail));
-      await tester.pump();
-      expect(copied, 'hr@acme.example');
+      final l = l10n(tester);
+      expect(find.text(l.jobsHowToApply), findsNothing);
+      expect(find.text(l.jobsCopyEmail), findsNothing);
+      expect(find.text('hr@acme.example'), findsNothing);
+      expect(
+          find.widgetWithText(FilledButton, l.jobsApplyByEmail), findsOneWidget);
     });
 
     for (final name in ['link', 'none']) {
@@ -369,6 +445,47 @@ void main() {
         expect(originY!, closeTo(buttonRect.top, 1.0));
         expect(originW, closeTo(buttonRect.width, 1.0));
         expect(originH, closeTo(buttonRect.height, 1.0));
+
+        final sharedText = capturedArgs!['text'] as String?;
+        expect(sharedText, isNotNull);
+        expect(sharedText, contains(jobShareUrl(_variants['link']!)));
+        expect(sharedText, isNot(contains('careers.acme.example')));
+        expect(sharedText, isNot(contains('t.me')));
+      });
+    }
+
+    for (final entry in _variants.entries) {
+      testWidgets(
+          'share emits branded Siratie URL without leaking apply destinations (${entry.key})',
+          (tester) async {
+        const shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
+        Map<Object?, Object?>? capturedArgs;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(shareChannel, (call) async {
+          if (call.method == 'share') {
+            capturedArgs = call.arguments as Map<Object?, Object?>?;
+          }
+          return 'dev.fluttercommunity.plus/share/unavailable';
+        });
+        addTearDown(() => TestDefaultBinaryMessengerBinding
+            .instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(shareChannel, null));
+
+        await tester.pumpWidget(
+          app(entry.value, AppTheme.lightFor(arabic: false)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byIcon(Icons.ios_share_rounded));
+        await tester.pump();
+
+        final sharedText = capturedArgs?['text'] as String?;
+        expect(sharedText, isNotNull);
+        expect(sharedText, contains(jobShareUrl(entry.value)));
+        expect(sharedText, isNot(contains('careers.acme.example')));
+        expect(sharedText, isNot(contains('HR@Acme.example')));
+        expect(sharedText, isNot(contains('t.me')));
+        expect(sharedText, isNot(contains('instagram.com')));
       });
     }
 

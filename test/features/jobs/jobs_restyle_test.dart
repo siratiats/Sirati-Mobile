@@ -382,12 +382,13 @@ void main() {
             expect(PageSurface.of(tester.element(find.byType(ListView))),
                 PageSurfaceKind.grouped);
 
-            // Facts, how to apply, skills, description and source are
-            // sections; the body has no bordered or shadowed box.
+            // Facts, skills, description and source are sections; How to apply
+            // is omitted so applying lives solely in the bottom dock. The body
+            // has no bordered or shadowed box.
             final sections = find.byType(AppListSection);
-            expect(sections, findsNWidgets(5));
+            expect(sections, findsNWidgets(4));
+            expect(find.text(l.jobsHowToApply), findsNothing);
             for (final header in [
-              l.jobsHowToApply,
               l.jobsSkillsRequired,
               l.jobsDescriptionTitle,
             ]) {
