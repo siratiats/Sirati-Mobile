@@ -130,8 +130,7 @@ class SignInPrompt extends StatelessWidget {
             foregroundColor: colors.primaryInk,
             minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            textStyle:
-                const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            textStyle: AppTypography.of(context, AppTypography.labelMd),
           ),
           child: Text(l10n.signIn),
         ),

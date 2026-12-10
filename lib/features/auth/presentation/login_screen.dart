@@ -108,6 +108,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         title: l10n.welcomeToSirati,
         subtitle: l10n.authLoginSubtitle,
         markHeroTag: 'sirati-brand-mark',
+        centered: true,
         card: MotionReveal(
           order: 0,
           child: _buildForm(context, l10n, isLoading),

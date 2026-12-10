@@ -37,6 +37,7 @@ class HomeStartCard extends StatelessWidget {
     final c = context.sirati;
     final band = tone == HomeStartTone.create ? c.brandSurface : c.inkSurface;
     final ink = c.onBrandSurface;
+    final pillFill = Color.alphaBlend(ink.withValues(alpha: .16), band);
 
     return HomePressableCard(
       inkKey: inkKey,
@@ -44,50 +45,99 @@ class HomeStartCard extends StatelessWidget {
       color: band,
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _MiniCardIllustration(tone: tone, band: band, ink: ink),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: ink,
-                      fontSize: 17,
-                      height: 1.3,
-                      fontWeight: FontWeight.w700,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: pillFill,
+                    borderRadius: AppRadius.capsuleAll,
+                  ),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        LivelyIcon(
+                          tone == HomeStartTone.create
+                              ? Icons.auto_awesome_rounded
+                              : Icons.document_scanner_rounded,
+                          size: 16,
+                          color: ink,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'ATS',
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    body,
-                    style: TextStyle(
-                      color: ink.withValues(alpha: .92),
-                      fontSize: 13,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            // Points the way once the intro has played.
-            AmbientMove(
-              kind: AmbientKind.nudge,
-              priority: AmbientPriority.nextStep,
-              delay: const Duration(seconds: 5),
-              rest: const Duration(seconds: 6),
-              child: Transform.flip(
-                flipX: Directionality.of(context) == TextDirection.rtl,
-                child: LivelyIcon(
-                  Icons.chevron_right_rounded,
-                  color: ink,
                 ),
-              ),
+                const Spacer(),
+                _MiniCardIllustration(tone: tone, band: band, ink: ink),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: 17,
+                          height: 1.3,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        body,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ink.withValues(alpha: .92),
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Points the way once the intro has played.
+                AmbientMove(
+                  kind: AmbientKind.nudge,
+                  priority: AmbientPriority.nextStep,
+                  delay: const Duration(seconds: 5),
+                  rest: const Duration(seconds: 6),
+                  child: Transform.flip(
+                    flipX: Directionality.of(context) == TextDirection.rtl,
+                    child: LivelyIcon(
+                      Icons.chevron_right_rounded,
+                      color: ink,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

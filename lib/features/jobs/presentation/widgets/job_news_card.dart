@@ -8,6 +8,8 @@ import 'package:sirati/features/jobs/presentation/widgets/job_title_display.dart
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/job_news.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
+import 'package:sirati/shared/widgets/directional_icon.dart';
 
 /// One posting (approved board): title, employer, then 📍 place · age on one
 /// line; the full list adds factual chips (source type, how to apply,
@@ -63,12 +65,12 @@ class JobNewsCard extends StatelessWidget {
           JobChip(
               label: l.jobsApplyMethodLink,
               icon: Icons.link_rounded,
-              fill: chipFill)
+              emphasis: true)
         else if (destination is ApplyEmail)
           JobChip(
               label: l.jobsApplyMethodEmail,
               icon: Icons.mail_outline_rounded,
-              fill: chipFill),
+              emphasis: true),
         if (item.isRemote)
           JobChip(
               label: l.jobsRemoteChip,
@@ -80,57 +82,112 @@ class JobNewsCard extends StatelessWidget {
     ];
     final meta = TextStyle(fontSize: 12.5, height: 1.4, color: c.textSecondary);
 
+    final seed = company.isNotEmpty ? company : item.title;
+    final trimmed = seed.trim();
+    const tones = [
+      AppIconBadgeTone.teal,
+      AppIconBadgeTone.blue,
+      AppIconBadgeTone.purple,
+      AppIconBadgeTone.orange,
+      AppIconBadgeTone.green,
+    ];
+    final hash = trimmed.codeUnits.fold<int>(
+      0,
+      (h, unit) => (h * 31 + unit) & 0x7FFFFFFF,
+    );
+    final tone = tones[(item.id + hash) % tones.length];
+    final initial =
+        trimmed.isEmpty ? '' : trimmed.characters.first.toUpperCase();
+
     return JobPressableCard(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            JobTitleHero(
-              jobId: item.id,
-              enabled: enableHero,
-              child: JobTitleDisplay(
-                title: item.title,
-                language: item.language,
-                style: TextStyle(
-                  fontSize: 15.5,
-                  height: 1.4,
-                  fontWeight: FontWeight.w700,
-                  color: c.textPrimary,
-                ),
+            ExcludeSemantics(
+              child: AppIconBadge(
+                icon: Icons.work_rounded,
+                tone: tone,
+                size: 40,
+                radius: 11,
+                glyph: initial.isEmpty
+                    ? null
+                    : Text(
+                        initial,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: c.onPrimary,
+                        ),
+                      ),
               ),
             ),
-            if (company.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                LocaleFormat.mixedTitle(company, english: english),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: meta,
-              ),
-            ],
-            if (where.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Row(
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.place_outlined, size: 15, color: c.textSecondary),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      where,
+                  JobTitleHero(
+                    jobId: item.id,
+                    enabled: enableHero,
+                    child: JobTitleDisplay(
+                      title: item.title,
+                      language: item.language,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        height: 1.4,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ),
+                  if (company.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      LocaleFormat.mixedTitle(company, english: english),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: meta,
                     ),
-                  ),
+                  ],
+                  if (where.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.place_outlined,
+                            size: 15, color: c.textSecondary),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            where,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: meta,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (chips.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 6, runSpacing: 6, children: chips),
+                  ],
                 ],
               ),
-            ],
-            if (chips.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(spacing: 6, runSpacing: 6, children: chips),
-            ],
+            ),
+            const SizedBox(width: 6),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: ExcludeSemantics(
+                child: DirectionalIcon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: c.textHint,
+                ),
+              ),
+            ),
           ],
         ),
       ),

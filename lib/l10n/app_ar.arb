@@ -133,7 +133,7 @@
   "themeSystem": "النظام",
   "themeLight": "فاتح",
   "themeDark": "داكن",
-  "pushNotifications": "إشعارات الدفع",
+  "pushNotifications": "الإشعارات الفورية",
   "settingsDecorativeMotion": "الحركة التزيينية",
   "@settingsDecorativeMotion": {
     "description": "Settings switch: animations that play by themselves (shines, floating pictures, glows)."
@@ -1324,7 +1324,7 @@
   "@dashboardEducationAtsGuidesBody": {
     "description": "Upcoming education feature card description."
   },
-  "dashboardEducationComingSoonBadge": "✨ قريباً في سيرتي",
+  "dashboardEducationComingSoonBadge": "قريباً في سيرتي",
   "@dashboardEducationComingSoonBadge": {
     "description": "Badge on the education coming-soon hero."
   },

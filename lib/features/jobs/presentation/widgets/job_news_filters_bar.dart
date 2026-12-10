@@ -142,9 +142,10 @@ class _FilterPill extends StatelessWidget {
     final c = context.sirati;
     final reduce = MotionSettings.reduce(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fill = selected ? c.primaryLight : PageSurface.fillOf(context);
-    final fg = AppTheme.chipLabelColor(c)
-        .resolve({if (selected) WidgetState.selected});
+    final fill = selected ? c.brandSurface : PageSurface.fillOf(context);
+    final fg = selected
+        ? c.onBrandSurface
+        : AppTheme.chipLabelColor(c).resolve(const {});
 
     final pillContent = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),

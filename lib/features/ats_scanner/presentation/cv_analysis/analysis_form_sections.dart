@@ -114,9 +114,11 @@ class UploadDropZone extends StatelessWidget {
     final colors = context.sirati;
     final reduce = MotionSettings.reduce(context);
     final radius = AppRadius.cardAll;
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-      child: Column(
+    final content = SizedBox(
+      width: double.infinity,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           ExcludeSemantics(
@@ -158,6 +160,7 @@ class UploadDropZone extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
     return Semantics(

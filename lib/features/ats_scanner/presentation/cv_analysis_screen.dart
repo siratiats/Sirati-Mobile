@@ -669,6 +669,7 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
                         alignment: AlignmentDirectional.centerEnd,
                         child: Text(
                           '${_jobDescriptionController.text.length} / ${AnalysisLimits.jobDescriptionMax}',
+                          textDirection: TextDirection.ltr,
                           style: TextStyle(color: c.textSecondary),
                         ),
                       ),

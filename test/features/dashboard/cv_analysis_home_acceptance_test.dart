@@ -866,7 +866,7 @@ void additionalTests() {
           final section = find.byType(HomeLatestCvSection);
           final check = find.byKey(HomeLatestCvSection.checkKey);
           await tester.scrollUntilVisible(
-            find.text(l.homeHonesty),
+            find.textContaining(l.homeHonesty),
             300,
             scrollable: verticalScroll(),
           );
@@ -905,6 +905,11 @@ void additionalTests() {
             await tester.ensureVisible(
               find.byKey(HomeLatestCvSection.editKey),
             );
+            await tester.runAsync(() async {});
+            await Scrollable.ensureVisible(
+              tester.element(find.byKey(HomeLatestCvSection.editKey)),
+              alignment: 0.5,
+            );
             await tester.pumpAndSettle();
             final fetchesBefore = api.savedCvFetches;
             await tester.tap(find.byKey(HomeLatestCvSection.editKey));
@@ -923,7 +928,10 @@ void additionalTests() {
           }
 
           // ATS check prefills its text into paste mode and runs on its text.
-          await tester.ensureVisible(check);
+          await Scrollable.ensureVisible(
+            tester.element(check),
+            alignment: 0.5,
+          );
           await tester.pumpAndSettle();
           await tester.tap(check);
           await tester.pumpAndSettle();
@@ -1068,7 +1076,10 @@ void additionalTests() {
         expect(find.byKey(HomeLatestCvSection.editKey), findsNothing);
         expect(find.byKey(HomeLatestCvSection.viewAllKey), findsNothing);
         expect(
-          find.descendant(of: section, matching: find.text(l.homeHonesty)),
+          find.descendant(
+            of: section,
+            matching: find.textContaining(l.homeHonesty),
+          ),
           findsOneWidget,
         );
 

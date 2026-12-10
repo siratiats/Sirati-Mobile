@@ -11,13 +11,12 @@ import 'package:sirati/shared/widgets/submit_button.dart';
 
 import 'support/contrast_probe.dart';
 
-/// The iOS 26 header (ticket 12): no gradient hero. The mark and a
-/// start-aligned large title sit on the plain page, the status-bar icons
+/// The iOS 26 header (PDF alignment): no gradient hero. The mark and a
+/// centered large title sit on the plain page, the status-bar icons
 /// follow the theme, and every text reads at AA on what it is painted over.
 void expectHeaderPaint(WidgetTester tester) {
   final context = tester.element(find.byType(LoginScreen));
   final c = context.sirati;
-  final rtl = Directionality.of(context) == TextDirection.rtl;
   final titleText = AppLocalizations.of(context).welcomeToSirati;
   final title = find.text(titleText);
   expect(title, findsOneWidget);
@@ -40,7 +39,7 @@ void expectHeaderPaint(WidgetTester tester) {
     expect(paintedBackgroundsOf(element), [c.pageBackground]);
   }
 
-  // Large title on the start side, under the mark.
+  // Large title centered under the centered mark.
   final style = tester.renderObject<RenderParagraph>(title).text.style!;
   final viewHeight =
       tester.view.physicalSize.height / tester.view.devicePixelRatio;
@@ -52,15 +51,11 @@ void expectHeaderPaint(WidgetTester tester) {
     compact ? AppTypography.sectionTitle.size : AppTypography.largeTitle.size,
   );
   expect(style.fontWeight, FontWeight.w700);
-  expect(tester.widget<Text>(title).textAlign, TextAlign.start);
+  expect(tester.widget<Text>(title).textAlign, TextAlign.center);
   final markRect = tester.getRect(find.byType(SiratiMark));
   final titleRect = tester.getRect(title);
   expect(markRect.bottom, lessThanOrEqualTo(titleRect.top));
-  if (rtl) {
-    expect(markRect.right, closeTo(titleRect.right, 0.5));
-  } else {
-    expect(markRect.left, closeTo(titleRect.left, 0.5));
-  }
+  expect(markRect.center.dx, closeTo(titleRect.center.dx, 0.5));
 
   // Dark icons on the light page, light icons on the dark one.
   final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
@@ -108,7 +103,7 @@ void main() {
     );
   });
 
-  testWidgets('login start-aligns the large title, subtitle and fields',
+  testWidgets('login centers the large title and subtitle while start-aligning fields',
       (tester) async {
     await tester.pumpWidget(ProviderScope(
       child: MaterialApp(
@@ -125,10 +120,10 @@ void main() {
     expect(find.text('Sign in to continue'), findsOneWidget);
 
     final title = tester.widget<Text>(find.text('Welcome to Siratie'));
-    expect(title.textAlign, TextAlign.start);
+    expect(title.textAlign, TextAlign.center);
 
     final subtitle = tester.widget<Text>(find.text('Sign in to continue'));
-    expect(subtitle.textAlign, TextAlign.start);
+    expect(subtitle.textAlign, TextAlign.center);
 
     final emailLabel = tester.widget<Text>(find.text('Email'));
     expect(emailLabel.textAlign, TextAlign.start);

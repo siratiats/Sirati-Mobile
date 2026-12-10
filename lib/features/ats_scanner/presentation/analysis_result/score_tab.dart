@@ -465,6 +465,7 @@ class _CriterionRow extends StatelessWidget {
                 ),
                 Text(
                   '${criterion.score} / ${criterion.max}',
+                  textDirection: TextDirection.ltr,
                   style: TextStyle(fontSize: 12, color: c.textSecondary),
                 ),
                 Container(

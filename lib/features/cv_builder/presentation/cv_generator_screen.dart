@@ -812,12 +812,12 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
                       ),
                     ),
                     Positioned(
-                      top: 6,
+                      bottom: 12,
                       left: 16,
                       right: 16,
                       child: IgnorePointer(
                         child: Align(
-                          alignment: Alignment.topCenter,
+                          alignment: Alignment.bottomCenter,
                           child: MotionMorph(
                             morphKey: _showAutoSaveIndicator
                                 ? 'autosave-shown'

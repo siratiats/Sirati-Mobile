@@ -102,19 +102,28 @@ class HomeLatestCvSection extends ConsumerWidget {
         const SizedBox(height: 8),
         body,
         const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.check_rounded, size: 16, color: c.primaryInk),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                l.homeHonesty,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: c.textSecondary, fontSize: 12.5),
-              ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 16,
+                      color: c.primaryInk,
+                    ),
+                  ),
+                ),
+                TextSpan(text: l.homeHonesty),
+              ],
             ),
-          ],
+            textAlign: TextAlign.center,
+            style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+          ),
         ),
       ],
     );

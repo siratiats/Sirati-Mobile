@@ -312,6 +312,7 @@ class AnimatedScoreRingState extends State<AnimatedScoreRing>
                             ),
                             Text(
                               '/100',
+                              textDirection: TextDirection.ltr,
                               style: TextStyle(
                                 fontSize: 12,
                                 color: c.textSecondary,

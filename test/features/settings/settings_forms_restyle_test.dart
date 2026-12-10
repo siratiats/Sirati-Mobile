@@ -290,7 +290,7 @@ void main() {
         final action = find.text(t.settingsDeleteMyAccount);
         expect(
           tester.renderObject<RenderParagraph>(action).text.style!.color,
-          c.onErrorContainer,
+          c.onError,
         );
 
         // Validation unchanged: empty password opens no dialog.

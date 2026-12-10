@@ -16,6 +16,7 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_list_tile.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/app_button.dart';
 import 'package:sirati/shared/widgets/components/app_dialog.dart';
 import 'package:sirati/shared/widgets/form_fields.dart';
 import 'package:sirati/shared/widgets/form_reveal.dart';
@@ -231,15 +232,28 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                 borderRadius: AppRadius.cardAll,
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Text(
-                    l10n.settingsDeleteWarning,
-                    textAlign: TextAlign.start,
-                    style: AppTextStyles.bodySm(c).copyWith(
-                      // Gated pair: onErrorContainer on errorLight.
-                      color: c.onErrorContainer,
-                      fontWeight: FontWeight.w600,
-                      height: 1.5,
-                    ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: c.onErrorContainer,
+                        size: 22,
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          l10n.settingsDeleteWarning,
+                          textAlign: TextAlign.start,
+                          style: AppTextStyles.bodySm(c).copyWith(
+                            // Gated pair: onErrorContainer on errorLight.
+                            color: c.onErrorContainer,
+                            fontWeight: FontWeight.w600,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -296,15 +310,15 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       : null,
                 ),
                 const SizedBox(height: AppSpacing.xl),
-                AppListSection(
-                  children: [
-                    _DestructiveRow(
-                      label: l10n.settingsDeleteMyAccount,
-                      loadingLabel: l10n.settingsDeleting,
-                      isLoading: _loading,
-                      onTap: () => unawaited(_deleteWithPassword()),
-                    ),
-                  ],
+                AppButton.destructive(
+                  label: _loading
+                      ? l10n.settingsDeleting
+                      : l10n.settingsDeleteMyAccount,
+                  icon: Icons.delete_outline_rounded,
+                  isLoading: _loading,
+                  onPressed: _loading
+                      ? null
+                      : () => unawaited(_deleteWithPassword()),
                 ),
               ],
             ],

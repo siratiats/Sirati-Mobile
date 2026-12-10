@@ -34,17 +34,17 @@ class ProfilePhoto extends StatelessWidget {
     final initial = name.trim().isEmpty ? '' : name.trim().characters.first;
     final fallback = DecoratedBox(
       decoration: BoxDecoration(
-        color: background ?? c.primaryLight,
+        color: background ?? c.primary,
         shape: BoxShape.circle,
       ),
       child: Center(
         child: initial.isEmpty
             ? Icon(Icons.person_rounded,
-                size: size * .5, color: foreground ?? c.primaryInk)
+                size: size * .5, color: foreground ?? c.onPrimary)
             : Text(
                 initial,
                 style: TextStyle(
-                  color: foreground ?? c.primaryInk,
+                  color: foreground ?? c.onPrimary,
                   fontSize: size * .4,
                   fontWeight: FontWeight.w700,
                 ),

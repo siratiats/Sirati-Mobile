@@ -13,6 +13,8 @@ import 'package:sirati/features/jobs/presentation/widgets/job_title_display.dart
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/job_news.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
+import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/fresh_glint.dart';
 
 /// "Latest jobs" on Home: the first few jobs of the unfiltered feed rendered
@@ -115,6 +117,7 @@ class DashboardJobsSection extends ConsumerWidget {
                     child: Builder(
                       builder: (rowContext) => HomeJobRow(
                         item: visible[i],
+                        index: i,
                         english: english,
                         onTap: () => _openJob(rowContext, visible[i]),
                       ),
@@ -136,11 +139,15 @@ class HomeJobRow extends StatelessWidget {
     required this.item,
     required this.english,
     required this.onTap,
+    this.index = 0,
   });
 
   final JobNews item;
   final bool english;
   final VoidCallback onTap;
+  final int index;
+
+  static String _isolateBidi(String text) => '\u2068$text\u2069';
 
   @override
   Widget build(BuildContext context) {
@@ -149,13 +156,11 @@ class HomeJobRow extends StatelessWidget {
     final company = (item.company ?? '').trim();
     final location = (item.location ?? '').trim();
     final published = jobPublishedText(item, l, english: english);
-    final meta = [
-      if (company.isNotEmpty) LocaleFormat.mixedTitle(company, english: english),
-      if (location.isNotEmpty) location,
-      if (published.isNotEmpty) published,
+    final whereMeta = [
+      if (location.isNotEmpty) _isolateBidi(location),
+      if (published.isNotEmpty) _isolateBidi(published),
     ].join(' · ');
     final destination = ApplyDestination.of(item);
-    final stackedChip = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
 
     final Widget? applyChip = switch (destination) {
       ApplyLink() => _ApplyMethodChip(
@@ -169,6 +174,12 @@ class HomeJobRow extends StatelessWidget {
       ApplyNone() => null,
     };
 
+    final metaStyle = AppTypography.of(
+      context,
+      AppTypography.bodySm,
+      color: c.textSecondary,
+    );
+
     return InkWell(
       onTap: onTap,
       splashFactory: NoSplash.splashFactory,
@@ -176,10 +187,11 @@ class HomeJobRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _CompanyInitialAvatar(
               seed: company.isNotEmpty ? company : item.title,
+              index: index,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -198,33 +210,54 @@ class HomeJobRow extends StatelessWidget {
                       color: c.textPrimary,
                     ),
                   ),
-                  if (meta.isNotEmpty) ...[
-                    const SizedBox(height: 3),
+                  if (company.isNotEmpty) ...[
+                    const SizedBox(height: 2),
                     Text(
-                      meta,
+                      LocaleFormat.mixedTitle(company, english: english),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.of(
-                        context,
-                        AppTypography.bodySm,
-                        color: c.textSecondary,
-                      ),
+                      style: metaStyle,
                     ),
                   ],
-                  if (stackedChip && applyChip != null) ...[
-                    const SizedBox(height: 6),
+                  if (whereMeta.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.place_outlined,
+                          size: 14,
+                          color: c.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            whereMeta,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: metaStyle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (applyChip != null) ...[
+                    const SizedBox(height: 8),
                     applyChip,
                   ],
                 ],
               ),
             ),
-            if (!stackedChip && applyChip != null) ...[
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 116),
-                child: applyChip,
+            const SizedBox(width: 6),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: ExcludeSemantics(
+                child: DirectionalIcon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: c.textHint,
+                ),
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -233,18 +266,19 @@ class HomeJobRow extends StatelessWidget {
 }
 
 class _CompanyInitialAvatar extends StatelessWidget {
-  const _CompanyInitialAvatar({required this.seed});
+  const _CompanyInitialAvatar({required this.seed, required this.index});
 
   final String seed;
+  final int index;
 
-  static List<Color> _palette(SiratiColors c) => [
-        c.primary,
-        const Color(0xFF0066CC), // ignore: hardcoded_color -- iOS blue avatar fill (>= 4.5:1 with white)
-        const Color(0xFF7B3FE4), // ignore: hardcoded_color -- iOS purple avatar fill (>= 4.5:1 with white)
-        const Color(0xFFC25400), // ignore: hardcoded_color -- iOS orange avatar fill (>= 4.5:1 with white)
-        const Color(0xFF1F8238), // ignore: hardcoded_color -- iOS green avatar fill (>= 4.5:1 with white)
-        c.inkSurface,
-      ];
+  static const _tones = [
+    AppIconBadgeTone.teal,
+    AppIconBadgeTone.blue,
+    AppIconBadgeTone.orange,
+    AppIconBadgeTone.purple,
+    AppIconBadgeTone.green,
+    AppIconBadgeTone.amber,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -254,31 +288,28 @@ class _CompanyInitialAvatar extends StatelessWidget {
       0,
       (h, unit) => (h * 31 + unit) & 0x7FFFFFFF,
     );
-    final colors = _palette(c);
-    final bg = colors[hash % colors.length];
-    final fg = c.onPrimary;
+    final tone = _tones[(index * 2 + hash) % _tones.length];
     final initial =
         trimmed.isEmpty ? '' : trimmed.characters.first.toUpperCase();
 
-    return Container(
-      width: 42,
-      height: 42,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(11),
-      ),
-      alignment: Alignment.center,
-      child: initial.isEmpty
-          ? Icon(Icons.work_outline_rounded, color: fg, size: 20)
-          : Text(
-              initial,
-              style: TextStyle(
-                color: fg,
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                height: 1.1,
+    return ExcludeSemantics(
+      child: AppIconBadge(
+        icon: Icons.work_outline_rounded,
+        tone: tone,
+        size: 42,
+        radius: 11,
+        glyph: initial.isEmpty
+            ? null
+            : Text(
+                initial,
+                style: TextStyle(
+                  color: c.onPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                ),
               ),
-            ),
+      ),
     );
   }
 }

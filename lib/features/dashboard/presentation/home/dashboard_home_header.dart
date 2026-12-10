@@ -164,8 +164,6 @@ class _Pill extends StatelessWidget {
                           name: name,
                           size: 34,
                           premium: user?.subscriptionStatus.isPremium ?? false,
-                          background: c.primaryLight,
-                          foreground: c.primaryInk,
                         ),
                       ),
                     ),

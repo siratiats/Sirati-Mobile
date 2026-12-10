@@ -3,19 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/auth/presentation/sign_in_required_screen.dart';
 import 'package:sirati/features/dashboard/application/education_interest_controller.dart';
-import 'package:sirati/features/dashboard/presentation/education_detail_screen.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_glass_header.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/navigation/dashboard_scroll_end.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
-import 'package:sirati/shared/widgets/app_list_tile.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/screen_header.dart';
 
@@ -58,11 +58,14 @@ class EducationScreen extends ConsumerWidget {
           l10n.dashboardEducationInterestThanks,
         );
       }
+    } on ApiException catch (e) {
+      if (!context.mounted) return;
+      AppSnackBar.fromException(context, e);
     } catch (_) {
       if (!context.mounted) return;
       AppSnackBar.error(
         context,
-        l10n.sharedErrorNetworkSubtitle,
+        l10n.coreApiErrorUnexpected,
       );
     }
   }
@@ -79,7 +82,9 @@ class EducationScreen extends ConsumerWidget {
     return ColoredBox(
       key: EducationScreen.pageKey,
       color: context.sirati.groupedBackground,
-      child: GroupedSurface(
+      child: Material(
+        type: MaterialType.transparency,
+        child: GroupedSurface(
         child: SafeArea(
           top: false,
           bottom: false,
@@ -114,7 +119,7 @@ class EducationScreen extends ConsumerWidget {
                                 english: english,
                                 title: l10n.dashboardEducationTitle,
                                 subtitle: l10n.dashboardEducationSubtitle,
-                                icon: Icons.school_rounded,
+                                showAvatar: false,
                                 unreadCount: SessionCache.instance.unreadCount,
                                 // Named routes, so guests get the sign-in invitation.
                                 onNotifications: () => Navigator.of(context)
@@ -155,11 +160,8 @@ class EducationScreen extends ConsumerWidget {
                                 MotionReveal(
                                   order: 1,
                                   child: _UpcomingFeatureRow(
-                                    index: 0,
-                                    english: english,
                                     icon: Icons.auto_stories_rounded,
-                                    iconColor: context.sirati.info,
-                                    iconBg: context.sirati.infoLight,
+                                    tone: AppIconBadgeTone.blue,
                                     title: l10n.dashboardEducationCoursesTitle,
                                     description:
                                         l10n.dashboardEducationCoursesBody,
@@ -168,11 +170,8 @@ class EducationScreen extends ConsumerWidget {
                                 MotionReveal(
                                   order: 2,
                                   child: _UpcomingFeatureRow(
-                                    index: 1,
-                                    english: english,
                                     icon: Icons.record_voice_over_rounded,
-                                    iconColor: context.sirati.primaryInk,
-                                    iconBg: context.sirati.primaryLight,
+                                    tone: AppIconBadgeTone.purple,
                                     title:
                                         l10n.dashboardEducationInterviewTitle,
                                     description:
@@ -182,11 +181,8 @@ class EducationScreen extends ConsumerWidget {
                                 MotionReveal(
                                   order: 3,
                                   child: _UpcomingFeatureRow(
-                                    index: 2,
-                                    english: english,
                                     icon: Icons.verified_rounded,
-                                    iconColor: context.sirati.tertiary,
-                                    iconBg: context.sirati.tertiaryLight,
+                                    tone: AppIconBadgeTone.orange,
                                     title:
                                         l10n.dashboardEducationAtsGuidesTitle,
                                     description:
@@ -210,6 +206,7 @@ class EducationScreen extends ConsumerWidget {
             },
           ),
         ),
+      ),
       ),
     );
   }
@@ -272,14 +269,26 @@ class _ComingSoonHero extends StatelessWidget {
               color: context.sirati.primaryLight,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: Text(
-              l10n.dashboardEducationComingSoonBadge,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: context.sirati.primaryInk,
-                letterSpacing: 0.5,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 14,
+                  color: context.sirati.primaryInk,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    l10n.dashboardEducationComingSoonBadge,
+                    style: AppTypography.of(
+                      context,
+                      AppTypography.labelSm,
+                      color: context.sirati.primaryInk,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),
@@ -345,20 +354,14 @@ class _ComingSoonHero extends StatelessWidget {
 /// One flat row of the "What's coming" section: icon box, title and the
 /// full description (never truncated; it is the only copy).
 class _UpcomingFeatureRow extends StatelessWidget {
-  final int index;
-  final bool english;
   final IconData icon;
-  final Color iconColor;
-  final Color iconBg;
+  final AppIconBadgeTone tone;
   final String title;
   final String description;
 
   const _UpcomingFeatureRow({
-    required this.index,
-    required this.english,
     required this.icon,
-    required this.iconColor,
-    required this.iconBg,
+    required this.tone,
     required this.title,
     required this.description,
   });
@@ -366,9 +369,6 @@ class _UpcomingFeatureRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.sirati;
-    final l10n = AppLocalizations.of(context);
-    final readingMinutes =
-        EducationDetailScreen.estimateReadingMinutes('$title $description');
 
     return PressScale(
       child: MergeSemantics(
@@ -381,60 +381,21 @@ class _UpcomingFeatureRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ExcludeSemantics(
-                child: AppListIcon(icon, background: iconBg, color: iconColor),
+                child: AppIconBadge(
+                  icon: icon,
+                  tone: tone,
+                  size: AppListTileMetrics.groupedIcon,
+                ),
               ),
               const SizedBox(width: AppListTileMetrics.gap),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          title,
-                          textAlign: TextAlign.start,
-                          style: AppTextStyles.titleSm(c),
-                        ),
-                        if (readingMinutes != null)
-                          Container(
-                            key: EducationScreen.readingTimeKeyFor(index),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.primaryLight,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.schedule_rounded,
-                                  size: 13,
-                                  color: c.primaryInk,
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    readingMinutes <= 1
-                                        ? l10n.educationReadingTimeOne
-                                        : l10n.educationReadingTimeMinutes(
-                                            readingMinutes),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: c.primaryInk,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+                    Text(
+                      title,
+                      textAlign: TextAlign.start,
+                      style: AppTextStyles.titleSm(c),
                     ),
                     const SizedBox(height: 2),
                     Text(

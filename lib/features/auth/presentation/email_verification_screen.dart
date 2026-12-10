@@ -601,7 +601,7 @@ class _OtpCodeBoxes extends StatelessWidget {
                 child: _OtpDigitBox(
                   key: EmailVerificationScreen.otpBoxKey(i),
                   digit: i < count ? code[i] : null,
-                  active: hasFocus && i == activeIndex,
+                  active: (hasFocus || count == 0) && i == activeIndex,
                   hasError: hasError,
                   fill: boxFill,
                   duration: duration,

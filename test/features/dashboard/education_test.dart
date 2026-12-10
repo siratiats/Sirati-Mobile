@@ -1,6 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sirati/core/network/api_config.dart';
+import 'package:sirati/core/network/api_exception.dart';
+import 'package:sirati/core/storage/auth_token_store.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/auth/presentation/sign_in_required_screen.dart';
 import 'package:sirati/features/dashboard/application/education_interest_controller.dart';
@@ -44,6 +51,7 @@ class _Remote extends EducationInterestRemote {
   bool registered = false;
   int registerCalls = 0;
   String? lastPlatform;
+  Object? registerError;
 
   @override
   Future<bool> fetchStatus() async => registered;
@@ -52,6 +60,8 @@ class _Remote extends EducationInterestRemote {
   Future<bool> register({required String platform}) async {
     registerCalls++;
     lastPlatform = platform;
+    final error = registerError;
+    if (error != null) throw error;
     registered = true;
     return true;
   }
@@ -177,6 +187,95 @@ void main() {
 
       expect(remote.registerCalls, 0);
       expect(find.byType(SignInRequiredScreen), findsOneWidget);
+    });
+
+    for (final (label, error, expectedText, mustNotShowNetworkError) in [
+      (
+        '401 auth',
+        const ApiException(
+          'Session expired, please sign in again.',
+          statusCode: 401,
+          type: ApiErrorType.auth,
+        ),
+        'Session expired, please sign in again.',
+        true,
+      ),
+      (
+        '429 rate limited',
+        const ApiException(
+          'Too many attempts. Try again in a minute.',
+          statusCode: 429,
+          type: ApiErrorType.rateLimited,
+        ),
+        'Too many attempts. Try again in a minute.',
+        true,
+      ),
+      (
+        '500 server',
+        const ApiException(
+          'Waitlist service temporarily unavailable.',
+          statusCode: 500,
+          type: ApiErrorType.server,
+        ),
+        'Waitlist service temporarily unavailable.',
+        true,
+      ),
+      (
+        'network exception',
+        const ApiException.network('No internet connection detected.'),
+        'No internet connection detected.',
+        true,
+      ),
+    ]) {
+      testWidgets(
+          'Tapping Register interest surfaces $label ApiException message',
+          (tester) async {
+        tester.view.physicalSize = const Size(1080, 3200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final store = _Store();
+        final remote = _Remote()..registerError = error;
+        await tester.pumpWidget(
+            app(store, remote, AppTheme.lightFor(arabic: false)));
+        await tester.pumpAndSettle();
+
+        final l10n = AppLocalizations.of(
+            tester.element(find.byType(EducationScreen)));
+
+        await tester.tap(find.text('Register interest'));
+        await tester.pumpAndSettle();
+
+        expect(store.saved, isFalse);
+        expect(find.text(expectedText), findsOneWidget);
+        if (mustNotShowNetworkError) {
+          expect(find.text(l10n.sharedErrorNetworkSubtitle), findsNothing);
+        }
+      });
+    }
+
+    testWidgets(
+        'Tapping Register interest shows unexpected error for non-ApiException',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final store = _Store();
+      final remote = _Remote()..registerError = StateError('boom');
+      await tester.pumpWidget(
+          app(store, remote, AppTheme.lightFor(arabic: false)));
+      await tester.pumpAndSettle();
+
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(EducationScreen)));
+
+      await tester.tap(find.text('Register interest'));
+      await tester.pumpAndSettle();
+
+      expect(store.saved, isFalse);
+      expect(find.text(l10n.coreApiErrorUnexpected), findsOneWidget);
+      expect(find.text(l10n.sharedErrorNetworkSubtitle), findsNothing);
     });
 
     for (final (mode, theme) in [
@@ -586,7 +685,7 @@ void main() {
       expect(reveals, orderedEquals([0, 1, 2, 3, 4]));
       expect(find.byType(PressScale), findsAtLeastNWidgets(5));
       for (var i = 0; i < 3; i++) {
-        expect(find.byKey(EducationScreen.readingTimeKeyFor(i)), findsOneWidget);
+        expect(find.byKey(EducationScreen.readingTimeKeyFor(i)), findsNothing);
       }
       // Reduced motion: MotionReveal skips FadeTransition/SlideTransition.
       expect(
@@ -686,5 +785,63 @@ void main() {
         });
       }
     }
+  });
+
+  group('EducationInterestRemote', () {
+    test('default provider wires a token provider into ApiClient', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final remote = container.read(educationInterestRemoteProvider);
+      expect(remote.apiClient.hasTokenProvider, isTrue);
+    });
+
+    test('sends Bearer authorization header on status and register requests',
+        () async {
+      const secretToken = 'tok-secret-123';
+      final recorded = <({
+        String method,
+        String path,
+        String? authHeader,
+        Map<String, dynamic>? body,
+      })>[];
+
+      final remote = EducationInterestRemote(
+        tokenStore: MemoryAuthTokenStore(secretToken),
+        httpClient: MockClient((request) async {
+          recorded.add((
+            method: request.method,
+            path: request.url.path,
+            authHeader: request.headers['Authorization'],
+            body: request.body.isEmpty
+                ? null
+                : jsonDecode(request.body) as Map<String, dynamic>,
+          ));
+          return http.Response(jsonEncode({'registered': true}), 200);
+        }),
+      );
+
+      expect(await remote.fetchStatus(), isTrue);
+      for (final platform in ['ios', 'android', 'web']) {
+        expect(await remote.register(platform: platform), isTrue);
+      }
+
+      expect(recorded, hasLength(4));
+      expect(recorded[0].method, 'GET');
+      expect(recorded[0].path, '/api/mobile/education-interest/status');
+      expect(recorded[0].authHeader, 'Bearer $secretToken');
+
+      for (var i = 0; i < 3; i++) {
+        final expectedPlatform = ['ios', 'android', 'web'][i];
+        final req = recorded[i + 1];
+        expect(req.method, 'POST');
+        expect(req.path, '/api/mobile/education-interest');
+        expect(req.authHeader, 'Bearer $secretToken');
+        expect(req.body, {
+          'platform': expectedPlatform,
+          'app_version': ApiConfig.appVersion,
+        });
+      }
+    });
   });
 }

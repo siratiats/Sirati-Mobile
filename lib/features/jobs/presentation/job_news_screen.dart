@@ -140,10 +140,12 @@ class _JobNewsScreenState extends ConsumerState<JobNewsScreen> {
 
     // Top & bottom stay open: the pinned glass header pads below the status
     // bar and the list scrolls behind the floating bottom bar.
-    return SafeArea(
-      top: false,
-      bottom: false,
-      child: LayoutBuilder(
+    return Material(
+      color: context.sirati.pageBackground,
+      child: SafeArea(
+        top: false,
+        bottom: false,
+        child: LayoutBuilder(
         builder: (context, constraints) {
           final useMasterDetail =
               layout.useMasterDetail && constraints.maxWidth >= 720;
@@ -326,6 +328,7 @@ class _JobNewsScreenState extends ConsumerState<JobNewsScreen> {
           );
         },
       ),
+      ),
     );
   }
 }
@@ -403,7 +406,7 @@ class _JobNewsList extends ConsumerWidget {
                   child: ScreenHeader(
                     english: english,
                     title: l.jobNewsTitle,
-                    icon: Icons.work_rounded,
+                    showAvatar: false,
                     unreadCount: SessionCache.instance.unreadCount,
                     onNotifications: () => Navigator.of(context)
                         .pushNamed(AppRoutes.notifications),

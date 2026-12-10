@@ -92,7 +92,7 @@ class GreetingRevealState extends State<GreetingReveal>
     final evening = widget.dayPart == DayPart.evening;
     final text = Text(
       widget.text,
-      maxLines: 1,
+      maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: widget.style,
     );

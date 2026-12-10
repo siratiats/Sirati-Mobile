@@ -296,8 +296,8 @@ void main() {
             var selectedCount = 0;
             for (final e in pills.evaluate()) {
               final fill = (e.widget as Material).color;
-              expect(fill, anyOf(c.cardFill, c.primaryLight));
-              if (fill == c.primaryLight) selectedCount++;
+              expect(fill, anyOf(c.cardFill, c.brandSurface));
+              if (fill == c.brandSurface) selectedCount++;
             }
             // One preset and one region.
             expect(selectedCount, 2);

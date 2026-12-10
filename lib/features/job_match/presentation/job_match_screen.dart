@@ -21,6 +21,7 @@ import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/motion.dart';
@@ -174,36 +175,89 @@ class _JobMatchScreenState extends ConsumerState<JobMatchScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l.jobMatchEntryTitle,
-                style: AppTypography.of(context, AppTypography.headlineMd),
-              ),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                l.jobMatchEntrySubtitle,
-                style: AppTypography.of(
-                  context,
-                  AppTypography.bodyMd,
-                  color: c.textSecondary,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: PageSurface.fillOf(context),
+            borderRadius: AppRadius.cardAll,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const ExcludeSemantics(
+                      child: AppIconBadge(
+                        icon: Icons.track_changes_rounded,
+                        tone: AppIconBadgeTone.orange,
+                        size: 42,
+                        radius: 12,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l.jobMatchEntryTitle,
+                            style: AppTypography.of(
+                                context, AppTypography.headlineMd),
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            l.jobMatchEntrySubtitle,
+                            style: AppTypography.of(
+                              context,
+                              AppTypography.bodyMd,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              if (remaining != null) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  l.jobMatchQuotaRemaining(remaining),
-                  style: AppTypography.of(
-                    context,
-                    AppTypography.labelMd,
-                    color: c.textSecondary,
+                if (remaining != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.primaryLight,
+                      borderRadius: AppRadius.capsuleAll,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.bolt_rounded,
+                            size: 16,
+                            color: c.primaryInk,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              l.jobMatchQuotaRemaining(remaining),
+                              style: AppTypography.of(
+                                context,
+                                AppTypography.labelMd,
+                                color: c.primaryInk,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -725,13 +779,16 @@ class _CharCounter extends StatelessWidget {
         final over = count > max;
         return Padding(
           padding: const EdgeInsets.only(top: AppSpacing.xxs),
-          child: Text(
-            l.jobMatchCharCount(count, max),
-            textAlign: TextAlign.end,
-            style: AppTypography.of(
-              context,
-              over ? AppTypography.labelLg : AppTypography.labelMd,
-              color: over ? c.textPrimary : c.textSecondary,
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Text(
+              l.jobMatchCharCount(count, max),
+              textDirection: TextDirection.ltr,
+              style: AppTypography.of(
+                context,
+                over ? AppTypography.labelLg : AppTypography.labelMd,
+                color: over ? c.textPrimary : c.textSecondary,
+              ),
             ),
           ),
         );

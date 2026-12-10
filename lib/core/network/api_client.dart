@@ -18,6 +18,9 @@ class ApiClient {
   final Future<String?> Function()? _tokenProvider;
   static const _timeout = Duration(seconds: 45);
 
+  /// Whether this client attaches a bearer token from a token provider.
+  bool get hasTokenProvider => _tokenProvider != null;
+
   /// Invoked once when an authenticated call returns 401.
   /// Set from app bootstrap (see [AuthSessionGuard]).
   ///

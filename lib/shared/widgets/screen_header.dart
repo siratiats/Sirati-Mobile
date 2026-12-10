@@ -36,6 +36,7 @@ class ScreenHeader extends StatelessWidget {
   final double titleSize;
   final String? avatarLabel;
   final IconData? icon;
+  final bool showAvatar;
 
   const ScreenHeader({
     super.key,
@@ -49,6 +50,7 @@ class ScreenHeader extends StatelessWidget {
     this.avatarLabel,
     this.icon,
     this.onAvatarTap,
+    this.showAvatar = true,
   });
 
   @override
@@ -62,18 +64,22 @@ class ScreenHeader extends StatelessWidget {
 
         // The title may be a greeting in any language: never parse a name
         // out of it. Without a caller-given label the avatar shows an icon.
-        final avatar = ProfileAvatar(
-          icon: icon,
-          label: avatarLabel,
-          onTap: onAvatarTap,
-          english: english,
-        );
+        final avatar = showAvatar
+            ? ProfileAvatar(
+                icon: icon,
+                label: avatarLabel,
+                onTap: onAvatarTap,
+                english: english,
+              )
+            : null;
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            avatar,
-            const SizedBox(width: 12),
+            if (avatar != null) ...[
+              avatar,
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

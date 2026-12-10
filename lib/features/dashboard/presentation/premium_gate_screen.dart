@@ -19,7 +19,7 @@ import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/services/session_user_provider.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
-import 'package:sirati/shared/widgets/app_list_tile.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
@@ -867,16 +867,20 @@ class _Hero extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Icon(
-              Icons.workspace_premium_rounded,
-              size: 40,
-              color: c.primaryInk,
+            const ExcludeSemantics(
+              child: AppIconBadge(
+                icon: Icons.workspace_premium_rounded,
+                tone: AppIconBadgeTone.teal,
+                size: 64,
+                radius: 18,
+              ),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.md),
             Text(
               feature.title(l),
+              textAlign: TextAlign.center,
               style: AppTypography.of(
                 context,
                 AppTypography.headlineLg,
@@ -886,6 +890,7 @@ class _Hero extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             Text(
               feature.body(l),
+              textAlign: TextAlign.center,
               style: AppTypography.of(
                 context,
                 AppTypography.bodyMd,
@@ -917,29 +922,34 @@ class _Benefits extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final items = <(IconData, String, String)>[
+    final items = <(IconData, AppIconBadgeTone, String, String)>[
       (
         Icons.picture_as_pdf_outlined,
+        AppIconBadgeTone.blue,
         l.premiumGateBenefitPdf,
         l.premiumGateBenefitPdfBody,
       ),
       (
         Icons.auto_awesome_outlined,
+        AppIconBadgeTone.purple,
         l.premiumGateBenefitAi,
         l.premiumGateBenefitAiBody,
       ),
       (
         Icons.fact_check_outlined,
+        AppIconBadgeTone.green,
         l.premiumGateBenefitAts,
         l.premiumGateBenefitAtsBody,
       ),
       (
         Icons.work_outline_rounded,
+        AppIconBadgeTone.orange,
         l.premiumGateBenefitJobMatch,
         l.premiumGateBenefitJobMatchBody,
       ),
       (
         Icons.all_inclusive_rounded,
+        AppIconBadgeTone.teal,
         l.premiumGateBenefitLimits,
         l.premiumGateBenefitLimitsBody,
       ),
@@ -960,8 +970,8 @@ class _Benefits extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         AppListSection(
           children: [
-            for (final (icon, title, body) in items)
-              _BenefitRow(icon: icon, title: title, body: body),
+            for (final (icon, tone, title, body) in items)
+              _BenefitRow(icon: icon, tone: tone, title: title, body: body),
           ],
         ),
       ],
@@ -972,11 +982,13 @@ class _Benefits extends StatelessWidget {
 class _BenefitRow extends StatelessWidget {
   const _BenefitRow({
     required this.icon,
+    required this.tone,
     required this.title,
     required this.body,
   });
 
   final IconData icon;
+  final AppIconBadgeTone tone;
   final String title;
   final String body;
 
@@ -993,7 +1005,13 @@ class _BenefitRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ExcludeSemantics(child: AppListIcon(icon)),
+            ExcludeSemantics(
+              child: AppIconBadge(
+                icon: icon,
+                tone: tone,
+                size: AppListTileMetrics.groupedIcon,
+              ),
+            ),
             const SizedBox(width: AppListTileMetrics.gap),
             Expanded(
               child: Column(

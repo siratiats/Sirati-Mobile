@@ -579,12 +579,15 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
           ],
           Divider(height: AppSpacing.xl, color: c.textSecondary),
           if (_blocks.isEmpty)
-            Text(
-              l.cvHubEmpty,
-              style: AppTypography.of(
-                context,
-                AppTypography.bodySm,
-                color: c.textSecondary,
+            Directionality(
+              textDirection: AppLocale.direction(context),
+              child: Text(
+                l.cvHubEmpty,
+                style: AppTypography.of(
+                  context,
+                  AppTypography.bodySm,
+                  color: c.textSecondary,
+                ),
               ),
             )
           else

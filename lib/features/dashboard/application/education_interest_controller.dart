@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:sirati/core/network/analytics_service.dart';
 import 'package:sirati/core/network/api_client.dart';
 import 'package:sirati/core/network/api_config.dart';
+import 'package:sirati/core/storage/auth_token_store.dart';
 import 'package:sirati/core/storage/preference_store.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 
@@ -16,11 +18,20 @@ class EducationInterestStore {
 
 /// Server waitlist API behind the education "notify me" button; tests replace it.
 class EducationInterestRemote {
-  EducationInterestRemote({ApiClient? client}) : _client = client;
+  EducationInterestRemote({
+    ApiClient? client,
+    http.Client? httpClient,
+    AuthTokenStore tokenStore = const AuthTokenStore(),
+  }) : _api = client ??
+            ApiClient(
+              httpClient: httpClient,
+              tokenProvider: tokenStore.readToken,
+            );
 
-  final ApiClient? _client;
+  final ApiClient _api;
 
-  ApiClient get _api => _client ?? ApiClient();
+  @visibleForTesting
+  ApiClient get apiClient => _api;
 
   Future<bool> fetchStatus() async {
     final res = await _api.getJson('/mobile/education-interest/status');
