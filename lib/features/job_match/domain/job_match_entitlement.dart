@@ -52,7 +52,9 @@ class JobMatchEntitlement {
     final trialDays = _int(state['trial_days']) ?? 0;
 
     final JobMatchAccess access;
-    if (state['is_subscribed'] != true) {
+    if (state['job_match_available'] == false) {
+      access = JobMatchAccess.unavailable;
+    } else if (state['is_subscribed'] != true) {
       access = JobMatchAccess.subscriptionRequired;
     } else if (state['can_job_match'] == true) {
       access = JobMatchAccess.allowed;

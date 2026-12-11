@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:sirati/core/network/api_client.dart';
 import 'package:sirati/core/storage/auth_token_store.dart';
 import 'package:sirati/core/storage/guest_session.dart';
+import 'package:sirati/features/auth/presentation/email_verification_screen.dart';
 import 'package:sirati/features/auth/presentation/login_screen.dart';
 import 'package:sirati/features/auth/presentation/session_expired_screen.dart';
 import 'package:sirati/features/auth/presentation/sign_in_required_screen.dart';
 import 'package:sirati/shared/services/local_session_cleanup.dart';
 import 'package:sirati/shared/services/notification_service.dart';
+import 'package:sirati/shared/services/session_cache.dart';
 
 /// Handles mid-session auth expiry (401) with a single redirect.
 class AuthSessionGuard {
@@ -16,6 +18,7 @@ class AuthSessionGuard {
 
   static bool _handling = false;
   static bool _signInPromptOpen = false;
+  static Object? _verifyPromptToken;
   static GlobalKey<NavigatorState>? _navigatorKey;
   static AuthTokenStore tokenStore = const AuthTokenStore();
   static LocalSessionCleanup? _localSessionCleanup;
@@ -40,6 +43,7 @@ class AuthSessionGuard {
         ));
       }
     };
+    ApiClient.onEmailNotVerified = handleEmailNotVerified;
   }
 
   /// Test hook — restores debounce and the default token store.
@@ -49,11 +53,45 @@ class AuthSessionGuard {
   }) {
     _handling = false;
     _signInPromptOpen = false;
+    _verifyPromptToken = null;
     GuestSession.active.value = false;
     _navigatorKey = null;
     tokenStore = store ?? const AuthTokenStore();
     _localSessionCleanup = localSessionCleanup;
     ApiClient.onAuthExpired = null;
+    ApiClient.onEmailNotVerified = null;
+  }
+
+  /// Clears the verification-redirect guard only if [token] matches the
+  /// currently mounted guard-pushed [EmailVerificationScreen] instance.
+  static void clearVerifyPrompt(Object? token) {
+    if (token != null && identical(_verifyPromptToken, token)) {
+      _verifyPromptToken = null;
+    }
+  }
+
+  /// Redirects an unverified session (e.g. launched offline into Home) to
+  /// [EmailVerificationScreen] once when a protected route answers 403
+  /// `email_not_verified`.
+  static Future<void> handleEmailNotVerified({String? requestToken}) async {
+    if (_handling || _verifyPromptToken != null) return;
+    final current = await tokenStore.readToken();
+    if (_isStaleRequest(requestToken, current)) return;
+    if (_handling || _verifyPromptToken != null) return;
+    final nav = _navigatorKey?.currentState;
+    if (nav == null) return;
+    final token = Object();
+    _verifyPromptToken = token;
+    final email = SessionCache.instance.user.value?.email ?? '';
+    unawaited(nav.pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => EmailVerificationScreen(
+          email: email,
+          guardToken: token,
+        ),
+      ),
+      (route) => false,
+    ));
   }
 
   /// Clear local session and leave authenticated screens once (parallel 401s
@@ -137,7 +175,9 @@ class AuthSessionGuard {
       // saved after this call started (login racing a startup 401).
       return current != null && current.isNotEmpty;
     }
-    if (current == null || current.isEmpty) return false;
+    // Session was already cleared (e.g. logout or prior expiry); an in-flight
+    // 401 for the old token must not hijack LoginScreen with SessionExpired.
+    if (current == null || current.isEmpty) return true;
     return request != current;
   }
 

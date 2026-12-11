@@ -73,7 +73,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    NotificationService.instance.onNotificationTap = _onNotificationTap;
+    // Attach after the first frame so any pending terminated-launch tap flushes
+    // when MediaQuery, Navigator, and Riverpod are safe to use.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      NotificationService.instance.onNotificationTap = _onNotificationTap;
+    });
     _logTab(_tab);
     unawaited(_resolveSession());
   }
@@ -103,6 +108,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       NotificationEngagementService.instance.reportActivity(event: 'app_open'),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       unawaited(_activatePushAfterVisible());
     });
   }
@@ -123,8 +129,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<void> _activatePushAfterVisible() async {
     try {
-      await NotificationService.instance.requestPermission();
-      await NotificationService.instance.registerToken();
+      await NotificationService.instance.activatePushIfEnabled();
     } catch (e, st) {
       debugPrint('[FCM] post-home registration skipped: $e\n$st');
     }

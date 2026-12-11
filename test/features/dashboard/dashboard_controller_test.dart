@@ -58,7 +58,9 @@ void main() {
     await load();
     expect(SessionCache.instance.unreadCount, 4);
 
-    content.payload = {'unread_notifications': 9};
+    content.payload = {
+      'stats': {'unread_notifications': 9},
+    };
     final next = container.refresh(dashboardProvider(true).future);
     await next;
     expect(SessionCache.instance.unreadCount, 9);

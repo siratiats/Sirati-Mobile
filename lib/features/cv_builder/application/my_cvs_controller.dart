@@ -20,6 +20,7 @@ class MyCvsController extends AsyncNotifier<CvList> {
 
   final bool english;
   bool _loadedOnce = false;
+  bool _loadingMore = false;
   final _deleting = <int>{};
 
   @override
@@ -30,6 +31,28 @@ class MyCvsController extends AsyncNotifier<CvList> {
         .read(mobileContentServiceProvider)
         .myCvs(english, force: force);
     return CvList.fromPayload(data, english: english);
+  }
+
+  /// Fetches the next page of CVs when [CvList.hasMore] is true.
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (current == null || !current.hasMore || _loadingMore) return;
+    _loadingMore = true;
+    try {
+      final data = await ref
+          .read(mobileContentServiceProvider)
+          .myCvsPage(english, page: current.currentPage + 1);
+      if (!ref.mounted) return;
+      final latest = state.value;
+      if (latest == null || latest.currentPage != current.currentPage) return;
+      state = AsyncData(
+        latest.appendPage(CvList.fromPayload(data, english: english)),
+      );
+    } catch (_) {
+      // Keep the already loaded items visible on transient load-more errors.
+    } finally {
+      _loadingMore = false;
+    }
   }
 
   /// Deletes [id] on the server, removes it from the list immediately, then

@@ -101,6 +101,14 @@ class MobileContentService {
     );
   }
 
+  /// Fetches page [page] (>= 2) of `/mobile/my-cvs` without disk caching.
+  Future<Map<String, dynamic>> myCvsPage(bool english, {required int page}) {
+    final lang = _lang(english);
+    return _apiClient
+        .getJson('/mobile/my-cvs?lang=$lang&page=$page')
+        .then(_data);
+  }
+
   Future<Map<String, dynamic>> education(
     bool english, {
     String type = 'study',
@@ -238,8 +246,9 @@ class MobileContentService {
   }
 
   Future<Map<String, dynamic>> notifications({bool force = false}) {
+    final lang = AppLocale.languageCode.value;
     return _cached(
-      'notifications',
+      'notifications:$lang',
       force: force,
       ttl: const Duration(seconds: 30),
       // Never disk-cache notifications (sensitive / user-specific ephemeral).
@@ -253,13 +262,13 @@ class MobileContentService {
   Future<Map<String, dynamic>> markNotificationRead(int id) async {
     final response =
         await _apiClient.postJson('/mobile/notifications/$id/read', const {});
-    invalidate('notifications');
+    invalidate('notifications:');
     return _data(response);
   }
 
   Future<void> markAllNotificationsRead() async {
     await _apiClient.postJson('/mobile/notifications/read-all', const {});
-    invalidate('notifications');
+    invalidate('notifications:');
   }
 
   /// Network-first with memory TTL short-circuit.

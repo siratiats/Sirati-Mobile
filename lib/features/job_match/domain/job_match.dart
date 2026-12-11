@@ -135,6 +135,7 @@ class JobMatchSuggestion {
     required this.rationale,
     required this.jdTerms,
     required this.needsUserFact,
+    this.appliable = true,
   });
 
   final String key;
@@ -148,10 +149,15 @@ class JobMatchSuggestion {
   /// employers); applying it requires explicit user confirmation.
   final bool needsUserFact;
 
+  /// Whether the server can structurally apply this suggestion to the CV.
+  final bool appliable;
+
   /// Whether the user may select this suggestion for automatic apply.
   bool get selectable => canApply(factConfirmed: false);
   bool canApply({required bool factConfirmed}) =>
-      after.trim().isNotEmpty && (!needsUserFact || factConfirmed);
+      appliable &&
+      after.trim().isNotEmpty &&
+      (!needsUserFact || factConfirmed);
 
   factory JobMatchSuggestion.fromJson(Map<String, dynamic> json) {
     final target = json['target'];
@@ -166,6 +172,7 @@ class JobMatchSuggestion {
       // Only an explicit false allows applying without confirmation.
       // Missing or malformed metadata requires the user's confirmation.
       needsUserFact: json['needs_user_fact'] != false,
+      appliable: json['appliable'] != false,
     );
   }
 }

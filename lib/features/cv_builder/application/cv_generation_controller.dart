@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/utils/idempotency_key.dart';
 import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
@@ -41,9 +43,11 @@ final cvGenerationControllerProvider =
 class CvGenerationController extends Notifier<bool> {
   int _requestGen = 0;
 
-  /// Reused across retries of the same create so a network retry cannot
-  /// produce a duplicate CV server-side; cleared once a create succeeds.
+  /// Reused across retries of the exact same create payload so a network retry
+  /// cannot produce a duplicate CV server-side; rotated on payload edits and
+  /// cleared as soon as the server returns a persisted CV.
   String? _idempotencyKey;
+  String? _idempotencyFingerprint;
 
   @override
   bool build() => false;
@@ -63,7 +67,6 @@ class CvGenerationController extends Notifier<bool> {
   }) async {
     final api = ref.read(cvApiServiceProvider);
     final requestId = ++_requestGen;
-    _idempotencyKey ??= newIdempotencyKey();
     state = true;
 
     bool superseded() =>
@@ -71,9 +74,21 @@ class CvGenerationController extends Notifier<bool> {
 
     try {
       final payload = data.toPayload();
-      final created = editingId != null
-          ? await api.updateGeneratedCv(editingId, payload)
-          : await api.generateCv(payload, idempotencyKey: _idempotencyKey);
+      final GeneratedCv created;
+      if (editingId != null) {
+        created = await api.updateGeneratedCv(editingId, payload);
+      } else {
+        final fingerprint = jsonEncode(payload);
+        if (_idempotencyKey == null || _idempotencyFingerprint != fingerprint) {
+          _idempotencyKey = newIdempotencyKey();
+          _idempotencyFingerprint = fingerprint;
+        }
+        created =
+            await api.generateCv(payload, idempotencyKey: _idempotencyKey);
+        // Server accepted and persisted the record: rotate key for any future submit.
+        _idempotencyKey = null;
+        _idempotencyFingerprint = null;
+      }
       if (superseded()) return const CvGenerationCancelled();
       onStatus?.call(created.aiStatus);
 
@@ -84,7 +99,6 @@ class CvGenerationController extends Notifier<bool> {
       );
       if (poll.cancelled || superseded()) return const CvGenerationCancelled();
 
-      _idempotencyKey = null;
       MobileContentService.invalidateCvRelated();
       return CvGenerated(cv: poll.value, timedOut: poll.timedOut);
     } catch (error) {

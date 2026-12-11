@@ -237,11 +237,15 @@ class AppRouter {
       case AppRoutes.atsScan:
       case AppRoutes.notFound:
         return ParsedRoute(name: path, queryParameters: queryParameters);
+      case '/jobs':
+        return ParsedRoute(
+          name: AppRoutes.jobNews,
+          queryParameters: queryParameters,
+        );
       case AppRoutes.premium:
         return ParsedRoute(
           name: AppRoutes.premium,
           queryParameters: queryParameters,
-          requiresEntitlement: true,
         );
       case AppRoutes.cvBuilder:
         return ParsedRoute(
@@ -285,8 +289,8 @@ class AppRouter {
         queryParameters: queryParameters,
       );
     }
-    final jobId = _idAfter(path, AppRoutes.jobNewsItemPrefix) ??
-        _idAfter(path, AppRoutes.jobsItemPrefix);
+    final jobId = _leadingIdAfter(path, AppRoutes.jobNewsItemPrefix) ??
+        _leadingIdAfter(path, AppRoutes.jobsItemPrefix);
     if (jobId != null && jobId > 0) {
       final match = queryParameters['action'] == 'match';
       return ParsedRoute(
@@ -340,6 +344,15 @@ class AppRouter {
   static int? _idAfter(String path, String prefix) {
     if (!path.startsWith(prefix)) return null;
     return int.tryParse(path.substring(prefix.length));
+  }
+
+  static int? _leadingIdAfter(String path, String prefix) {
+    if (!path.startsWith(prefix)) return null;
+    final tail = path.substring(prefix.length);
+    final match = RegExp(r'^(\d+)(?:-[A-Za-z0-9\-]+)?$').firstMatch(tail);
+    if (match == null) return null;
+    final parsed = int.tryParse(match.group(1)!);
+    return parsed != null && parsed > 0 ? parsed : null;
   }
 
   /// A page that grows out of [expandFrom] when provided, else the standard

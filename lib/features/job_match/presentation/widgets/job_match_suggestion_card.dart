@@ -51,17 +51,18 @@ class JobMatchSuggestionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Checkbox(
-                key: checkboxKey(suggestion.key),
-                value: selected || applied,
-                fillColor: WidgetStateProperty.resolveWith((states) =>
-                    states.contains(WidgetState.selected)
-                        ? c.primaryInk
-                        : c.primaryInk.withValues(alpha: 0)),
-                checkColor: c.surface,
-                side: BorderSide(color: c.textSecondary, width: 2),
-                onChanged: canToggle ? (_) => onToggle() : null,
-              ),
+              if (suggestion.appliable)
+                Checkbox(
+                  key: checkboxKey(suggestion.key),
+                  value: selected || applied,
+                  fillColor: WidgetStateProperty.resolveWith((states) =>
+                      states.contains(WidgetState.selected)
+                          ? c.primaryInk
+                          : c.primaryInk.withValues(alpha: 0)),
+                  checkColor: c.surface,
+                  side: BorderSide(color: c.textSecondary, width: 2),
+                  onChanged: canToggle ? (_) => onToggle() : null,
+                ),
               Expanded(
                 child: Text(
                   l.jobMatchSection(suggestion.section),
@@ -140,7 +141,7 @@ class JobMatchSuggestionCard extends StatelessWidget {
               kind: JobMatchKeywordKind.neutral,
             ),
           ],
-          if (suggestion.needsUserFact) ...[
+          if (suggestion.appliable && suggestion.needsUserFact) ...[
             const SizedBox(height: AppSpacing.sm),
             // Warning tint: the user vouches for a fact the CV did not state.
             DecoratedBox(

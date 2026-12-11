@@ -9,6 +9,7 @@ import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/core/routing/app_router.dart';
 import 'package:sirati/core/utils/latin_digits.dart';
 import 'package:sirati/core/utils/root_navigation.dart';
+import 'package:sirati/features/auth/data/auth_session_guard.dart';
 import 'package:sirati/features/auth/presentation/login_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/services/auth_api_service_provider.dart';
@@ -29,7 +30,13 @@ import 'package:sirati/shared/widgets/success_beat.dart';
 /// Always shown as the root route: leaving (on-screen or system Back) signs
 /// out and returns to Login, so an unverified session never lingers.
 class EmailVerificationScreen extends ConsumerStatefulWidget {
-  const EmailVerificationScreen({super.key, required this.email});
+  const EmailVerificationScreen({
+    super.key,
+    required this.email,
+    this.guardToken,
+  });
+
+  final Object? guardToken;
 
   static const resendMorphKey = ValueKey('otp-resend-morph');
   static const otpBoxesKey = ValueKey('otp-boxes-row');
@@ -54,6 +61,7 @@ class _EmailVerificationScreenState
   final _codeFocusNode = FocusNode(debugLabel: 'OtpCodeInput');
   final _codeErrorNotifier = ValueNotifier<String?>(null);
   bool _leaving = false;
+  late String _email;
 
   bool _isLoading = false;
   bool _isResending = false;
@@ -67,11 +75,26 @@ class _EmailVerificationScreenState
   @override
   void initState() {
     super.initState();
+    _email = widget.email.trim();
     _startCooldown(60);
+    if (_email.isEmpty) {
+      unawaited(_resolveEmail());
+    }
+  }
+
+  Future<void> _resolveEmail() async {
+    try {
+      final user = await ref.read(authApiServiceProvider).me();
+      final resolved = user?.email.trim() ?? '';
+      if (mounted && resolved.isNotEmpty) {
+        setState(() => _email = resolved);
+      }
+    } catch (_) {}
   }
 
   @override
   void dispose() {
+    AuthSessionGuard.clearVerifyPrompt(widget.guardToken);
     _cooldownTimer?.cancel();
     _codeController.dispose();
     _codeFocusNode.dispose();
@@ -219,7 +242,6 @@ class _EmailVerificationScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final email = widget.email;
 
     return PopScope(
       canPop: false,
@@ -306,19 +328,21 @@ class _EmailVerificationScreenState
                               color: context.sirati.textSecondary,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Center(
-                            child: Text(
-                              email,
-                              textDirection: TextDirection.ltr,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: context.sirati.primaryInk,
+                          if (_email.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Center(
+                              child: Text(
+                                _email,
+                                textDirection: TextDirection.ltr,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: context.sirati.primaryInk,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: 28),
                           MotionReveal(
                             order: 1,

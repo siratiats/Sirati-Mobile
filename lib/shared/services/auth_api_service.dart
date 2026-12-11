@@ -171,7 +171,10 @@ class AuthApiService {
   }
 
   Future<void> _remoteLogoutCleanup(String token, String? fcmToken) async {
-    final remote = ApiClient(tokenProvider: () async => token);
+    final remote = ApiClient(
+      tokenProvider: () async => token,
+      notifyAuthExpired: false,
+    );
     try {
       if (fcmToken != null && fcmToken.isNotEmpty) {
         await remote.deleteJson('/fcm-tokens', body: {'token': fcmToken});

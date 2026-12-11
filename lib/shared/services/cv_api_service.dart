@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 import 'package:sirati/core/network/api_client.dart';
+import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/core/storage/auth_token_store.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/shared/models/ai_status.dart';
@@ -414,6 +415,7 @@ class CvApiService {
   }) async {
     var current = initial;
     var wasPaused = false;
+    var consecutiveTransientErrors = 0;
     final stopwatch = Stopwatch()..start();
     final startedAt = _pollingClock?.call();
     Duration elapsed() =>
@@ -478,11 +480,20 @@ class CvApiService {
       try {
         current =
             await refresh().timeout(pollingTimeout - afterSleepElapsed);
+        consecutiveTransientErrors = 0;
       } on TimeoutException {
         if (isCancelled?.call() ?? false) {
           return AiPollResult(value: current, cancelled: true);
         }
         return AiPollResult(value: current, timedOut: true);
+      } on ApiException catch (error) {
+        if (isCancelled?.call() ?? false) {
+          return AiPollResult(value: current, cancelled: true);
+        }
+        if (!error.isRetryable || ++consecutiveTransientErrors >= 3) {
+          rethrow;
+        }
+        continue;
       }
       if (isCancelled?.call() ?? false) {
         return AiPollResult(value: current, cancelled: true);

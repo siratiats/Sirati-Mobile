@@ -182,6 +182,23 @@ class NotificationService {
     }
   }
 
+  /// Respects server-side opt-out (e.g. after reinstall/re-login) and local
+  /// preference before requesting permission or registering an FCM token.
+  Future<void> activatePushIfEnabled() async {
+    final serverEnabled =
+        await NotificationEngagementService.instance.fetchServerEnabled();
+    if (serverEnabled == false) {
+      await const PreferenceStore().saveNotificationsEnabled(false);
+      return;
+    }
+    final localEnabled =
+        await const PreferenceStore().readNotificationsEnabled();
+    if (!localEnabled) return;
+    final granted = await requestPermission();
+    if (!granted) return;
+    await registerToken();
+  }
+
   /// Request notification permission from the user.
   /// Returns true if authorized or provisional.
   Future<bool> requestPermission() async {
@@ -192,13 +209,8 @@ class NotificationService {
         sound: true,
         provisional: false,
       );
-      final granted =
-          settings.authorizationStatus == AuthorizationStatus.authorized ||
-              settings.authorizationStatus == AuthorizationStatus.provisional;
-      if (granted) {
-        unawaited(registerToken());
-      }
-      return granted;
+      return settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
     } catch (e) {
       debugPrint('[FCM] Permission request skipped: $e');
       return false;
@@ -217,31 +229,39 @@ class NotificationService {
 
   /// Register the current FCM token with the backend.
   /// Call after successful login and on token refresh.
-  Future<void> registerToken() async {
+  Future<void> registerToken({
+    bool force = false,
+    bool explicitOptIn = false,
+  }) async {
     if (_registeringToken) return;
-
-    final token = await getToken();
-    if (token == null) return;
-
-    final now = DateTime.now();
-    if (_lastRegisteredToken == token &&
-        _lastRegisterAttemptAt != null &&
-        now.difference(_lastRegisterAttemptAt!) < const Duration(minutes: 5)) {
-      return;
-    }
-
-    final authToken = await const AuthTokenStore().readToken();
-    if (authToken == null) return; // Not authenticated
-
-    final deviceId = await _getDeviceId();
-    final platform = Platform.isIOS ? 'ios' : 'android';
-    final notificationsEnabled =
-        await const PreferenceStore().readNotificationsEnabled();
-
     _registeringToken = true;
-    _lastRegisterAttemptAt = now;
 
     try {
+      final token = await getToken();
+      if (token == null) return;
+
+      final now = DateTime.now();
+      if (!force &&
+          _lastRegisteredToken == token &&
+          _lastRegisterAttemptAt != null &&
+          now.difference(_lastRegisterAttemptAt!) <
+              const Duration(minutes: 5)) {
+        return;
+      }
+
+      final authToken = await const AuthTokenStore().readToken();
+      if (authToken == null) return; // Not authenticated
+
+      final deviceId = await _getDeviceId();
+      final platform = Platform.isIOS ? 'ios' : 'android';
+      final notificationsEnabled = explicitOptIn
+          ? true
+          : await const PreferenceStore().readNotificationsEnabled();
+      if (!explicitOptIn && !notificationsEnabled) {
+        return;
+      }
+
+      _lastRegisterAttemptAt = now;
       final client = _clientFactory();
       await client.postJson('/fcm-tokens', {
         'token': token,
@@ -251,6 +271,7 @@ class NotificationService {
         'language': AppLocale.baseLanguage,
         'timezone_offset_minutes': now.timeZoneOffset.inMinutes,
         'notifications_enabled': notificationsEnabled,
+        if (explicitOptIn) 'explicit_opt_in': true,
       });
       _lastRegisteredToken = token;
       debugPrint('[FCM] Token registered with backend');
@@ -275,6 +296,8 @@ class NotificationService {
         'token': token,
         if (optOut) 'opt_out': true,
       });
+      _lastRegisteredToken = null;
+      _lastRegisterAttemptAt = null;
       debugPrint('[FCM] Token unregistered from backend (opt_out=$optOut)');
     } catch (e) {
       debugPrint('[FCM] Token unregister failed: $e');

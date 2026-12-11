@@ -28,9 +28,11 @@ class DashboardSummary {
       status: _text(profile['status']),
       cvCount: _count(stats['generated_cvs']),
       analysisCount: _count(stats['analyses']),
-      unreadNotifications: data.containsKey('unread_notifications')
-          ? _count(data['unread_notifications']) ?? 0
-          : null,
+      unreadNotifications: stats.containsKey('unread_notifications')
+          ? _count(stats['unread_notifications']) ?? 0
+          : (data.containsKey('unread_notifications')
+              ? _count(data['unread_notifications']) ?? 0
+              : null),
       latestNewsTitle: _text(news['title']),
       latestNewsSubtitle: _text(news['subtitle']),
       offline: MobileContentService.isOfflinePayload(data),

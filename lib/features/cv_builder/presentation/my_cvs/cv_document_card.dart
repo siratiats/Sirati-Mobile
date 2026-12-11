@@ -106,12 +106,14 @@ class CvDocumentCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                // Locked if either the CV or the account says so.
+                // Live subscription status overrides a stale cached canDownload=false
+                // after an in-session Premium upgrade.
                 SubscriptionBuilder(
                   builder: (context, status) => _CardMenu(
                     key: menuKey(item.id),
                     editable: editable,
-                    canDownload: item.canDownload && !status.downloadLocked,
+                    canDownload: status.isPremium ||
+                        (!status.downloadLocked && item.canDownload),
                     onEdit: onEdit,
                     onDownload: onDownload,
                     onDelete: onDelete,

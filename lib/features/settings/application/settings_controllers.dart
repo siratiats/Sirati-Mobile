@@ -47,7 +47,10 @@ class NotificationPrefsGateway {
 
   Future<void> enableDevicePush() async {
     await NotificationService.instance.requestPermission();
-    await NotificationService.instance.registerToken();
+    await NotificationService.instance.registerToken(
+      force: true,
+      explicitOptIn: true,
+    );
   }
 
   Future<void> disableDevicePush() =>
@@ -247,7 +250,16 @@ class NotificationsInboxController
     final payload = await ref
         .read(mobileContentServiceProvider)
         .notifications(force: force);
-    return NotificationItem.listFrom(payload);
+    final items = NotificationItem.listFrom(payload);
+    final serverUnread = payload['unread_count'];
+    if (serverUnread is int) {
+      SessionCache.instance.unreadCount = serverUnread;
+    } else if (serverUnread is num) {
+      SessionCache.instance.unreadCount = serverUnread.toInt();
+    } else {
+      _syncBadge(items);
+    }
+    return items;
   }
 
   void _syncBadge(List<NotificationItem> items) {

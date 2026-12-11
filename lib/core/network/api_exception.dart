@@ -38,12 +38,17 @@ class ApiException implements Exception {
   /// the server refused, e.g. `cv_download` or `daily_cv_quota`.
   final String? feature;
 
+  /// Optional machine-readable error code returned by the API (e.g.
+  /// `email_not_verified`).
+  final String? code;
+
   const ApiException(
     this.message, {
     this.statusCode,
     this.errors = const {},
     this.type = ApiErrorType.unknown,
     this.feature,
+    this.code,
   });
 
   /// The server answered 402: this needs Siratie Premium.

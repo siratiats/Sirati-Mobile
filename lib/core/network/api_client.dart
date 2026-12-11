@@ -9,13 +9,17 @@ import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/core/utils/app_locale.dart';
 
 class ApiClient {
-  ApiClient(
-      {http.Client? httpClient, Future<String?> Function()? tokenProvider})
-      : _httpClient = httpClient ?? http.Client(),
-        _tokenProvider = tokenProvider;
+  ApiClient({
+    http.Client? httpClient,
+    Future<String?> Function()? tokenProvider,
+    bool notifyAuthExpired = true,
+  })  : _httpClient = httpClient ?? http.Client(),
+        _tokenProvider = tokenProvider,
+        _notifyAuthExpired = notifyAuthExpired;
 
   final http.Client _httpClient;
   final Future<String?> Function()? _tokenProvider;
+  final bool _notifyAuthExpired;
   static const _timeout = Duration(seconds: 45);
 
   /// Whether this client attaches a bearer token from a token provider.
@@ -27,6 +31,10 @@ class ApiClient {
   /// [requestToken] is the bearer token sent with the failed request so a
   /// delayed 401 cannot clear a newer session.
   static Future<void> Function({String? requestToken})? onAuthExpired;
+
+  /// Invoked when an authenticated call returns HTTP 403 with
+  /// `code: "email_not_verified"` so the app can redirect to verification.
+  static Future<void> Function({String? requestToken})? onEmailNotVerified;
 
   Future<Map<String, dynamic>> getJson(String path) async {
     final authorized = await _authorizedHeaders();
@@ -180,10 +188,18 @@ class ApiClient {
       // 403 (forbidden / not your resource) must NOT force logout.
       if (response.statusCode == 401 &&
           _tokenProvider != null &&
+          _notifyAuthExpired &&
           onAuthExpired != null) {
         // Fire-and-forget; do not block the throw path.
         // ignore: unawaited_futures
         onAuthExpired!(requestToken: requestToken);
+      } else if (response.statusCode == 403 &&
+          exception.code == 'email_not_verified' &&
+          _tokenProvider != null &&
+          _notifyAuthExpired &&
+          onEmailNotVerified != null) {
+        // ignore: unawaited_futures
+        onEmailNotVerified!(requestToken: requestToken);
       }
       throw exception;
     } on ApiException {
@@ -267,12 +283,14 @@ class ApiClient {
       }
 
       final feature = decoded['feature'];
+      final code = decoded['code'];
       return ApiException(message,
           statusCode: response.statusCode,
           errors: errors,
           type: _typeFromStatus(response.statusCode),
           feature:
-              response.statusCode == 402 && feature is String ? feature : null);
+              response.statusCode == 402 && feature is String ? feature : null,
+          code: code is String && code.isNotEmpty ? code : null);
     } on ApiException catch (exception) {
       if (exception.statusCode != null) rethrow;
       return ApiException(

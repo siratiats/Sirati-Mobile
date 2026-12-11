@@ -22,6 +22,7 @@ import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/services/cv_api_service.dart';
 import 'package:sirati/shared/services/cv_api_service_provider.dart';
+import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
@@ -123,10 +124,15 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
   Future<void> _download(CvListItem item) async {
     final english = _english;
     // Locked for a free account: offer Premium, then carry on if bought.
-    if (!item.canDownload || currentSubscription().downloadLocked) {
+    // Live Premium overrides a stale cached canDownload=false, while a cold
+    // cache (SessionCache.user == null) still respects item.canDownload.
+    final status = currentSubscription();
+    if (!status.isPremium && (status.downloadLocked || !item.canDownload)) {
       final premium =
           await PremiumPromptSheet.show(context, PremiumFeature.download);
       if (!premium || !mounted) return;
+      MobileContentService.invalidateCvRelated();
+      ref.invalidate(myCvsProvider);
     }
     // The PDF link opens in a browser; a CV the server refuses would land
     // on an error page there, so explain the gap here instead.
@@ -411,8 +417,9 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
   }) {
     final items = data.items;
     final gutter = EdgeInsets.symmetric(horizontal: horizontalPadding);
-    // Header block, then the empty state or every card.
-    final itemCount = items.isEmpty ? 2 : items.length + 1;
+    // Header block, then the empty state or every card (+ pagination loader).
+    final itemCount =
+        items.isEmpty ? 2 : items.length + 1 + (data.hasMore ? 1 : 0);
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -451,7 +458,7 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
                       OfflineCacheBanner(english: english, surface: 'cvs'),
                     ],
                     const SizedBox(height: AppSpacing.xl),
-                    MyCvsListHeading(count: items.length),
+                    MyCvsListHeading(count: data.total),
                     const SizedBox(height: AppSpacing.sm),
                   ],
                 ),
@@ -470,6 +477,17 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
                 onUpload: _openScan,
               ),
             ),
+          ));
+        }
+
+        if (index > items.length) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            unawaited(ref.read(myCvsProvider(english).notifier).loadMore());
+          });
+          return shell(const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+            child: Center(child: CircularProgressIndicator.adaptive()),
           ));
         }
 

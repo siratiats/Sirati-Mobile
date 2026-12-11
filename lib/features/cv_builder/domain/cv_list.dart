@@ -75,7 +75,10 @@ class CvList {
     required this.title,
     required this.items,
     required this.offline,
-  });
+    int? total,
+    this.currentPage = 1,
+    this.hasMore = false,
+  }) : total = total ?? items.length;
 
   factory CvList.fromPayload(
     Map<String, dynamic> data, {
@@ -83,16 +86,25 @@ class CvList {
   }) {
     final raw = data['items'];
     final title = _text(data['title']);
+    final items = raw is List
+        ? [
+            for (final item in raw)
+              if (item is Map<String, dynamic>) CvListItem.fromJson(item),
+          ]
+        : const <CvListItem>[];
+    final total = _int(data['total']) ?? items.length;
+    final currentPage = _int(data['current_page']) ?? 1;
+    final hasMore = data['has_more'] is bool
+        ? data['has_more'] as bool
+        : items.length < total;
     return CvList(
       title: title,
       // Non-object rows are dropped rather than shown as blank cards.
-      items: raw is List
-          ? [
-              for (final item in raw)
-                if (item is Map<String, dynamic>) CvListItem.fromJson(item),
-            ]
-          : const [],
+      items: items,
       offline: MobileContentService.isOfflinePayload(data),
+      total: total,
+      currentPage: currentPage,
+      hasMore: hasMore,
     );
   }
 
@@ -101,21 +113,50 @@ class CvList {
         title: '',
         items: [],
         offline: false,
+        total: 0,
       );
 
   /// Server title; empty when omitted (the screen shows its catalog label).
   final String title;
   final List<CvListItem> items;
   final bool offline;
+  final int total;
+  final int currentPage;
+  final bool hasMore;
 
-  CvList without(int id) => CvList(
-        title: title,
-        items: [
-          for (final item in items)
-            if (item.id != id) item,
-        ],
-        offline: offline,
-      );
+  CvList without(int id) {
+    final nextItems = [
+      for (final item in items)
+        if (item.id != id) item,
+    ];
+    final removed = items.length - nextItems.length;
+    return CvList(
+      title: title,
+      items: nextItems,
+      offline: offline,
+      total: (total - removed).clamp(0, 1 << 30),
+      currentPage: currentPage,
+      hasMore: hasMore,
+    );
+  }
+
+  CvList appendPage(CvList next) {
+    final seen = {for (final item in items) if (item.id != null) item.id!};
+    final merged = [
+      ...items,
+      for (final item in next.items)
+        if (item.id == null || seen.add(item.id!)) item,
+    ];
+    final nextTotal = next.total >= merged.length ? next.total : merged.length;
+    return CvList(
+      title: title.isNotEmpty ? title : next.title,
+      items: merged,
+      offline: offline && next.offline,
+      total: nextTotal,
+      currentPage: next.currentPage,
+      hasMore: next.items.isNotEmpty && next.hasMore && merged.length < nextTotal,
+    );
+  }
 }
 
 /// Adds `template=<slug>` to [url], keeping existing query parameters.
@@ -133,6 +174,13 @@ String withTemplateParam(String url, String? templateSlug) {
 String _text(Object? value) => value?.toString().trim() ?? '';
 
 String? _language(Object? value) => normalizeLanguageCode(value);
+
+int? _int(Object? value) => switch (value) {
+      int() => value,
+      num() => value.toInt(),
+      String() => int.tryParse(value.trim()),
+      _ => null,
+    };
 
 int? _id(Object? value) {
   final n = switch (value) {

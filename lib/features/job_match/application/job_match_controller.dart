@@ -352,6 +352,7 @@ class JobMatchController extends Notifier<JobMatchState> {
     if (match == null || state.applying) return;
     final suggestion = match.suggestions.where((s) => s.key == key).firstOrNull;
     if (suggestion == null ||
+        !suggestion.appliable ||
         !suggestion.needsUserFact ||
         suggestion.after.trim().isEmpty ||
         match.appliedSuggestionKeys.contains(key)) {

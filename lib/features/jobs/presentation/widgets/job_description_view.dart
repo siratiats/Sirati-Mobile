@@ -319,8 +319,11 @@ class JobDescriptionView extends StatelessWidget {
   }) {
     final hasBold = spans.any((s) => s.style != null);
     if (!hasBold) {
+      final cleaned = spans.isEmpty
+          ? formatted
+          : spans.map((s) => s.text ?? '').join();
       return Text(
-        formatted,
+        cleaned,
         textDirection: dir,
         textAlign: TextAlign.start,
         style: style,

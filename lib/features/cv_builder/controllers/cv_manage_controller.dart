@@ -5,6 +5,7 @@ import 'package:sirati/core/routing/entitlement_store.dart';
 import 'package:sirati/core/utils/async_state.dart';
 import 'package:sirati/features/cv_builder/data/cv_repository.dart';
 import 'package:sirati/shared/models/cv_document.dart';
+import 'package:sirati/shared/services/session_cache.dart';
 
 /// Thrown when a free user reaches the maximum allowed number of saved CVs.
 class CvLimitReachedException implements Exception {
@@ -33,7 +34,12 @@ class CvManageController extends ChangeNotifier {
     bool Function()? isPremiumProvider,
   })  : _repository = repository,
         _freeTierLimit = freeTierLimit,
-        _isPremium = isPremiumProvider ?? (() => EntitlementStore.hasPremium);
+        _isPremium = isPremiumProvider ??
+            (() =>
+                (SessionCache.instance.user.value?.subscriptionStatus
+                        .isPremium ??
+                    false) ||
+                EntitlementStore.hasPremium);
 
   final CvRepository _repository;
   final int _freeTierLimit;
