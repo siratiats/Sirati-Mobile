@@ -6,6 +6,7 @@ import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_widg
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/job_title.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
@@ -35,21 +36,31 @@ class SkillChipsSelector extends StatefulWidget {
   });
 
   @override
-  State<SkillChipsSelector> createState() => _SkillChipsSelectorState();
+  State<SkillChipsSelector> createState() => SkillChipsSelectorState();
 }
 
-class _SkillChipsSelectorState extends State<SkillChipsSelector> {
+class SkillChipsSelectorState extends State<SkillChipsSelector> {
   final TextEditingController _newSkillCtrl = TextEditingController();
   final FocusNode _newSkillFocus = FocusNode();
   List<String> _skills = [];
   final Set<String> _justAddedKeys = {};
   bool _isUpdatingInternally = false;
 
+  /// Commits any typed skill sitting in the text field before advancing steps.
+  void flushPending() => _submitCustomSkill();
+
   @override
   void initState() {
     super.initState();
     _skills = _parseSkills(widget.controller.text);
     widget.controller.addListener(_onControllerChanged);
+    _newSkillFocus.addListener(_onInputFocusChanged);
+  }
+
+  void _onInputFocusChanged() {
+    if (!_newSkillFocus.hasFocus && _newSkillCtrl.text.trim().isNotEmpty) {
+      _submitCustomSkill();
+    }
   }
 
   @override
@@ -64,6 +75,7 @@ class _SkillChipsSelectorState extends State<SkillChipsSelector> {
 
   @override
   void dispose() {
+    _newSkillFocus.removeListener(_onInputFocusChanged);
     widget.controller.removeListener(_onControllerChanged);
     _newSkillCtrl.dispose();
     _newSkillFocus.dispose();
@@ -87,17 +99,31 @@ class _SkillChipsSelectorState extends State<SkillChipsSelector> {
 
   List<String> _parseSkills(String text) {
     if (text.trim().isEmpty) return [];
-    final split = text.split(RegExp(r'[,،\n]+'));
     final result = <String>[];
     final seen = <String>{};
 
-    for (final item in split) {
-      final trimmed = item.trim();
-      if (trimmed.isEmpty) continue;
-      final key = trimmed.toLowerCase();
-      if (!seen.contains(key)) {
-        seen.add(key);
-        result.add(trimmed);
+    // Strip line-level group labels ("Technical Skills: SQL, PHP") & bullets
+    // before splitting on commas/semicolons so labels never become skill chips.
+    for (final rawLine in text.split('\n')) {
+      var line = rawLine.trim().replaceFirst(RegExp(r'^[-*•]\s*'), '');
+      if (line.isEmpty) continue;
+      final colonIdx = line.indexOf(':');
+      final arColonIdx = line.indexOf('：');
+      final sepIdx = colonIdx >= 0 ? colonIdx : arColonIdx;
+      if (sepIdx > 0 && sepIdx < 36) {
+        final after = line.substring(sepIdx + 1).trim();
+        if (after.isNotEmpty) {
+          line = after;
+        }
+      }
+      for (final item in line.split(RegExp(r'[,،;؛•]+'))) {
+        final trimmed =
+            item.trim().replaceFirst(RegExp(r'^[-*•]\s*'), '').trim();
+        if (trimmed.isEmpty) continue;
+        final key = trimmed.toLowerCase();
+        if (seen.add(key)) {
+          result.add(trimmed);
+        }
       }
     }
     return result;
@@ -153,12 +179,27 @@ class _SkillChipsSelectorState extends State<SkillChipsSelector> {
     // Keywords of the matching job titles from the server taxonomy only, so
     // every suggestion is editable in the admin.
     if (widget.allJobTitles.isNotEmpty && title.isNotEmpty) {
+      final titleTokens = title
+          .split(RegExp(r'[\s\-_/]+'))
+          .where((t) => t.isNotEmpty)
+          .toSet();
+      bool matchesJobTitle(String candidate) {
+        if (candidate.isEmpty) return false;
+        if (candidate == title) return true;
+        final candidateTokens = candidate
+            .split(RegExp(r'[\s\-_/]+'))
+            .where((t) => t.isNotEmpty)
+            .toSet();
+        if (candidateTokens.intersection(titleTokens).isNotEmpty) return true;
+        return title.length >= 4 &&
+            candidate.length >= 4 &&
+            (candidate.contains(title) || title.contains(candidate));
+      }
+
       for (final jt in widget.allJobTitles) {
         final ar = jt.nameAr.trim().toLowerCase();
         final en = jt.nameEn.trim().toLowerCase();
-        // An empty name is contained in every title; never match on it.
-        if ((ar.isNotEmpty && (ar.contains(title) || title.contains(ar))) ||
-            (en.isNotEmpty && (en.contains(title) || title.contains(en)))) {
+        if (matchesJobTitle(ar) || matchesJobTitle(en)) {
           for (final kw in jt.keywords) {
             final t = kw.trim();
             if (t.isNotEmpty && !seen.contains(t.toLowerCase())) {
@@ -229,12 +270,30 @@ class _SkillChipsSelectorState extends State<SkillChipsSelector> {
                         ),
                         onPressed: widget.enabled
                             ? () {
+                                final previous = List<String>.from(_skills);
                                 HapticFeedback.selectionClick();
                                 setState(() {
                                   _justAddedKeys.clear();
                                   _skills.clear();
                                   _syncToController();
                                 });
+                                if (ScaffoldMessenger.maybeOf(context) !=
+                                    null) {
+                                  final l10n = AppLocalizations.of(context);
+                                  AppSnackBar.show(
+                                    context,
+                                    message: l10n.cvSkillsEmpty,
+                                    variant: AppSnackBarVariant.info,
+                                    actionLabel: l10n.cvUndo,
+                                    onAction: () {
+                                      if (!mounted) return;
+                                      setState(() {
+                                        _skills = previous;
+                                        _syncToController();
+                                      });
+                                    },
+                                  );
+                                }
                               }
                             : null,
                         child: Text(

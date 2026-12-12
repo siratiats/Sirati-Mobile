@@ -62,6 +62,10 @@ class GeneratedCvScreen extends ConsumerStatefulWidget {
   static const notReadyKey = ValueKey('cv-hub-not-ready');
   static const previewToggleKey = ValueKey('cv-hub-preview-toggle');
   static const atsScoreKey = ValueKey('cv-hub-ats-score');
+  static const beforeAfterScoreKey = ValueKey('cv-hub-before-after-score');
+  static const missingInfoKey = ValueKey('cv-hub-missing-info');
+  static const missingInfoEditKey = ValueKey('cv-hub-missing-info-edit');
+  static const atsNotesKey = ValueKey('cv-hub-ats-notes');
   static const downloadKey = ValueKey('cv-hub-download');
   static const shareKey = ValueKey('cv-hub-share');
   static const atsStepKey = ValueKey('cv-hub-step-ats');
@@ -116,6 +120,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
     _cv = cv;
     _blocks = parseCvMarkdown(cv.generatedMarkdown);
     if (reloadTemplates) {
+      ++_templateLoadVersion;
       _templates = const [];
       _selectedTemplate = null;
       _templatesLoadedLanguage = null;
@@ -235,6 +240,15 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
       if (launched) {
         setState(() => _exportSparkCount++);
       } else {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        AppSnackBar.warning(
+          context,
+          AppLocalizations.of(context).cvPdfLinkOpenFailed,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
         AppSnackBar.warning(
           context,
           AppLocalizations.of(context).cvPdfLinkOpenFailed,
@@ -306,6 +320,10 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
         return;
       }
       AppSnackBar.warning(context, l.cvShareFailed);
+    } catch (_) {
+      if (mounted) {
+        AppSnackBar.warning(context, l.cvShareFailed);
+      }
     } finally {
       controller.dispose();
       if (mounted) setState(() => _isSharing = false);
@@ -364,8 +382,29 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
               child: MotionReveal(child: _preview(context)),
             ),
             if (scored) ...[
-              const SizedBox(height: AppSpacing.md),
-              _AtsScoreCard(score: _cv.scoreTotal, grade: _cv.grade),
+              if (_cv.hasScore) ...[
+                const SizedBox(height: AppSpacing.md),
+                _AtsScoreCard(score: _cv.scoreTotal, grade: _cv.grade),
+              ],
+              if (_cv.scoreComparison != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                _BeforeAfterScoreCard(comparison: _cv.scoreComparison!),
+              ],
+              if (_cv.missingInformation.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                _MissingInformationCard(
+                  items: _cv.missingInformation,
+                  contentDirection: cvContentDirection(_cv),
+                  onEdit: () => unawaited(_edit()),
+                ),
+              ],
+              if (_cv.atsNotes.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                _AtsNotesCard(
+                  notes: _cv.atsNotes,
+                  contentDirection: cvContentDirection(_cv),
+                ),
+              ],
             ],
             const SizedBox(height: AppSpacing.lg),
             PressScale(
@@ -569,7 +608,11 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
             Text(
               contact,
               textDirection: TextDirection.ltr,
-              textAlign: centeredHeader ? TextAlign.center : TextAlign.start,
+              textAlign: centeredHeader
+                  ? TextAlign.center
+                  : (cvContentDirection(_cv) == TextDirection.rtl
+                      ? TextAlign.end
+                      : TextAlign.start),
               style: AppTypography.of(
                 context,
                 AppTypography.bodySm,
@@ -893,6 +936,472 @@ class _AtsScoreCard extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Localized criterion name by its stable backend key; falls back to the
+/// backend label for unknown keys.
+String _criterionDeltaLabel(AppLocalizations l10n, CriterionDelta item) {
+  return switch (item.key) {
+    'format' => l10n.atsCriterionFormat,
+    'keywords' => l10n.atsCriterionKeywords,
+    'structure' => l10n.atsCriterionStructure,
+    'experience' => l10n.atsCriterionExperience,
+    'education' => l10n.atsCriterionEducation,
+    'summary' => l10n.atsCriterionSummary,
+    'contact' => l10n.atsCriterionContact,
+    _ => item.label,
+  };
+}
+
+class _BeforeAfterScoreCard extends StatelessWidget {
+  const _BeforeAfterScoreCard({required this.comparison});
+
+  final ScoreComparison comparison;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final c = context.sirati;
+    final delta = comparison.delta;
+    final (badgeBg, badgeFg, badgeIcon, deltaLabel) = switch (delta) {
+      > 0 => (
+          c.successLight,
+          c.onSuccessContainer,
+          Icons.trending_up_rounded,
+          l.cvHubBeforeAfterDeltaPositive(delta),
+        ),
+      < 0 => (
+          c.warningLight,
+          c.onWarningContainer,
+          Icons.trending_down_rounded,
+          l.cvHubBeforeAfterDeltaNegative(delta),
+        ),
+      _ => (
+          c.infoLight,
+          c.onInfoContainer,
+          Icons.trending_flat_rounded,
+          l.cvHubBeforeAfterDeltaNeutral,
+        ),
+    };
+
+    final topGains = comparison.criteriaDeltas
+        .where((item) => item.delta > 0)
+        .toList()
+      ..sort((a, b) => b.delta.compareTo(a.delta));
+    final visibleGains = topGains.take(3).toList();
+
+    return DecoratedBox(
+      key: GeneratedCvScreen.beforeAfterScoreKey,
+      decoration: BoxDecoration(
+        color: c.cardFill,
+        borderRadius: AppRadius.cardAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: AppRadius.smAll,
+                  ),
+                  child: Icon(badgeIcon, size: 18, color: badgeFg),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    l.cvHubBeforeAfterTitle,
+                    style: AppTypography.of(
+                      context,
+                      AppTypography.titleSm,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: AppRadius.capsuleAll,
+                  ),
+                  child: Text(
+                    deltaLabel,
+                    style: AppTypography.of(
+                      context,
+                      AppTypography.labelMd,
+                      color: badgeFg,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Semantics(
+              label: l.cvHubBeforeAfterSemantic(
+                comparison.beforeScore,
+                comparison.afterScore,
+              ),
+              excludeSemantics: true,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: AppRadius.mdAll,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '${comparison.beforeScore}',
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.headlineMd,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 20,
+                      color: c.primaryInk,
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Text(
+                      '${comparison.afterScore}',
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.headlineMd,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (visibleGains.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                l.cvHubBeforeAfterTopGains,
+                style: AppTypography.of(
+                  context,
+                  AppTypography.labelMd,
+                  color: c.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              for (var i = 0; i < visibleGains.length; i++) ...[
+                if (i > 0) const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _criterionDeltaLabel(l, visibleGains[i]),
+                        style: AppTypography.of(
+                          context,
+                          AppTypography.bodySm,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      '${visibleGains[i].before}/${visibleGains[i].max}',
+                      textDirection: TextDirection.ltr,
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.bodySm,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 13,
+                      color: c.textSecondary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${visibleGains[i].after}/${visibleGains[i].max}',
+                      textDirection: TextDirection.ltr,
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.labelMd,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.successLight,
+                        borderRadius: AppRadius.capsuleAll,
+                      ),
+                      child: Text(
+                        '+${visibleGains[i].delta}',
+                        textDirection: TextDirection.ltr,
+                        style: AppTypography.of(
+                          context,
+                          AppTypography.labelSm,
+                          color: c.onSuccessContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MissingInformationCard extends StatelessWidget {
+  const _MissingInformationCard({
+    required this.items,
+    required this.contentDirection,
+    required this.onEdit,
+  });
+
+  final List<String> items;
+  final TextDirection contentDirection;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final c = context.sirati;
+    return DecoratedBox(
+      key: GeneratedCvScreen.missingInfoKey,
+      decoration: BoxDecoration(
+        color: c.cardFill,
+        borderRadius: AppRadius.cardAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  decoration: BoxDecoration(
+                    color: c.warningLight,
+                    borderRadius: AppRadius.smAll,
+                  ),
+                  child: Icon(
+                    Icons.tips_and_updates_outlined,
+                    size: 18,
+                    color: c.onWarningContainer,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l.cvHubMissingInfoTitle,
+                        style: AppTypography.of(
+                          context,
+                          AppTypography.titleSm,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l.cvHubMissingInfoSubtitle,
+                        style: AppTypography.of(
+                          context,
+                          AppTypography.bodySm,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpacing.xs),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(top: 3),
+                    width: 18,
+                    height: 18,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.warningLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.add_rounded,
+                      size: 13,
+                      color: c.onWarningContainer,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      items[i],
+                      textDirection: contentDirection,
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.bodyMd,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            PressScale(
+              child: TextButton.icon(
+                key: GeneratedCvScreen.missingInfoEditKey,
+                style: TextButton.styleFrom(
+                  foregroundColor: c.primaryInk,
+                  backgroundColor: c.primaryLight,
+                  minimumSize: const Size.fromHeight(AppTouchTarget.min),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppRadius.capsuleAll,
+                  ),
+                ),
+                onPressed: onEdit,
+                icon: Icon(
+                  Icons.edit_outlined,
+                  size: 18,
+                  color: c.primaryInk,
+                ),
+                label: Text(
+                  l.cvHubMissingInfoEditCta,
+                  style: AppTypography.of(
+                    context,
+                    AppTypography.labelLg,
+                    color: c.primaryInk,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AtsNotesCard extends StatelessWidget {
+  const _AtsNotesCard({
+    required this.notes,
+    required this.contentDirection,
+  });
+
+  final List<String> notes;
+  final TextDirection contentDirection;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final c = context.sirati;
+    return DecoratedBox(
+      key: GeneratedCvScreen.atsNotesKey,
+      decoration: BoxDecoration(
+        color: c.cardFill,
+        borderRadius: AppRadius.cardAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  decoration: BoxDecoration(
+                    color: c.infoLight,
+                    borderRadius: AppRadius.smAll,
+                  ),
+                  child: Icon(
+                    Icons.fact_check_outlined,
+                    size: 18,
+                    color: c.onInfoContainer,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    l.cvHubAtsNotesTitle,
+                    style: AppTypography.of(
+                      context,
+                      AppTypography.titleSm,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            for (var i = 0; i < notes.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpacing.xs),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(top: 3),
+                    width: 18,
+                    height: 18,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.infoLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 12,
+                      color: c.onInfoContainer,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      notes[i],
+                      textDirection: contentDirection,
+                      style: AppTypography.of(
+                        context,
+                        AppTypography.bodyMd,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

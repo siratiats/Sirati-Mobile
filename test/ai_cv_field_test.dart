@@ -373,6 +373,7 @@ class _FakeCvApiService extends CvApiService {
     required String draft,
     required String jobTitle,
     required String language,
+    String? context,
   }) {
     return (_requests[field] = Completer<Map<String, dynamic>>()).future;
   }

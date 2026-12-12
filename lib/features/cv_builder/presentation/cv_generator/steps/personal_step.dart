@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_widgets.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
@@ -44,15 +45,21 @@ class PersonalStep extends StatelessWidget {
             child: AppTextFormField(
               tickWhenValid: true,
               controller: f.name,
+              maxLength: CvFormData.maxName,
               textAlign: TextAlign.start,
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.next,
               onFieldSubmitted: next,
               hintText: l10n.cvPersonalFullNameHint,
               prefixIcon: const Icon(Icons.person_outline),
-              validator: (value) => (value?.trim().isEmpty ?? true)
-                  ? l10n.cvPersonalFullNameRequired
-                  : null,
+              validator: (value) {
+                final v = value?.trim() ?? '';
+                if (v.isEmpty) return l10n.cvPersonalFullNameRequired;
+                if (v.length > CvFormData.maxName) {
+                  return l10n.cvPersonalTooLong(CvFormData.maxName);
+                }
+                return null;
+              },
             ),
           ),
           const SizedBox(height: 14),
@@ -61,6 +68,7 @@ class PersonalStep extends StatelessWidget {
             child: AppTextFormField(
               tickWhenValid: true,
               controller: f.email,
+              maxLength: 255,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
               onFieldSubmitted: next,
@@ -73,7 +81,7 @@ class PersonalStep extends StatelessWidget {
                 if (email.isEmpty) {
                   return l10n.cvPersonalEmailRequired;
                 }
-                if (!email.contains('@')) {
+                if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
                   return l10n.cvPersonalEmailInvalid;
                 }
                 return null;
@@ -86,6 +94,7 @@ class PersonalStep extends StatelessWidget {
             child: AppTextFormField(
               tickWhenValid: true,
               controller: f.phone,
+              maxLength: CvFormData.maxPhone,
               keyboardType: TextInputType.phone,
               textInputAction: TextInputAction.next,
               onFieldSubmitted: next,
@@ -93,9 +102,14 @@ class PersonalStep extends StatelessWidget {
               textAlign: TextAlign.start,
               hintText: l10n.cvPersonalPhoneHint,
               prefixIcon: const Icon(Icons.phone_outlined),
-              validator: (value) => (value?.trim().isEmpty ?? true)
-                  ? l10n.cvPersonalPhoneRequired
-                  : null,
+              validator: (value) {
+                final v = value?.trim() ?? '';
+                if (v.isEmpty) return l10n.cvPersonalPhoneRequired;
+                if (v.length > CvFormData.maxPhone) {
+                  return l10n.cvPersonalTooLong(CvFormData.maxPhone);
+                }
+                return null;
+              },
             ),
           ),
           const SizedBox(height: 14),
@@ -104,6 +118,7 @@ class PersonalStep extends StatelessWidget {
             child: AppTextFormField(
               tickWhenValid: true,
               controller: f.linkedin,
+              maxLength: CvFormData.maxLinkedin,
               keyboardType: TextInputType.url,
               textInputAction: TextInputAction.next,
               onFieldSubmitted: next,
@@ -111,6 +126,36 @@ class PersonalStep extends StatelessWidget {
               textAlign: TextAlign.start,
               hintText: l10n.cvPersonalLinkedinHint,
               prefixIcon: const Icon(Icons.link_rounded),
+            ),
+          ),
+          const SizedBox(height: 14),
+          FieldGroup(
+            label: l10n.cvPersonalLocationLabel,
+            child: AppTextFormField(
+              key: const Key('personal-location-field'),
+              tickWhenValid: true,
+              controller: f.location,
+              maxLength: CvFormData.maxLocation,
+              textAlign: TextAlign.start,
+              textInputAction: TextInputAction.next,
+              onFieldSubmitted: next,
+              hintText: l10n.cvPersonalLocationHint,
+              prefixIcon: const Icon(Icons.location_on_outlined),
+            ),
+          ),
+          const SizedBox(height: 14),
+          FieldGroup(
+            label: l10n.cvPersonalLanguagesLabel,
+            child: AppTextFormField(
+              key: const Key('personal-languages-field'),
+              tickWhenValid: true,
+              controller: f.languages,
+              maxLength: CvFormData.maxLanguages,
+              textAlign: TextAlign.start,
+              textInputAction: TextInputAction.next,
+              onFieldSubmitted: next,
+              hintText: l10n.cvPersonalLanguagesHint,
+              prefixIcon: const Icon(Icons.translate_rounded),
             ),
           ),
         ]),
@@ -122,14 +167,20 @@ class PersonalStep extends StatelessWidget {
             child: AppTextFormField(
               tickWhenValid: true,
               controller: f.jobTitle,
+              maxLength: CvFormData.maxJobTitle,
               textAlign: TextAlign.start,
               textInputAction: TextInputAction.next,
               onFieldSubmitted: next,
               hintText: l10n.cvPersonalTargetJobHint,
               prefixIcon: const Icon(Icons.work_outline_rounded),
-              validator: (value) => (value?.trim().isEmpty ?? true)
-                  ? l10n.cvPersonalTargetJobRequired
-                  : null,
+              validator: (value) {
+                final v = value?.trim() ?? '';
+                if (v.isEmpty) return l10n.cvPersonalTargetJobRequired;
+                if (v.length > CvFormData.maxJobTitle) {
+                  return l10n.cvPersonalTooLong(CvFormData.maxJobTitle);
+                }
+                return null;
+              },
             ),
           ),
           const SizedBox(height: 14),
@@ -185,10 +236,11 @@ class _JobDescriptionField extends StatelessWidget {
           child: AppTextFormField(
             tickWhenValid: true,
             controller: controller,
+            maxLength: CvFormData.maxJobDescription,
             textAlign: TextAlign.start,
             maxLines: 5,
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => onDone(),
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
             enabled: !isEnhancing,
             hintText: l10n.cvPersonalJobDescriptionHint,
             prefixIcon: const Icon(Icons.assignment_outlined),

@@ -4293,5 +4293,313 @@
   "notificationsSmartSaudiBody": "عند توفر وظيفة سعودية جديدة تطابق 75% أو أكثر من مهارات سيرتك، ننبّهك هنا لتفصيل سيرتك والتقديم أولاً.",
   "@notificationsSmartSaudiBody": {
     "description": "Body of the smart job alerts callout on the empty notifications screen."
+  },
+  "atsAiFeedbackExecutiveSummary": "الملخص التنفيذي بالذكاء الاصطناعي",
+  "@atsAiFeedbackExecutiveSummary": {
+    "description": "Section title for the AI executive summary card on the ATS recommendations tab."
+  },
+  "atsAiFeedbackTopPriorities": "أهم الأولويات بالذكاء الاصطناعي",
+  "@atsAiFeedbackTopPriorities": {
+    "description": "Section title for the AI top priorities list on the ATS recommendations tab."
+  },
+  "atsAiFeedbackRewrittenSummary": "الملخص المهني المقترح",
+  "@atsAiFeedbackRewrittenSummary": {
+    "description": "Section title for the AI rewritten professional summary card."
+  },
+  "atsAiFeedbackCopySummary": "نسخ الملخص",
+  "@atsAiFeedbackCopySummary": {
+    "description": "Button label to copy the AI rewritten professional summary to the clipboard."
+  },
+  "atsAiFeedbackSummaryCopied": "تم نسخ الملخص إلى الحافظة",
+  "@atsAiFeedbackSummaryCopied": {
+    "description": "Snackbar confirmation shown after copying the rewritten summary."
+  },
+  "atsAiFeedbackKeywordRecommendations": "توصيات الكلمات المفتاحية",
+  "@atsAiFeedbackKeywordRecommendations": {
+    "description": "Section title for AI keyword recommendations on the ATS recommendations tab."
+  },
+  "atsAiFeedbackBulletImprovements": "تحسينات نقاط الخبرة",
+  "@atsAiFeedbackBulletImprovements": {
+    "description": "Section title for before-and-after experience bullet improvements."
+  },
+  "atsAiFeedbackBulletBefore": "قبل",
+  "@atsAiFeedbackBulletBefore": {
+    "description": "Badge label for the original CV bullet before improvement."
+  },
+  "atsAiFeedbackBulletAfter": "بعد",
+  "@atsAiFeedbackBulletAfter": {
+    "description": "Badge label for the improved CV bullet."
+  },
+  "atsAiFeedbackBulletReason": "السبب",
+  "@atsAiFeedbackBulletReason": {
+    "description": "Label introducing the reason for a bullet improvement."
+  },
+  "atsAiFeedbackWarnings": "تنبيهات مهمة",
+  "@atsAiFeedbackWarnings": {
+    "description": "Section title for AI warnings on the ATS recommendations tab."
+  },
+  "cvHubMissingInfoTitle": "أكمل هذه النقاط لرفع سكور ATS",
+  "@cvHubMissingInfoTitle": {
+    "description": "Title of the missing information actionable card on the generated CV hub screen."
+  },
+  "cvHubMissingInfoSubtitle": "إضافة هذه البيانات الناقصة تساعد أنظمة ATS ومسؤولي التوظيف على تقييم سيرتك بدقة.",
+  "@cvHubMissingInfoSubtitle": {
+    "description": "Subtitle explaining why completing missing information raises the ATS score."
+  },
+  "cvHubMissingInfoEditCta": "أكمل البيانات الآن",
+  "@cvHubMissingInfoEditCta": {
+    "description": "Button inside the missing information card that opens the CV editor."
+  },
+  "cvHubAtsNotesTitle": "ملاحظات ATS",
+  "@cvHubAtsNotesTitle": {
+    "description": "Title of the ATS notes card on the generated CV hub screen."
+  },
+  "atsGapsSheetTitle": "ارفع سكور ATS قبل التوليد",
+  "@atsGapsSheetTitle": {
+    "description": "Header title of the enhancement gaps sheet shown before generating an improved CV."
+  },
+  "atsGapsSheetSubtitle": "أضف بعض التفاصيل الحقيقية أدناه لنبني لك سيرة ذاتية أقوى وأكثر دقة.",
+  "@atsGapsSheetSubtitle": {
+    "description": "Subtitle explaining how filling gaps improves the generated CV."
+  },
+  "atsGapsScoreProjectionLabel": "النتيجة المتوقعة من {current} إلى {max}",
+  "@atsGapsScoreProjectionLabel": {
+    "description": "Accessible label for the current-to-estimated-max score projection.",
+    "placeholders": {
+      "current": {
+        "type": "int",
+        "example": "55"
+      },
+      "max": {
+        "type": "int",
+        "example": "88"
+      }
+    }
+  },
+  "atsGapsPointsBadge": "+{points} نقطة",
+  "@atsGapsPointsBadge": {
+    "description": "Badge showing estimated ATS score points gained by filling a gap.",
+    "placeholders": {
+      "points": {
+        "type": "int",
+        "example": "8"
+      }
+    }
+  },
+  "atsGapsGenerateCta": "توليد السيرة المحسّنة",
+  "@atsGapsGenerateCta": {
+    "description": "Primary submit button on the enhancement gaps sheet."
+  },
+  "atsGapsSkipCta": "تخطي والتحسين بالمعلومات الحالية",
+  "@atsGapsSkipCta": {
+    "description": "Secondary button to skip gap filling and generate using existing CV data."
+  },
+  "atsGapsSkipCeiling": "الحد الأقصى المتوقع بدون إضافات: ~{score}",
+  "@atsGapsSkipCeiling": {
+    "description": "Honest ceiling caption under the skip button when skipping gap additions.",
+    "placeholders": {
+      "score": {
+        "type": "int",
+        "example": "68"
+      }
+    }
+  },
+  "atsGapsMetricBulletContextLabel": "من سيرتك الحالية",
+  "@atsGapsMetricBulletContextLabel": {
+    "description": "Caption above a quoted experience bullet from the user's CV."
+  },
+  "atsGapsKeywordsHint": "اختر فقط المهارات التي تتقنها فعلياً",
+  "@atsGapsKeywordsHint": {
+    "description": "Helper text above the selectable keyword confirmation chips."
+  },
+  "cvHubBeforeAfterTitle": "تطوّر سكور ATS",
+  "@cvHubBeforeAfterTitle": {
+    "description": "Title of the before/after ATS score comparison card on the generated CV hub screen."
+  },
+  "cvHubBeforeAfterSemantic": "تغيّر السكور من {before} إلى {after}",
+  "@cvHubBeforeAfterSemantic": {
+    "description": "Accessible label describing the before-to-after ATS score comparison.",
+    "placeholders": {
+      "before": {
+        "type": "int",
+        "example": "55"
+      },
+      "after": {
+        "type": "int",
+        "example": "84"
+      }
+    }
+  },
+  "cvHubBeforeAfterDeltaPositive": "+{delta} نقطة",
+  "@cvHubBeforeAfterDeltaPositive": {
+    "description": "Positive delta pill on the before/after score comparison card.",
+    "placeholders": {
+      "delta": {
+        "type": "int",
+        "example": "29"
+      }
+    }
+  },
+  "cvHubBeforeAfterDeltaNeutral": "بدون تغيير",
+  "@cvHubBeforeAfterDeltaNeutral": {
+    "description": "Neutral delta pill when before and after ATS scores are equal."
+  },
+  "cvHubBeforeAfterDeltaNegative": "{delta} نقطة",
+  "@cvHubBeforeAfterDeltaNegative": {
+    "description": "Negative delta pill on the before/after score comparison card.",
+    "placeholders": {
+      "delta": {
+        "type": "int",
+        "example": "-4"
+      }
+    }
+  },
+  "cvHubBeforeAfterTopGains": "أبرز التحسينات",
+  "@cvHubBeforeAfterTopGains": {
+    "description": "Subheading above the improved criteria deltas list."
+  },
+  "atsGapsCareerPivotTitle": "تم رصد تحوّل مهني",
+  "@atsGapsCareerPivotTitle": {
+    "description": "Title of the career-pivot bridging banner inside the enhancement gaps sheet."
+  },
+  "atsGapsCareerPivotSubtitle": "سنربط خبرتك في {source} بمسار {target} باستخدام مهاراتك القابلة للنقل.",
+  "@atsGapsCareerPivotSubtitle": {
+    "description": "Subtitle explaining how career-pivot bridging works for the detected transition.",
+    "placeholders": {
+      "source": {
+        "type": "String",
+        "example": "التجارة الإلكترونية"
+      },
+      "target": {
+        "type": "String",
+        "example": "الصيدلة"
+      }
+    }
+  },
+  "atsGapsTransferableHint": "اختر المهارات القابلة للنقل التي تمتلكها فعلياً للوظيفة الجديدة",
+  "@atsGapsTransferableHint": {
+    "description": "Helper text above transferable-skill chips in a career_pivot_confirm gap card."
+  },
+  "serverPaywallDailyCvEditLimit": "وصلت إلى حد التعديل بالذكاء الاصطناعي ({limit} تعديلات في اليوم). اشترك لتعديلات غير محدودة.",
+  "@serverPaywallDailyCvEditLimit": {
+    "description": "Paywall copy when the user hits the daily AI CV edit limit.",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "serverCvExportCancelled": "تم إلغاء إنشاء السيرة الذاتية. أعد المحاولة أو عدّل السيرة للمتابعة.",
+  "@serverCvExportCancelled": {
+    "description": "Export guard explanation when CV generation was cancelled."
+  },
+  "cvGenerationCancelledRefunded": "تم إلغاء التوليد وإرجاع حصتك.",
+  "@cvGenerationCancelledRefunded": {
+    "description": "Snackbar when active CV generation was cancelled on the server and quota was refunded."
+  },
+  "cvGenerationCancelledBackground": "توقف الانتظار — سيستمر إنشاء سيرتك في الخلفية وستظهر في سيرتي عند اكتمالها.",
+  "@cvGenerationCancelledBackground": {
+    "description": "Snackbar when client stopped waiting for CV generation without server cancel confirmation."
+  },
+  "cvCancelGenerationTitle": "إلغاء إنشاء السيرة الذاتية؟",
+  "@cvCancelGenerationTitle": {
+    "description": "Dialog title confirming cancellation of active CV generation."
+  },
+  "cvCancelGenerationBody": "يقوم الذكاء الاصطناعي حالياً بإنشاء سيرتك الذاتية. إذا ألغيت الآن فسيتوقف الإنشاء.",
+  "@cvCancelGenerationBody": {
+    "description": "Dialog body explaining that cancelling stops active CV generation."
+  },
+  "cvKeepWaiting": "متابعة الانتظار",
+  "@cvKeepWaiting": {
+    "description": "Dialog action to keep waiting for CV generation."
+  },
+  "cvCancelGenerationConfirm": "إلغاء الإنشاء",
+  "@cvCancelGenerationConfirm": {
+    "description": "Destructive dialog action confirming cancellation of active CV generation."
+  },
+  "cvEditUnchanged": "لا توجد تغييرات للحفظ.",
+  "@cvEditUnchanged": {
+    "description": "Snackbar when user taps Update in edit mode without modifying any CV fields."
+  },
+  "cvXyzReplacePlaceholders": "استبدل جميع القيم بين الأقواس [ ] بأرقامك الحقيقية قبل الإدراج.",
+  "@cvXyzReplacePlaceholders": {
+    "description": "Validation hint when Achievement Builder still contains bracketed placeholders."
+  },
+  "cvXyzTargetJobLabel": "الخبرة المستهدفة",
+  "@cvXyzTargetJobLabel": {
+    "description": "Selector label choosing which experience entry receives the generated achievement bullet."
+  },
+  "cvAiPreviewTitle": "الصياغة المقترحة (راجعها قبل التطبيق)",
+  "@cvAiPreviewTitle": {
+    "description": "Header on the inline AI suggestion preview before overwriting structured entries."
+  },
+  "cvAiAccept": "تطبيق المقترح",
+  "@cvAiAccept": {
+    "description": "Action button to apply a reviewed AI suggestion."
+  },
+  "cvAiDiscard": "تجاهل",
+  "@cvAiDiscard": {
+    "description": "Action button to discard a reviewed AI suggestion."
+  },
+  "cvAiUndo": "تراجع عن التعديل",
+  "@cvAiUndo": {
+    "description": "Action button to revert the field back to its prior user draft."
+  },
+  "cvSkillsClearConfirmTitle": "مسح جميع المهارات المختارة؟",
+  "@cvSkillsClearConfirmTitle": {
+    "description": "Confirmation dialog title before clearing all selected skills."
+  },
+  "cvPersonalLocationLabel": "المدينة والدولة (اختياري)",
+  "@cvPersonalLocationLabel": {
+    "description": "Label for the city/location field in Step 1."
+  },
+  "cvPersonalLocationHint": "مثال: الرياض، السعودية",
+  "@cvPersonalLocationHint": {
+    "description": "Hint text for the city/location field in Step 1."
+  },
+  "cvPersonalLanguagesLabel": "اللغات ومستوى الإتقان (اختياري)",
+  "@cvPersonalLanguagesLabel": {
+    "description": "Label for the languages and proficiency field in Step 1."
+  },
+  "cvPersonalLanguagesHint": "مثال: العربية: اللغة الأم، الإنجليزية: متقدم",
+  "@cvPersonalLanguagesHint": {
+    "description": "Hint text for the languages field in Step 1."
+  },
+  "cvPersonalTooLong": "يجب ألا يتجاوز النص {max} حرف.",
+  "@cvPersonalTooLong": {
+    "description": "Validation error when a field exceeds backend maxLength.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "cvFreshGraduateToggle": "حديث تخرج / لا توجد خبرة عمل حالياً",
+  "@cvFreshGraduateToggle": {
+    "description": "Toggle allowing fresh graduates to skip mandatory formal work experience."
+  },
+  "cvFreshGraduateHint": "يمكنك ترك الخبرة فارغة أو إضافة التدريب التعاوني أو مشاريع التخرج أو العمل التطوعي.",
+  "@cvFreshGraduateHint": {
+    "description": "Guidance under the fresh-graduate toggle encouraging internships and projects."
+  },
+  "cvEntryRemoved": "تم حذف العنصر",
+  "@cvEntryRemoved": {
+    "description": "Snackbar shown after removing a non-blank entry card with an Undo action."
+  },
+  "cvMoveUp": "تحريك للأعلى",
+  "@cvMoveUp": {
+    "description": "Semantics and tooltip label to move an entry card up."
+  },
+  "cvMoveDown": "تحريك للأسفل",
+  "@cvMoveDown": {
+    "description": "Semantics and tooltip label to move an entry card down."
+  },
+  "cvGenerationTimeoutBanner": "ما زال التوليد مستمراً في الخلفية. افتح السيرة من قائمة السير بعد لحظات.",
+  "@cvGenerationTimeoutBanner": {
+    "description": "Snackbar shown when polling times out and user is redirected to view their pending CV."
+  },
+  "cvJobDescriptionEnhancedUndo": "تم تحسين الوصف الوظيفي.",
+  "@cvJobDescriptionEnhancedUndo": {
+    "description": "Snackbar confirming job description enhancement with an Undo button."
   }
 }

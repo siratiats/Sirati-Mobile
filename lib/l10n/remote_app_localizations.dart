@@ -6912,6 +6912,333 @@ class RemoteAppLocalizations extends AppLocalizations {
       remote.text('notificationsSmartSaudiBody') ??
       _base.notificationsSmartSaudiBody;
 
+  @override
+  String get atsAiFeedbackExecutiveSummary =>
+      remote.text('atsAiFeedbackExecutiveSummary') ??
+      _base.atsAiFeedbackExecutiveSummary;
+
+  @override
+  String get atsAiFeedbackTopPriorities =>
+      remote.text('atsAiFeedbackTopPriorities') ??
+      _base.atsAiFeedbackTopPriorities;
+
+  @override
+  String get atsAiFeedbackRewrittenSummary =>
+      remote.text('atsAiFeedbackRewrittenSummary') ??
+      _base.atsAiFeedbackRewrittenSummary;
+
+  @override
+  String get atsAiFeedbackCopySummary =>
+      remote.text('atsAiFeedbackCopySummary') ?? _base.atsAiFeedbackCopySummary;
+
+  @override
+  String get atsAiFeedbackSummaryCopied =>
+      remote.text('atsAiFeedbackSummaryCopied') ??
+      _base.atsAiFeedbackSummaryCopied;
+
+  @override
+  String get atsAiFeedbackKeywordRecommendations =>
+      remote.text('atsAiFeedbackKeywordRecommendations') ??
+      _base.atsAiFeedbackKeywordRecommendations;
+
+  @override
+  String get atsAiFeedbackBulletImprovements =>
+      remote.text('atsAiFeedbackBulletImprovements') ??
+      _base.atsAiFeedbackBulletImprovements;
+
+  @override
+  String get atsAiFeedbackBulletBefore =>
+      remote.text('atsAiFeedbackBulletBefore') ??
+      _base.atsAiFeedbackBulletBefore;
+
+  @override
+  String get atsAiFeedbackBulletAfter =>
+      remote.text('atsAiFeedbackBulletAfter') ?? _base.atsAiFeedbackBulletAfter;
+
+  @override
+  String get atsAiFeedbackBulletReason =>
+      remote.text('atsAiFeedbackBulletReason') ??
+      _base.atsAiFeedbackBulletReason;
+
+  @override
+  String get atsAiFeedbackWarnings =>
+      remote.text('atsAiFeedbackWarnings') ?? _base.atsAiFeedbackWarnings;
+
+  @override
+  String get cvHubMissingInfoTitle =>
+      remote.text('cvHubMissingInfoTitle') ?? _base.cvHubMissingInfoTitle;
+
+  @override
+  String get cvHubMissingInfoSubtitle =>
+      remote.text('cvHubMissingInfoSubtitle') ?? _base.cvHubMissingInfoSubtitle;
+
+  @override
+  String get cvHubMissingInfoEditCta =>
+      remote.text('cvHubMissingInfoEditCta') ?? _base.cvHubMissingInfoEditCta;
+
+  @override
+  String get cvHubAtsNotesTitle =>
+      remote.text('cvHubAtsNotesTitle') ?? _base.cvHubAtsNotesTitle;
+
+  @override
+  String get atsGapsSheetTitle =>
+      remote.text('atsGapsSheetTitle') ?? _base.atsGapsSheetTitle;
+
+  @override
+  String get atsGapsSheetSubtitle =>
+      remote.text('atsGapsSheetSubtitle') ?? _base.atsGapsSheetSubtitle;
+
+  @override
+  String atsGapsScoreProjectionLabel(int current, int max) =>
+      remote.format(
+        'atsGapsScoreProjectionLabel',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'current': current, 'max': max},
+        ),
+      ) ??
+      _base.atsGapsScoreProjectionLabel(current, max);
+
+  @override
+  String atsGapsPointsBadge(int points) =>
+      remote.format(
+        'atsGapsPointsBadge',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'points': points},
+        ),
+      ) ??
+      _base.atsGapsPointsBadge(points);
+
+  @override
+  String get atsGapsGenerateCta =>
+      remote.text('atsGapsGenerateCta') ?? _base.atsGapsGenerateCta;
+
+  @override
+  String get atsGapsSkipCta =>
+      remote.text('atsGapsSkipCta') ?? _base.atsGapsSkipCta;
+
+  @override
+  String atsGapsSkipCeiling(int score) =>
+      remote.format(
+        'atsGapsSkipCeiling',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'score': score},
+        ),
+      ) ??
+      _base.atsGapsSkipCeiling(score);
+
+  @override
+  String get atsGapsMetricBulletContextLabel =>
+      remote.text('atsGapsMetricBulletContextLabel') ??
+      _base.atsGapsMetricBulletContextLabel;
+
+  @override
+  String get atsGapsKeywordsHint =>
+      remote.text('atsGapsKeywordsHint') ?? _base.atsGapsKeywordsHint;
+
+  @override
+  String get cvHubBeforeAfterTitle =>
+      remote.text('cvHubBeforeAfterTitle') ?? _base.cvHubBeforeAfterTitle;
+
+  @override
+  String cvHubBeforeAfterSemantic(int before, int after) =>
+      remote.format(
+        'cvHubBeforeAfterSemantic',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'before': before, 'after': after},
+        ),
+      ) ??
+      _base.cvHubBeforeAfterSemantic(before, after);
+
+  @override
+  String cvHubBeforeAfterDeltaPositive(int delta) =>
+      remote.format(
+        'cvHubBeforeAfterDeltaPositive',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'delta': delta},
+        ),
+      ) ??
+      _base.cvHubBeforeAfterDeltaPositive(delta);
+
+  @override
+  String get cvHubBeforeAfterDeltaNeutral =>
+      remote.text('cvHubBeforeAfterDeltaNeutral') ??
+      _base.cvHubBeforeAfterDeltaNeutral;
+
+  @override
+  String cvHubBeforeAfterDeltaNegative(int delta) =>
+      remote.format(
+        'cvHubBeforeAfterDeltaNegative',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'delta': delta},
+        ),
+      ) ??
+      _base.cvHubBeforeAfterDeltaNegative(delta);
+
+  @override
+  String get cvHubBeforeAfterTopGains =>
+      remote.text('cvHubBeforeAfterTopGains') ?? _base.cvHubBeforeAfterTopGains;
+
+  @override
+  String get atsGapsCareerPivotTitle =>
+      remote.text('atsGapsCareerPivotTitle') ?? _base.atsGapsCareerPivotTitle;
+
+  @override
+  String atsGapsCareerPivotSubtitle(String source, String target) =>
+      remote.format(
+        'atsGapsCareerPivotSubtitle',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'source': source, 'target': target},
+        ),
+      ) ??
+      _base.atsGapsCareerPivotSubtitle(source, target);
+
+  @override
+  String get atsGapsTransferableHint =>
+      remote.text('atsGapsTransferableHint') ?? _base.atsGapsTransferableHint;
+
+  @override
+  String serverPaywallDailyCvEditLimit(int limit) =>
+      remote.format(
+        'serverPaywallDailyCvEditLimit',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'limit': limit},
+        ),
+      ) ??
+      _base.serverPaywallDailyCvEditLimit(limit);
+
+  @override
+  String get serverCvExportCancelled =>
+      remote.text('serverCvExportCancelled') ?? _base.serverCvExportCancelled;
+
+  @override
+  String get cvGenerationCancelledRefunded =>
+      remote.text('cvGenerationCancelledRefunded') ??
+      _base.cvGenerationCancelledRefunded;
+
+  @override
+  String get cvGenerationCancelledBackground =>
+      remote.text('cvGenerationCancelledBackground') ??
+      _base.cvGenerationCancelledBackground;
+
+  @override
+  String get cvCancelGenerationTitle =>
+      remote.text('cvCancelGenerationTitle') ?? _base.cvCancelGenerationTitle;
+
+  @override
+  String get cvCancelGenerationBody =>
+      remote.text('cvCancelGenerationBody') ?? _base.cvCancelGenerationBody;
+
+  @override
+  String get cvKeepWaiting =>
+      remote.text('cvKeepWaiting') ?? _base.cvKeepWaiting;
+
+  @override
+  String get cvCancelGenerationConfirm =>
+      remote.text('cvCancelGenerationConfirm') ??
+      _base.cvCancelGenerationConfirm;
+
+  @override
+  String get cvEditUnchanged =>
+      remote.text('cvEditUnchanged') ?? _base.cvEditUnchanged;
+
+  @override
+  String get cvXyzReplacePlaceholders =>
+      remote.text('cvXyzReplacePlaceholders') ?? _base.cvXyzReplacePlaceholders;
+
+  @override
+  String get cvXyzTargetJobLabel =>
+      remote.text('cvXyzTargetJobLabel') ?? _base.cvXyzTargetJobLabel;
+
+  @override
+  String get cvAiPreviewTitle =>
+      remote.text('cvAiPreviewTitle') ?? _base.cvAiPreviewTitle;
+
+  @override
+  String get cvAiAccept => remote.text('cvAiAccept') ?? _base.cvAiAccept;
+
+  @override
+  String get cvAiDiscard => remote.text('cvAiDiscard') ?? _base.cvAiDiscard;
+
+  @override
+  String get cvAiUndo => remote.text('cvAiUndo') ?? _base.cvAiUndo;
+
+  @override
+  String get cvSkillsClearConfirmTitle =>
+      remote.text('cvSkillsClearConfirmTitle') ??
+      _base.cvSkillsClearConfirmTitle;
+
+  @override
+  String get cvPersonalLocationLabel =>
+      remote.text('cvPersonalLocationLabel') ?? _base.cvPersonalLocationLabel;
+
+  @override
+  String get cvPersonalLocationHint =>
+      remote.text('cvPersonalLocationHint') ?? _base.cvPersonalLocationHint;
+
+  @override
+  String get cvPersonalLanguagesLabel =>
+      remote.text('cvPersonalLanguagesLabel') ?? _base.cvPersonalLanguagesLabel;
+
+  @override
+  String get cvPersonalLanguagesHint =>
+      remote.text('cvPersonalLanguagesHint') ?? _base.cvPersonalLanguagesHint;
+
+  @override
+  String cvPersonalTooLong(int max) =>
+      remote.format(
+        'cvPersonalTooLong',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'max': max},
+        ),
+      ) ??
+      _base.cvPersonalTooLong(max);
+
+  @override
+  String get cvFreshGraduateToggle =>
+      remote.text('cvFreshGraduateToggle') ?? _base.cvFreshGraduateToggle;
+
+  @override
+  String get cvFreshGraduateHint =>
+      remote.text('cvFreshGraduateHint') ?? _base.cvFreshGraduateHint;
+
+  @override
+  String get cvEntryRemoved =>
+      remote.text('cvEntryRemoved') ?? _base.cvEntryRemoved;
+
+  @override
+  String get cvMoveUp => remote.text('cvMoveUp') ?? _base.cvMoveUp;
+
+  @override
+  String get cvMoveDown => remote.text('cvMoveDown') ?? _base.cvMoveDown;
+
+  @override
+  String get cvGenerationTimeoutBanner =>
+      remote.text('cvGenerationTimeoutBanner') ??
+      _base.cvGenerationTimeoutBanner;
+
+  @override
+  String get cvJobDescriptionEnhancedUndo =>
+      remote.text('cvJobDescriptionEnhancedUndo') ??
+      _base.cvJobDescriptionEnhancedUndo;
+
   /// Placeholder Dart types of every label, in parameter order.
   @visibleForTesting
   static const debugPlaceholderTypes = <String, List<String>>{
@@ -8298,6 +8625,67 @@ class RemoteAppLocalizations extends AppLocalizations {
     'educationReadingTimeMinutes': ['int'],
     'notificationsSmartSaudiTitle': [],
     'notificationsSmartSaudiBody': [],
+    'atsAiFeedbackExecutiveSummary': [],
+    'atsAiFeedbackTopPriorities': [],
+    'atsAiFeedbackRewrittenSummary': [],
+    'atsAiFeedbackCopySummary': [],
+    'atsAiFeedbackSummaryCopied': [],
+    'atsAiFeedbackKeywordRecommendations': [],
+    'atsAiFeedbackBulletImprovements': [],
+    'atsAiFeedbackBulletBefore': [],
+    'atsAiFeedbackBulletAfter': [],
+    'atsAiFeedbackBulletReason': [],
+    'atsAiFeedbackWarnings': [],
+    'cvHubMissingInfoTitle': [],
+    'cvHubMissingInfoSubtitle': [],
+    'cvHubMissingInfoEditCta': [],
+    'cvHubAtsNotesTitle': [],
+    'atsGapsSheetTitle': [],
+    'atsGapsSheetSubtitle': [],
+    'atsGapsScoreProjectionLabel': ['int', 'int'],
+    'atsGapsPointsBadge': ['int'],
+    'atsGapsGenerateCta': [],
+    'atsGapsSkipCta': [],
+    'atsGapsSkipCeiling': ['int'],
+    'atsGapsMetricBulletContextLabel': [],
+    'atsGapsKeywordsHint': [],
+    'cvHubBeforeAfterTitle': [],
+    'cvHubBeforeAfterSemantic': ['int', 'int'],
+    'cvHubBeforeAfterDeltaPositive': ['int'],
+    'cvHubBeforeAfterDeltaNeutral': [],
+    'cvHubBeforeAfterDeltaNegative': ['int'],
+    'cvHubBeforeAfterTopGains': [],
+    'atsGapsCareerPivotTitle': [],
+    'atsGapsCareerPivotSubtitle': ['String', 'String'],
+    'atsGapsTransferableHint': [],
+    'serverPaywallDailyCvEditLimit': ['int'],
+    'serverCvExportCancelled': [],
+    'cvGenerationCancelledRefunded': [],
+    'cvGenerationCancelledBackground': [],
+    'cvCancelGenerationTitle': [],
+    'cvCancelGenerationBody': [],
+    'cvKeepWaiting': [],
+    'cvCancelGenerationConfirm': [],
+    'cvEditUnchanged': [],
+    'cvXyzReplacePlaceholders': [],
+    'cvXyzTargetJobLabel': [],
+    'cvAiPreviewTitle': [],
+    'cvAiAccept': [],
+    'cvAiDiscard': [],
+    'cvAiUndo': [],
+    'cvSkillsClearConfirmTitle': [],
+    'cvPersonalLocationLabel': [],
+    'cvPersonalLocationHint': [],
+    'cvPersonalLanguagesLabel': [],
+    'cvPersonalLanguagesHint': [],
+    'cvPersonalTooLong': ['int'],
+    'cvFreshGraduateToggle': [],
+    'cvFreshGraduateHint': [],
+    'cvEntryRemoved': [],
+    'cvMoveUp': [],
+    'cvMoveDown': [],
+    'cvGenerationTimeoutBanner': [],
+    'cvJobDescriptionEnhancedUndo': [],
   };
 
   /// Calls label [key] on [l] with positional args [a].
@@ -9799,6 +10187,74 @@ class RemoteAppLocalizations extends AppLocalizations {
           l.educationReadingTimeMinutes(a[0] as int),
         'notificationsSmartSaudiTitle' => l.notificationsSmartSaudiTitle,
         'notificationsSmartSaudiBody' => l.notificationsSmartSaudiBody,
+        'atsAiFeedbackExecutiveSummary' => l.atsAiFeedbackExecutiveSummary,
+        'atsAiFeedbackTopPriorities' => l.atsAiFeedbackTopPriorities,
+        'atsAiFeedbackRewrittenSummary' => l.atsAiFeedbackRewrittenSummary,
+        'atsAiFeedbackCopySummary' => l.atsAiFeedbackCopySummary,
+        'atsAiFeedbackSummaryCopied' => l.atsAiFeedbackSummaryCopied,
+        'atsAiFeedbackKeywordRecommendations' =>
+          l.atsAiFeedbackKeywordRecommendations,
+        'atsAiFeedbackBulletImprovements' => l.atsAiFeedbackBulletImprovements,
+        'atsAiFeedbackBulletBefore' => l.atsAiFeedbackBulletBefore,
+        'atsAiFeedbackBulletAfter' => l.atsAiFeedbackBulletAfter,
+        'atsAiFeedbackBulletReason' => l.atsAiFeedbackBulletReason,
+        'atsAiFeedbackWarnings' => l.atsAiFeedbackWarnings,
+        'cvHubMissingInfoTitle' => l.cvHubMissingInfoTitle,
+        'cvHubMissingInfoSubtitle' => l.cvHubMissingInfoSubtitle,
+        'cvHubMissingInfoEditCta' => l.cvHubMissingInfoEditCta,
+        'cvHubAtsNotesTitle' => l.cvHubAtsNotesTitle,
+        'atsGapsSheetTitle' => l.atsGapsSheetTitle,
+        'atsGapsSheetSubtitle' => l.atsGapsSheetSubtitle,
+        'atsGapsScoreProjectionLabel' =>
+          l.atsGapsScoreProjectionLabel(a[0] as int, a[1] as int),
+        'atsGapsPointsBadge' => l.atsGapsPointsBadge(a[0] as int),
+        'atsGapsGenerateCta' => l.atsGapsGenerateCta,
+        'atsGapsSkipCta' => l.atsGapsSkipCta,
+        'atsGapsSkipCeiling' => l.atsGapsSkipCeiling(a[0] as int),
+        'atsGapsMetricBulletContextLabel' => l.atsGapsMetricBulletContextLabel,
+        'atsGapsKeywordsHint' => l.atsGapsKeywordsHint,
+        'cvHubBeforeAfterTitle' => l.cvHubBeforeAfterTitle,
+        'cvHubBeforeAfterSemantic' =>
+          l.cvHubBeforeAfterSemantic(a[0] as int, a[1] as int),
+        'cvHubBeforeAfterDeltaPositive' =>
+          l.cvHubBeforeAfterDeltaPositive(a[0] as int),
+        'cvHubBeforeAfterDeltaNeutral' => l.cvHubBeforeAfterDeltaNeutral,
+        'cvHubBeforeAfterDeltaNegative' =>
+          l.cvHubBeforeAfterDeltaNegative(a[0] as int),
+        'cvHubBeforeAfterTopGains' => l.cvHubBeforeAfterTopGains,
+        'atsGapsCareerPivotTitle' => l.atsGapsCareerPivotTitle,
+        'atsGapsCareerPivotSubtitle' =>
+          l.atsGapsCareerPivotSubtitle(a[0] as String, a[1] as String),
+        'atsGapsTransferableHint' => l.atsGapsTransferableHint,
+        'serverPaywallDailyCvEditLimit' =>
+          l.serverPaywallDailyCvEditLimit(a[0] as int),
+        'serverCvExportCancelled' => l.serverCvExportCancelled,
+        'cvGenerationCancelledRefunded' => l.cvGenerationCancelledRefunded,
+        'cvGenerationCancelledBackground' => l.cvGenerationCancelledBackground,
+        'cvCancelGenerationTitle' => l.cvCancelGenerationTitle,
+        'cvCancelGenerationBody' => l.cvCancelGenerationBody,
+        'cvKeepWaiting' => l.cvKeepWaiting,
+        'cvCancelGenerationConfirm' => l.cvCancelGenerationConfirm,
+        'cvEditUnchanged' => l.cvEditUnchanged,
+        'cvXyzReplacePlaceholders' => l.cvXyzReplacePlaceholders,
+        'cvXyzTargetJobLabel' => l.cvXyzTargetJobLabel,
+        'cvAiPreviewTitle' => l.cvAiPreviewTitle,
+        'cvAiAccept' => l.cvAiAccept,
+        'cvAiDiscard' => l.cvAiDiscard,
+        'cvAiUndo' => l.cvAiUndo,
+        'cvSkillsClearConfirmTitle' => l.cvSkillsClearConfirmTitle,
+        'cvPersonalLocationLabel' => l.cvPersonalLocationLabel,
+        'cvPersonalLocationHint' => l.cvPersonalLocationHint,
+        'cvPersonalLanguagesLabel' => l.cvPersonalLanguagesLabel,
+        'cvPersonalLanguagesHint' => l.cvPersonalLanguagesHint,
+        'cvPersonalTooLong' => l.cvPersonalTooLong(a[0] as int),
+        'cvFreshGraduateToggle' => l.cvFreshGraduateToggle,
+        'cvFreshGraduateHint' => l.cvFreshGraduateHint,
+        'cvEntryRemoved' => l.cvEntryRemoved,
+        'cvMoveUp' => l.cvMoveUp,
+        'cvMoveDown' => l.cvMoveDown,
+        'cvGenerationTimeoutBanner' => l.cvGenerationTimeoutBanner,
+        'cvJobDescriptionEnhancedUndo' => l.cvJobDescriptionEnhancedUndo,
         _ => throw ArgumentError.value(key, 'key'),
       };
 }

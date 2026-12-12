@@ -4,6 +4,7 @@ abstract final class AiStatus {
   static const processing = 'processing';
   static const completed = 'completed';
   static const failed = 'failed';
+  static const cancelled = 'cancelled';
 
   static bool isPending(String value) => value == queued || value == processing;
 }

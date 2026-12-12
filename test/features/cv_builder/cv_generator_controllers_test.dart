@@ -6,6 +6,7 @@ import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/features/cv_builder/application/cv_enhancement_controller.dart';
 import 'package:sirati/features/cv_builder/application/cv_generation_controller.dart';
 import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
+import 'package:sirati/shared/models/ai_status.dart';
 import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/services/cv_api_service.dart';
 import 'package:sirati/shared/services/cv_api_service_provider.dart';
@@ -22,9 +23,14 @@ GeneratedCv _cv(int id, {String status = 'completed'}) => GeneratedCv.fromJson({
 class _FakeApi extends CvApiService {
   final creates = <(Map<String, dynamic>, String?, Completer<GeneratedCv>)>[];
   final updates = <(int, Completer<GeneratedCv>)>[];
+  final gets = <(int, Completer<GeneratedCv>)>[];
+  final cancels = <(int, Completer<({GeneratedCv cv, bool refunded})>)>[];
+  final retries = <(int, Completer<GeneratedCv>)>[];
+  final polls = <GeneratedCv>[];
   final fieldCalls = <(String, Completer<Map<String, dynamic>>)>[];
   final jdCalls = <Completer<Map<String, dynamic>>>[];
   bool pollTimesOut = false;
+  Object? pollError;
 
   @override
   Future<GeneratedCv> generateCv(
@@ -44,13 +50,40 @@ class _FakeApi extends CvApiService {
   }
 
   @override
+  Future<GeneratedCv> getGeneratedCv(int id) {
+    final c = Completer<GeneratedCv>();
+    gets.add((id, c));
+    return c.future;
+  }
+
+  @override
+  Future<({GeneratedCv cv, bool refunded})> cancelGeneratedCv(int id) {
+    final c = Completer<({GeneratedCv cv, bool refunded})>();
+    cancels.add((id, c));
+    return c.future;
+  }
+
+  @override
+  Future<GeneratedCv> retryGeneratedCv(int id) {
+    final c = Completer<GeneratedCv>();
+    retries.add((id, c));
+    return c.future;
+  }
+
+  @override
   Future<AiPollResult<GeneratedCv>> pollGeneratedCv(
     GeneratedCv initial, {
     bool Function()? isCancelled,
     bool Function()? isPaused,
     void Function(GeneratedCv value)? onProgress,
   }) async {
+    polls.add(initial);
     onProgress?.call(initial);
+    if (pollError != null) {
+      final err = pollError!;
+      pollError = null;
+      throw err;
+    }
     return AiPollResult(value: initial, timedOut: pollTimesOut);
   }
 
@@ -60,6 +93,7 @@ class _FakeApi extends CvApiService {
     required String draft,
     required String jobTitle,
     required String language,
+    String? context,
   }) {
     final c = Completer<Map<String, dynamic>>();
     fieldCalls.add((field, c));
@@ -166,9 +200,77 @@ void main() {
       expect((await timedOut as CvGenerated).timedOut, isTrue);
 
       api.pollTimesOut = false;
-      final failed = gen().submit(data: _data, isCancelled: () => false);
+      const otherData = CvFormData(
+        fullName: 'Salem 2',
+        targetJobTitle: 'Backend Developer',
+        skills: 'PHP',
+        experience: 'x',
+        education: 'BSc',
+        language: 'en',
+      );
+      final failed = gen().submit(data: otherData, isCancelled: () => false);
       api.creates.last.$3.complete(_cv(2, status: 'failed'));
       expect((await failed as CvGenerated).aiFailed, isTrue);
+    });
+
+    test(
+        'H4: transient poll failure keeps createdCvId and resumes polling without duplicate POST',
+        () async {
+      api.pollError = const ApiException.network('offline');
+      final first = gen().submit(data: _data, isCancelled: () => false);
+      api.creates.single.$3.complete(_cv(42, status: 'processing'));
+      expect(await first, isA<CvGenerationFailed>());
+      expect(gen().createdCvId, 42);
+
+      final retry = gen().submit(data: _data, isCancelled: () => false);
+      expect(api.creates, hasLength(1),
+          reason: 'retry of same payload must not fire a second POST');
+      expect(api.gets.single.$1, 42);
+      api.gets.single.$2.complete(_cv(42, status: 'completed'));
+      final outcome = await retry as CvGenerated;
+      expect(outcome.cv.id, 42);
+      expect(gen().createdCvId, isNull,
+          reason: 'final non-pending outcome clears pending idempotency state');
+    });
+
+    test(
+        'H6: cancelGeneration calls server cancel; confirmed clears state, offline preserves it',
+        () async {
+      api.pollError = const ApiException.network('offline');
+      final first = gen().submit(data: _data, isCancelled: () => false);
+      api.creates.single.$3.complete(_cv(77, status: 'queued'));
+      expect(await first, isA<CvGenerationFailed>());
+      expect(gen().createdCvId, 77);
+
+      // Offline cancel fails: createdCvId is kept so retry still resumes.
+      final offlineCancel = gen().cancelGeneration();
+      api.cancels[0].$2.completeError(const ApiException.network('offline'));
+      final offlineRes = await offlineCancel;
+      expect(offlineRes.refunded, isFalse);
+      expect(offlineRes.cancelledOnServer, isFalse);
+      expect(gen().createdCvId, 77);
+
+      // Confirmed server cancel clears createdCvId and reports refunded=true.
+      final confirmedCancel = gen().cancelGeneration();
+      api.cancels[1].$2.complete((
+        cv: _cv(77, status: AiStatus.cancelled),
+        refunded: true,
+      ));
+      final confirmedRes = await confirmedCancel;
+      expect(confirmedRes.refunded, isTrue);
+      expect(confirmedRes.cancelledOnServer, isTrue);
+      expect(gen().createdCvId, isNull);
+    });
+
+    test('H5: retryAi calls retryGeneratedCv and polls existing CV', () async {
+      final future = gen().retryAi(88, isCancelled: () => false);
+      expect(loading(), isTrue);
+      expect(api.retries.single.$1, 88);
+      api.retries.single.$2.complete(_cv(88, status: AiStatus.completed));
+      final outcome = await future as CvGenerated;
+      expect(outcome.cv.id, 88);
+      expect(outcome.aiFailed, isFalse);
+      expect(loading(), isFalse);
     });
 
     test('cancel and supersede both discard the late response', () async {

@@ -5,7 +5,9 @@ import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/utils/ai_error_message.dart';
 import 'package:sirati/core/utils/app_locale.dart';
+import 'package:sirati/features/ats_scanner/application/enhancement_gaps_draft_store.dart';
 import 'package:sirati/features/ats_scanner/application/improved_cv_controller.dart';
+import 'package:sirati/features/ats_scanner/presentation/analysis_result/enhancement_gaps_sheet.dart';
 import 'package:sirati/features/ats_scanner/presentation/analysis_result/recommendations_tab.dart';
 import 'package:sirati/features/ats_scanner/presentation/analysis_result/score_tab.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
@@ -118,6 +120,7 @@ class AnalysisResultScreen extends ConsumerWidget {
                   weaknesses: analysis.weaknesses,
                   strengths: analysis.strengths,
                   quickWins: analysis.quickWins,
+                  aiFeedback: analysis.aiFeedback,
                   hidden: analysis.hidden,
                   english: english,
                 ),
@@ -135,71 +138,102 @@ class AnalysisResultScreen extends ConsumerWidget {
     final controller = ref.read(
       improvedCvControllerProvider(analysis.id).notifier,
     );
+    if (!controller.beginFlow()) return;
 
-    final progress = await AiProgressOverlay.show(
-      context,
-      kind: AiProgressKind.generation,
-      english: english,
-      onCancelled: controller.cancel,
-    );
-    final outcome = await controller.generate(
-      isCancelled: () => progress.isCancelled,
-    );
-    if (!context.mounted) {
-      await progress.dismiss();
-      return;
-    }
+    var handedToGenerate = false;
+    try {
+      Map<String, dynamic>? gapAnswers;
+      final gapsPayload = await controller.fetchEnhancementGaps();
+      if (!context.mounted) return;
+      if (gapsPayload != null && gapsPayload.gaps.isNotEmpty) {
+        controller.pauseBusyForSheet();
+        final decision = await EnhancementGapsSheet.show(
+          context,
+          payload: gapsPayload,
+        );
+        if (!context.mounted || decision == null) return;
+        gapAnswers = decision.skipped ? null : decision.gapAnswers;
+      }
 
-    switch (outcome) {
-      case ImprovedCvCancelled():
+      final progress = await AiProgressOverlay.show(
+        context,
+        kind: AiProgressKind.generation,
+        english: english,
+        onCancelled: controller.cancel,
+      );
+      if (!context.mounted || progress.isCancelled) {
         await progress.dismiss();
         return;
-      case ImprovedCvFailed(:final error):
+      }
+
+      handedToGenerate = true;
+      final outcome = await controller.generate(
+        isCancelled: () => progress.isCancelled,
+        gapAnswers: gapAnswers,
+      );
+      if (!context.mounted) {
         await progress.dismiss();
-        if (!context.mounted) return;
-        if (error is ApiException) {
-          AppSnackBar.fromException(context, error);
-        } else {
-          AppSnackBar.error(
-            context,
-            AppLocalizations.of(context).atsGenerateUnexpectedError,
-          );
-        }
-      case ImprovedCvReady(
-          :final generatedCvId,
-          :final timedOut,
-          :final aiFailed,
-          :final aiError,
-        ):
-        if (!timedOut && !aiFailed) await progress.complete();
-        if (!context.mounted) {
+        return;
+      }
+
+      switch (outcome) {
+        case ImprovedCvCancelled():
           await progress.dismiss();
           return;
-        }
-        if (timedOut) {
-          AppSnackBar.warning(
-            context,
-            AppLocalizations.of(context).atsAiStillWorkingGeneration,
-          );
-        } else if (aiFailed) {
-          AppSnackBar.error(
-            context,
-            AiErrorMessage.generationFailed(
-                aiError, AppLocalizations.of(context)),
-            actionLabel: AppLocalizations.of(context).retry,
-            onAction: () => _generate(context, ref),
-          );
-        }
-        final navigator = Navigator.of(context);
-        final route = navigator.widget.onGenerateRoute?.call(
-          RouteSettings(name: AppRoutes.cv(generatedCvId)),
-        );
-        if (route != null) {
-          unawaited(progress.handOff<dynamic>(navigator, route));
-        } else {
+        case ImprovedCvFailed(:final error):
           await progress.dismiss();
-          unawaited(navigator.pushNamed(AppRoutes.cv(generatedCvId)));
-        }
+          if (!context.mounted) return;
+          if (error is ApiException) {
+            AppSnackBar.fromException(context, error);
+          } else {
+            AppSnackBar.error(
+              context,
+              AppLocalizations.of(context).atsGenerateUnexpectedError,
+            );
+          }
+        case ImprovedCvReady(
+            :final generatedCvId,
+            :final timedOut,
+            :final aiFailed,
+            :final aiError,
+          ):
+          if (!timedOut && !aiFailed) {
+            unawaited(const EnhancementGapsDraftStore().clear(analysis.id));
+            await progress.complete();
+          }
+          if (!context.mounted) {
+            await progress.dismiss();
+            return;
+          }
+          if (timedOut) {
+            AppSnackBar.warning(
+              context,
+              AppLocalizations.of(context).atsAiStillWorkingGeneration,
+            );
+          } else if (aiFailed) {
+            AppSnackBar.error(
+              context,
+              AiErrorMessage.generationFailed(
+                  aiError, AppLocalizations.of(context)),
+              actionLabel: AppLocalizations.of(context).retry,
+              onAction: () => _generate(context, ref),
+            );
+          }
+          final navigator = Navigator.of(context);
+          final route = navigator.widget.onGenerateRoute?.call(
+            RouteSettings(name: AppRoutes.cv(generatedCvId)),
+          );
+          if (route != null) {
+            unawaited(progress.handOff<dynamic>(navigator, route));
+          } else {
+            await progress.dismiss();
+            unawaited(navigator.pushNamed(AppRoutes.cv(generatedCvId)));
+          }
+      }
+    } finally {
+      if (!handedToGenerate) {
+        controller.endFlow();
+      }
     }
   }
 }

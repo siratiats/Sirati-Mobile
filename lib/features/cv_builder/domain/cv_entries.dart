@@ -188,6 +188,7 @@ String serializeExperience(List<ExperienceEntry> entries, String language) =>
         e.current ? null : e.end,
         current: e.current,
         language: language,
+        prefixDateless: true,
       );
       return [header, ..._bullets(e.description)].join('\n');
     }).join('\n\n');
@@ -200,6 +201,7 @@ String serializeEducation(List<EducationEntry> entries, String language) =>
         e.current ? null : e.end,
         current: e.current,
         language: language,
+        prefixDateless: true,
       );
       return [header, ..._bullets(e.details)].join('\n');
     }).join('\n\n');
@@ -207,11 +209,21 @@ String serializeEducation(List<EducationEntry> entries, String language) =>
 /// One "- Name | Issuer | MM/YYYY" line per certificate.
 String serializeCertifications(List<CertificationEntry> entries) => entries
     .where((e) => !e.isBlank)
-    .map((e) => '- ${[
-          _clean(e.name),
-          _clean(e.issuer),
-          if (e.date != null) e.date!.format(),
-        ].where((part) => part.isNotEmpty).join(' | ')}')
+    .map((e) {
+      final slots = [
+        _clean(e.name),
+        _clean(e.issuer),
+        if (e.date != null) e.date!.format(),
+      ];
+      while (slots.isNotEmpty && slots.last.isEmpty) {
+        slots.removeLast();
+      }
+      if (slots.isEmpty) return '- |';
+      final body = slots.join(' | ');
+      final needsTrailingPipe = slots.length == 1 &&
+          _nonPipeSeparators.any((sep) => slots.first.contains(sep));
+      return needsTrailingPipe ? '- $body |' : '- $body';
+    })
     .join('\n');
 
 String _header(
@@ -220,13 +232,27 @@ String _header(
   YearMonth? end, {
   required bool current,
   required String language,
+  bool prefixDateless = false,
 }) {
+  final cleaned = parts.map(_clean).toList();
+  while (cleaned.isNotEmpty && cleaned.last.isEmpty) {
+    cleaned.removeLast();
+  }
   final range = start == null
       ? ''
       : '${start.format()} - ${current ? presentWord(language) : (end ?? start).format()}';
-  return [...parts.map(_clean), range]
-      .where((part) => part.isNotEmpty)
-      .join(' | ');
+  if (start == null) {
+    if (!prefixDateless) {
+      return cleaned.where((part) => part.isNotEmpty).join(' | ');
+    }
+    if (cleaned.isEmpty) return '### |';
+    final body = cleaned.join(' | ');
+    // Keep a trailing `|` on single-slot dateless headers so commas/dashes
+    // inside the title/degree are never misread as field separators.
+    return cleaned.length == 1 ? '### $body |' : '### $body';
+  }
+  if (cleaned.isEmpty) return range;
+  return '${cleaned.join(' | ')} | $range';
 }
 
 List<String> _bullets(String text) => text
@@ -262,9 +288,14 @@ final _range = RegExp(
 final _currentOnly = RegExp('^$_currentWord\$', caseSensitive: false, unicode: true);
 final _pointOnly = RegExp('^$_datePoint\$', caseSensitive: false, unicode: true);
 
-/// Parses one date point ("03/2021", "Mar 2021", "مارس 2021", "2021").
+/// Parses one date point ("03/2021", "2021-03", "Mar 2021", "مارس 2021", "2021").
 YearMonth? parseYearMonth(String raw) {
   final text = raw.trim();
+  final iso = RegExp(r'^((?:19|20)\d{2})-(0?[1-9]|1[0-2])(?:-|T|\s|$)')
+      .firstMatch(text);
+  if (iso != null) {
+    return YearMonth(int.parse(iso.group(1)!), int.parse(iso.group(2)!));
+  }
   final year = RegExp(r'(?:19|20)\d{2}').firstMatch(text);
   if (year == null) return null;
   final y = int.parse(year.group(0)!);
@@ -277,6 +308,8 @@ YearMonth? parseYearMonth(String raw) {
   return YearMonth(y);
 }
 
+const _nonPipeSeparators = [' — ', ' – ', '، ', ', ', ' لدى '];
+
 typedef _Header = ({
   String title,
   String subtitle,
@@ -286,11 +319,13 @@ typedef _Header = ({
   bool current,
 });
 
-_Header _splitHeader(String line) {
+_Header _splitHeader(String line, {bool allowCommaSplit = true}) {
   var rest = line.trim();
   YearMonth? start;
   YearMonth? end;
   var current = false;
+  final hadPipeBeforeDateStrip =
+      rest.contains('|') || rest.startsWith('|') || rest.endsWith('|');
   final range = _range.firstMatch(rest);
   if (range != null) {
     start = parseYearMonth(range.group(1)!);
@@ -298,21 +333,37 @@ _Header _splitHeader(String line) {
     end = current ? null : parseYearMonth(range.group(2)!);
     rest = rest.replaceFirst(range.group(0)!, '').trim();
   }
-  rest = rest
-      .replaceAll(RegExp(r'^[\s\-–—|,;،]+|[\s\-–—|,;،]+$', unicode: true), '');
 
-  var title = rest, subtitle = '', location = '';
-  for (final separator in const [' | ', ' — ', ' – ', '، ', ', ', ' لدى ']) {
-    if (!rest.contains(separator)) continue;
-    final parts = rest
-        .split(separator)
-        .map((p) => p.trim())
-        .where((p) => p.isNotEmpty)
-        .toList();
-    title = parts.isNotEmpty ? parts[0] : '';
-    subtitle = parts.length > 1 ? parts[1] : '';
-    location = parts.length > 2 ? parts.sublist(2).join(separator) : '';
-    break;
+  var title = '';
+  var subtitle = '';
+  var location = '';
+  if (hadPipeBeforeDateStrip || rest.contains('|')) {
+    rest = rest.replaceFirst(RegExp(r'\s*\|\s*$'), '').trim();
+    if (rest.isNotEmpty) {
+      final parts = rest.split('|').map((p) => p.trim()).toList();
+      title = parts.isNotEmpty ? parts[0] : '';
+      subtitle = parts.length > 1 ? parts[1] : '';
+      location = parts.length > 2 ? parts.sublist(2).join(' | ').trim() : '';
+    }
+  } else {
+    rest = rest.replaceAll(
+        RegExp(r'^[\s\-–—|,;،]+|[\s\-–—|,;،]+$', unicode: true), '');
+    title = rest;
+    final separators = allowCommaSplit
+        ? _nonPipeSeparators
+        : const [' — ', ' – ', ' لدى '];
+    for (final separator in separators) {
+      if (!rest.contains(separator)) continue;
+      final parts = rest
+          .split(separator)
+          .map((p) => p.trim())
+          .where((p) => p.isNotEmpty)
+          .toList();
+      title = parts.isNotEmpty ? parts[0] : '';
+      subtitle = parts.length > 1 ? parts[1] : '';
+      location = parts.length > 2 ? parts.sublist(2).join(separator) : '';
+      break;
+    }
   }
   return (
     title: title,
@@ -324,13 +375,22 @@ _Header _splitHeader(String line) {
   );
 }
 
+bool _hasHeaderMarker(String line) {
+  final first = line.trim();
+  if (_bulletMarker.hasMatch(first)) return false;
+  return _range.hasMatch(first) ||
+      RegExp(r'^#{1,4}\s+\S').hasMatch(first) ||
+      first.contains(' | ') ||
+      RegExp(r'(?:^|\s)\|$').hasMatch(first);
+}
+
 bool _looksLikeHeader(String chunk) {
-  final first = chunk.trim().split('\n').first;
-  return _range.hasMatch(first) || RegExp(r'^#{1,4}\s+\S').hasMatch(first);
+  final first = chunk.trim().split('\n').first.trim();
+  return _hasHeaderMarker(first);
 }
 
 /// Blocks separated by blank lines; a block that does not start with a dated
-/// (or `#`) header belongs to the one before it.
+/// (or `#` / ` | `) header belongs to the one before it.
 List<String> _blocks(String text) {
   final chunks = text
       .replaceAll('\r\n', '\n')
@@ -349,14 +409,15 @@ List<String> _blocks(String text) {
   return blocks;
 }
 
-({String header, List<String> body}) _splitBody(String block) {
+({String rawHeader, String header, List<String> body}) _splitBody(String block) {
   final lines = block
       .split('\n')
       .map((l) => l.trim())
       .where((l) => l.isNotEmpty)
       .toList();
-  if (lines.isEmpty) return (header: '', body: const []);
+  if (lines.isEmpty) return (rawHeader: '', header: '', body: const []);
   return (
+    rawHeader: lines.first,
     header: lines.first.replaceFirst(RegExp(r'^#+\s*'), ''),
     body: [
       for (final line in lines.skip(1)) line.replaceFirst(_bulletMarker, ''),
@@ -367,11 +428,14 @@ List<String> _blocks(String text) {
 List<ExperienceEntry> parseExperience(String text) => [
       for (final block in _blocks(text))
         () {
-          final (:header, :body) = _splitBody(block);
+          final (:rawHeader, :header, :body) = _splitBody(block);
           final h = _splitHeader(header);
           // A free-text block with no recognisable header keeps all its
           // text in the description, so nothing typed is lost.
-          final structured = h.start != null || h.subtitle.isNotEmpty;
+          final structured = h.start != null ||
+              h.subtitle.isNotEmpty ||
+              h.location.isNotEmpty ||
+              _hasHeaderMarker(rawHeader);
           return structured
               ? ExperienceEntry(
                   title: h.title,
@@ -389,9 +453,12 @@ List<ExperienceEntry> parseExperience(String text) => [
 List<EducationEntry> parseEducation(String text) => [
       for (final block in _blocks(text))
         () {
-          final (:header, :body) = _splitBody(block);
+          final (:rawHeader, :header, :body) = _splitBody(block);
           final h = _splitHeader(header);
-          final structured = h.start != null || h.subtitle.isNotEmpty;
+          final structured = h.start != null ||
+              h.subtitle.isNotEmpty ||
+              h.location.isNotEmpty ||
+              _hasHeaderMarker(rawHeader);
           return structured
               ? EducationEntry(
                   degree: h.title,
@@ -416,7 +483,7 @@ List<CertificationEntry> parseCertifications(String text) {
   return [
     for (final line in lines)
       () {
-        final h = _splitHeader(line);
+        final h = _splitHeader(line, allowCommaSplit: false);
         var issuer = h.subtitle;
         var date = h.end ?? h.start;
         if (date == null && _pointOnly.hasMatch(h.location)) {

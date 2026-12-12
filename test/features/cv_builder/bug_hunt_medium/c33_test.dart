@@ -48,6 +48,13 @@ void main() {
         await tester.ensureVisible(find.text(preset));
         await tester.pumpAndSettle();
         await tester.tap(find.text(preset));
+        await tester.pump();
+        // Replace bracketed placeholders in the 3 form fields with real figures.
+        final fields = find.byType(TextField);
+        await tester.ensureVisible(fields.at(0));
+        await tester.enterText(fields.at(0), 'قدت فريقاً لتسليم 4 مشاريع كبرى');
+        await tester.ensureVisible(fields.at(1));
+        await tester.enterText(fields.at(1), 'بوفورات 15% في الميزانية');
       });
       expect(b, isNotNull);
       expect(RegExp(r'عبر\s+ب').hasMatch(b!), isFalse, reason: b);

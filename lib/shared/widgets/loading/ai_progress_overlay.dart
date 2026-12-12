@@ -194,6 +194,7 @@ class AiProgressOverlay {
     required AiProgressKind kind,
     required bool english,
     VoidCallback? onCancelled,
+    Future<bool> Function()? confirmCancel,
   }) async {
     final handle = AiProgressHandle._();
     final reduce = MotionSettings.reduce(context);
@@ -224,6 +225,7 @@ class AiProgressOverlay {
             kind: kind,
             phase: handle._phase,
             finished: handle._finished,
+            confirmCancel: confirmCancel,
             onCancel: () {
               final alreadyCancelled = handle.isCancelled;
               handle._markCancelled();
@@ -298,12 +300,14 @@ class _AiProgressOverlayBody extends StatefulWidget {
   final ValueListenable<AiProgressPhase> phase;
   final ValueListenable<bool> finished;
   final VoidCallback onCancel;
+  final Future<bool> Function()? confirmCancel;
 
   const _AiProgressOverlayBody({
     required this.kind,
     required this.phase,
     required this.finished,
     required this.onCancel,
+    this.confirmCancel,
   });
 
   @override
@@ -314,8 +318,28 @@ class _AiProgressOverlayBodyState extends State<_AiProgressOverlayBody> {
   static const _longWaitAfter = Duration(seconds: 30);
 
   bool _longWait = false;
+  bool _confirmingCancel = false;
 
   final List<Timer> _timers = [];
+
+  Future<void> _requestCancel() async {
+    if (widget.finished.value) return;
+    if (widget.confirmCancel == null) {
+      widget.onCancel();
+      return;
+    }
+    if (_confirmingCancel) return;
+    _confirmingCancel = true;
+    try {
+      final confirmed = await widget.confirmCancel!();
+      if (!mounted || widget.finished.value) return;
+      if (confirmed) {
+        widget.onCancel();
+      }
+    } finally {
+      _confirmingCancel = false;
+    }
+  }
 
   @override
   void initState() {
@@ -344,14 +368,15 @@ class _AiProgressOverlayBodyState extends State<_AiProgressOverlayBody> {
     final steps = AiProgressOverlay.stageMessages(widget.kind, l10n);
     final reduce = MotionSettings.reduce(context);
 
-    // System back always cancels and dismisses the overlay immediately.
+    // System back always cancels (or confirms first when confirmCancel is set)
+    // and dismisses the overlay.
     return TickerMode(
       enabled: !reduce,
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
-          widget.onCancel();
+          unawaited(_requestCancel());
         },
         child: Material(
           type: MaterialType.transparency,
@@ -499,7 +524,7 @@ class _AiProgressOverlayBodyState extends State<_AiProgressOverlayBody> {
                   ? null
                   : Center(
                       child: TextButton(
-                        onPressed: widget.onCancel,
+                        onPressed: () => unawaited(_requestCancel()),
                         style: TextButton.styleFrom(
                           foregroundColor: c.textSecondary,
                           minimumSize: const Size(88, AppTouchTarget.min),

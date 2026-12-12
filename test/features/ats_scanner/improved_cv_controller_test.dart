@@ -29,6 +29,7 @@ class _FakeApi extends CvApiService {
   Future<GeneratedCv> generateCvFromAnalysis({
     required int analysisId,
     required Map<String, dynamic> overrides,
+    Map<String, dynamic>? gapAnswers,
     String? idempotencyKey,
   }) {
     final c = Completer<GeneratedCv>();

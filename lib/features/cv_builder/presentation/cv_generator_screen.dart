@@ -12,6 +12,7 @@ import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/cv_builder/application/cv_draft_store.dart';
 import 'package:sirati/features/cv_builder/application/cv_enhancement_controller.dart';
 import 'package:sirati/features/cv_builder/application/cv_generation_controller.dart';
+import 'package:sirati/features/cv_builder/domain/cv_entries.dart';
 import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/cv_form_controllers.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/draft_restore_banner.dart';
@@ -25,6 +26,7 @@ import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_head
 import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_widgets.dart';
 import 'package:sirati/features/cv_builder/presentation/generated_cv_screen.dart';
 import 'package:sirati/features/cv_builder/presentation/widgets/achievement_builder_sheet.dart';
+import 'package:sirati/features/cv_builder/presentation/widgets/skill_chips_selector.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/cv_target_job.dart';
 import 'package:sirati/shared/models/generated_cv.dart';
@@ -37,6 +39,7 @@ import 'package:sirati/shared/services/notification_engagement_service.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/ai_cv_field.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/app_dialog.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/form_reveal.dart';
@@ -69,10 +72,12 @@ class CvGeneratorScreen extends ConsumerStatefulWidget {
   ConsumerState<CvGeneratorScreen> createState() => _CvGeneratorScreenState();
 }
 
-class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
+class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
+    with WidgetsBindingObserver {
   static const _stepCount = 4;
 
   final _fields = CvFormControllers();
+  final _skillChipsKey = GlobalKey<SkillChipsSelectorState>();
   final _stepFormKeys =
       List.generate(_stepCount, (_) => GlobalKey<FormState>());
 
@@ -82,6 +87,14 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
 
   /// Review panel data from the last successful enhancement, per field.
   final Map<String, Map<String, dynamic>> _fieldResults = {};
+
+  /// Pending AI suggestions held for explicit review instead of overwriting
+  /// structured experience cards or unverified claims in-place.
+  final Map<String, String> _pendingAiPreviews = {};
+  final Map<String, Map<String, dynamic>> _pendingAiDetails = {};
+
+  /// Pre-rewrite text snapshots enabling persistent Undo per field.
+  final Map<String, String> _undoFieldSnapshots = {};
 
   /// AI text being written into a field, word by word, per field.
   final Map<String, WordWriteIn> _writeIns = {};
@@ -97,6 +110,8 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
   /// +1 when advancing, -1 when going back (drives the slide direction).
   int _stepDirection = 1;
   String _language = 'ar';
+  bool _isFreshGraduate = false;
+  bool _isAppPaused = false;
   List<JobTitle> _jobTitles = const [];
 
   /// True after any user edit since the last save/generate/restore.
@@ -111,24 +126,37 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
   /// Create-mode draft offered by the restore banner, if any.
   SavedCvDraft? _pendingDraft;
 
+  /// Snapshot of initial form values when editing a saved CV (`H3` diffing).
+  CvFormData? _initialEditData;
+
+  /// Latest server-persisted CV during edit mode when a save completed on the
+  /// server (e.g. `aiFailed` or `timedOut`) before the user backed out.
+  GeneratedCv? _savedEditCv;
+
   bool get _isEditMode => widget.initialCv != null;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _draftStore = ref.read(cvDraftStoreProvider);
 
     final cv = widget.initialCv;
     if (cv != null) {
       final data = CvFormData.fromGeneratedCv(cv);
+      _initialEditData = data;
       _fillSilently(data);
       _language = data.language;
+      _isFreshGraduate = data.isFreshGraduate;
     } else if (widget.targetJob case final job?) {
       // Prefill only: a pre-filled form is not a user edit, so it must not
       // mark the draft dirty on its own.
       _suppressDirtyTracking = true;
       _fields.jobTitle.text = job.title;
       _fields.jobDescription.text = job.description;
+      final inferredEn = BidiText.looksLatin(job.title) ||
+          BidiText.looksLatin(job.description);
+      _language = inferredEn ? 'en' : 'ar';
       _suppressDirtyTracking = false;
     }
 
@@ -144,7 +172,15 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isAppPaused = state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stepTimer?.cancel();
     for (final writer in _writeIns.values) {
       writer.cancel();
@@ -152,10 +188,16 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
     _autosaveTimer?.cancel();
     _autoSavePillTimer?.cancel();
     // Flush a pending create-mode draft so pop / background kill keeps data.
-    // Read the form before the controllers are disposed below.
-    if (!_isEditMode && _isDirty) {
+    // Never overwrite a preserved restore banner that the user has not answered.
+    if (!_isEditMode && _isDirty && _pendingDraft == null) {
       unawaited(
-        _draftStore.save(_fields.read(language: _language), step: _step),
+        _draftStore.save(
+          _fields.read(
+            language: _language,
+            isFreshGraduate: _isFreshGraduate,
+          ),
+          step: _step,
+        ),
       );
     }
     _fields.removeListener(_onAnyFieldChanged);
@@ -168,6 +210,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
   void _fillSilently(CvFormData data) {
     _suppressDirtyTracking = true;
     _fields.fill(data);
+    _isFreshGraduate = data.isFreshGraduate;
     _suppressDirtyTracking = false;
   }
 
@@ -191,14 +234,12 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
 
   void _markDirty() {
     if (_suppressDirtyTracking) return;
-    if (!_isDirty || _pendingDraft != null) {
-      setState(() {
-        _isDirty = true;
-        // Typing instead of restoring means the user declined the offer.
-        _pendingDraft = null;
-      });
+    if (!_isDirty) {
+      setState(() => _isDirty = true);
     }
-    if (!_isEditMode) _scheduleAutosave();
+    // Never overwrite a previously saved draft while the restore banner is still
+    // waiting for an explicit Restore / Start Fresh decision.
+    if (!_isEditMode && _pendingDraft == null) _scheduleAutosave();
   }
 
   void _scheduleAutosave() {
@@ -209,8 +250,11 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
   }
 
   Future<void> _saveDraft({bool showIndicator = true}) async {
-    if (_isEditMode) return;
-    await _draftStore.save(_fields.read(language: _language), step: _step);
+    if (_isEditMode || _pendingDraft != null) return;
+    await _draftStore.save(
+      _fields.read(language: _language, isFreshGraduate: _isFreshGraduate),
+      step: _step,
+    );
     if (showIndicator && mounted) {
       _showAutoSavePill();
     }
@@ -256,8 +300,21 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
     if (draft == null) return;
     unawaited(AnalyticsService.logDraftRestored());
     _fillSilently(draft.data);
+    var restoredLanguage = draft.data.language;
+    // Preserve incoming targetJob tailoring context when launched from Job Match.
+    if (widget.targetJob case final job?) {
+      _suppressDirtyTracking = true;
+      _fields.jobTitle.text = job.title;
+      _fields.jobDescription.text = job.description;
+      if (BidiText.looksLatin(job.title) ||
+          BidiText.looksLatin(job.description)) {
+        restoredLanguage = 'en';
+      }
+      _suppressDirtyTracking = false;
+    }
     setState(() {
-      _language = draft.data.language;
+      _language = restoredLanguage;
+      _isFreshGraduate = draft.data.isFreshGraduate;
       _stepDirection = 1;
       _step = draft.step;
       _isDirty = false;
@@ -280,6 +337,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
 
   void _goToStep(int target) {
     if (target == _step || target < 0 || target >= _stepCount) return;
+    if (_step == 1) _skillChipsKey.currentState?.flushPending();
     // One movement at a time: if the keyboard is open, close it first and
     // let it go down, then slide the step (no three things moving at once).
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -305,6 +363,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
   }
 
   bool _validateCurrentStep() {
+    if (_step == 1) _skillChipsKey.currentState?.flushPending();
     setState(() {
       _stepSubmitted[_step] = true;
       _stepShowBanner[_step] = false;
@@ -334,7 +393,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
 
   Future<void> _handleExitAttempt() async {
     if (!_isDirty) {
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop<GeneratedCv>(_savedEditCv);
       return;
     }
 
@@ -344,7 +403,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
         unawaited(
           AnalyticsService.logWizardAbandoned(step: _step, dirty: _isDirty),
         );
-        Navigator.of(context).pop();
+        Navigator.of(context).pop<GeneratedCv>(_savedEditCv);
       }
       return;
     }
@@ -361,6 +420,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
         _autosaveTimer?.cancel();
         // Discarded: dispose must not flush the form back as a draft.
         _isDirty = false;
+        ref.read(cvGenerationControllerProvider.notifier).discardPending();
         await _draftStore.clear();
         if (mounted) Navigator.of(context).pop();
       case WizardExitAction.saveDraft:
@@ -375,77 +435,175 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
   }
 
   void _openAchievementBuilder(bool english) {
+    final parsed = parseExperience(_fields.experience.text)
+        .where((e) => !e.isBlank)
+        .toList();
+    final entryLabels = [
+      for (final e in parsed)
+        [e.title.trim(), e.company.trim()]
+            .where((s) => s.isNotEmpty)
+            .join(' — '),
+    ];
+    final cvEnglish = _language == 'en';
+
     AchievementBuilderSheet.show(
       context: context,
-      english: english,
+      english: cvEnglish,
+      entryLabels: entryLabels,
+      initialEntryIndex: 0,
       onInsert: (bullet) {
         final updated = appendAchievement(_fields.experience.text, bullet);
-        if (updated == null) {
-          if (mounted) {
-            AppSnackBar.info(
-              context,
-              AppLocalizations.of(context).cvAchievementDuplicate,
-            );
-          }
-          return;
-        }
-        _fields.experience.text = updated;
-        _markDirty();
-        if (mounted) {
-          AppSnackBar.success(
-            context,
-            AppLocalizations.of(context).cvAchievementAdded,
-          );
-        }
+        _applyAchievementUpdate(updated);
+      },
+      onInsertToEntry: (entryIndex, bullet) {
+        final updated = insertAchievementIntoEntry(
+          _fields.experience.text,
+          entryIndex,
+          bullet,
+        );
+        _applyAchievementUpdate(updated);
       },
     );
   }
 
+  void _applyAchievementUpdate(String? updated) {
+    if (updated == null) {
+      if (mounted) {
+        AppSnackBar.info(
+          context,
+          AppLocalizations.of(context).cvAchievementDuplicate,
+        );
+      }
+      return;
+    }
+    _fields.experience.text = updated;
+    _markDirty();
+    if (mounted) {
+      AppSnackBar.success(
+        context,
+        AppLocalizations.of(context).cvAchievementAdded,
+      );
+    }
+  }
+
   // ── Generate / update ─────────────────────────────────────────────────────
 
+  Future<bool> _confirmCancelGeneration(BuildContext ctx) {
+    if (!ctx.mounted) return Future.value(true);
+    final l10n = AppLocalizations.of(ctx);
+    return showSiratiSheetDialog<bool>(
+      context: ctx,
+      title: l10n.cvCancelGenerationTitle,
+      body: l10n.cvCancelGenerationBody,
+      actions: [
+        SiratiDialogAction(
+          label: l10n.cvKeepWaiting,
+          value: false,
+          tone: SiratiDialogActionTone.neutral,
+        ),
+        SiratiDialogAction(
+          label: l10n.cvCancelGenerationConfirm,
+          value: true,
+          tone: SiratiDialogActionTone.destructive,
+        ),
+      ],
+    ).then((value) => value ?? false);
+  }
+
+  Future<void> _handleServerCancel(CvGenerationController generation) async {
+    final result = await generation.cancelGeneration();
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    if (result.refunded) {
+      refreshUsageIfFree(ref);
+      AppSnackBar.info(context, l10n.cvGenerationCancelledRefunded);
+    } else if (result.cancelledOnServer) {
+      AppSnackBar.info(context, l10n.cvGenerationCancelled);
+    } else {
+      AppSnackBar.info(context, l10n.cvGenerationCancelledBackground);
+    }
+    if (_isEditMode && result.cv != null) {
+      _savedEditCv = result.cv;
+    }
+  }
+
   Future<void> _submit() async {
+    if (!mounted) return;
+    _skillChipsKey.currentState?.flushPending();
+    final currentData = _fields.read(
+      language: _language,
+      isFreshGraduate: _isFreshGraduate,
+    );
+    if (_isEditMode &&
+        _initialEditData != null &&
+        currentData.samePayloadAs(_initialEditData!)) {
+      AppSnackBar.info(context, AppLocalizations.of(context).cvEditUnchanged);
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop<GeneratedCv>(_savedEditCv ?? widget.initialCv);
+      }
+      return;
+    }
+
     final english = AppLocale.isEnglish(context);
     final generation = ref.read(cvGenerationControllerProvider.notifier);
     final startedAt = DateTime.now();
+    final identityOnly = _isEditMode &&
+        _initialEditData != null &&
+        currentData.isIdentityOnlyChangeFrom(_initialEditData!);
 
-    final progress = await AiProgressOverlay.show(
-      context,
-      kind: AiProgressKind.generation,
-      english: english,
-      onCancelled: () {
-        generation.cancel();
-        if (mounted) {
-          AppSnackBar.info(
-              context, AppLocalizations.of(context).cvGenerationCancelled);
-        }
-      },
-    );
+    final progress = identityOnly
+        ? null
+        : await AiProgressOverlay.show(
+            context,
+            kind: AiProgressKind.generation,
+            english: english,
+            confirmCancel: () => _confirmCancelGeneration(context),
+            onCancelled: () {
+              unawaited(_handleServerCancel(generation));
+            },
+          );
+    if (!mounted) {
+      await progress?.dismiss();
+      return;
+    }
 
     final outcome = await generation.submit(
-      data: _fields.read(language: _language),
+      data: currentData,
       editingId: widget.initialCv?.id,
-      isCancelled: () => progress.isCancelled,
-      onStatus: (status) =>
-          progress.setPhase(AiProgressPhase.fromAiStatus(status)),
+      isCancelled: () => progress?.isCancelled ?? !mounted,
+      isPaused: () => _isAppPaused,
+      onStatus: progress == null
+          ? null
+          : (status) =>
+              progress.setPhase(AiProgressPhase.fromAiStatus(status)),
     );
 
     switch (outcome) {
       case CvGenerationCancelled():
         // Form stays intact; create-mode autosave already covers the draft.
-        await progress.dismiss();
+        await progress?.dismiss();
 
       case CvGenerationFailed(:final error):
-        await progress.dismiss();
+        await progress?.dismiss();
         unawaited(AnalyticsService.logCvGenerationFailed(
           errorType: error is ApiException ? error.type.name : 'unknown',
         ));
         if (!mounted) return;
         if (error is ApiException) {
+          final targetStep = _stepForValidationErrors(error.errors);
+          if (targetStep != null && targetStep != _step) {
+            setState(() {
+              _stepDirection = targetStep < _step ? -1 : 1;
+              _step = targetStep;
+              _stepSubmitted[targetStep] = true;
+              _stepShowBanner[targetStep] = true;
+            });
+          }
           AppSnackBar.fromException(
             context,
             error,
             retryLabel: AppLocalizations.of(context).cvRetryShort,
-            onRetry: _submit,
+            onRetry: () => unawaited(_submit()),
           );
         } else {
           AppSnackBar.error(
@@ -469,28 +627,147 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
         }
         if (mounted) setState(() => _isDirty = false);
 
-        // Finish the overlay on a resolved state before it closes.
-        if (!timedOut && !aiFailed) await progress.complete();
         final handBack =
             !_isEditMode && (widget.targetJob?.handBackResult ?? false);
-        // A new CV opens its own page: the overlay stays (under the
-        // celebration) until that page is in place, so the filled form
-        // never flashes in between. Every other ending closes it now.
-        final opensResult = !_isEditMode && !handBack && !timedOut;
-        if (!opensResult) await progress.dismiss();
-        if (!mounted) {
-          await progress.dismiss();
-          return;
-        }
-
         if (handBack) {
-          // The opener (e.g. Job Match) continues with this CV and reports
-          // its AI state itself; don't stack the preview on top of it.
-          Navigator.of(context).pop<GeneratedCv>(cv);
+          await progress?.dismiss();
+          if (mounted) Navigator.of(context).pop<GeneratedCv>(cv);
           return;
         }
 
         if (timedOut) {
+          await progress?.dismiss();
+          if (!mounted) return;
+          if (_isEditMode) {
+            _savedEditCv = cv;
+            AppSnackBar.warning(
+              context,
+              AppLocalizations.of(context).cvGenerationStillRunning,
+            );
+            return;
+          }
+          AppSnackBar.warning(
+            context,
+            AppLocalizations.of(context).cvGenerationTimeoutBanner,
+          );
+          unawaited(Navigator.of(context).pushReplacement(
+            FadeThroughPageRoute<void>(
+              builder: (_) => GeneratedCvScreen(generatedCv: cv),
+            ),
+          ));
+          return;
+        }
+
+        if (_isEditMode) {
+          await progress?.dismiss();
+          if (!mounted) return;
+          if (aiFailed) {
+            _savedEditCv = cv;
+            AppSnackBar.error(
+              context,
+              AiErrorMessage.generationFailed(
+                  cv.aiError, AppLocalizations.of(context)),
+              actionLabel: AppLocalizations.of(context).retry,
+              onAction: () => unawaited(_retryAi(cv.id)),
+            );
+            return;
+          }
+          // Saving an edit gets the haptic only, never confetti.
+          await SuccessBeat.celebrate(context, fullOverlay: false);
+          if (mounted) Navigator.of(context).pop<GeneratedCv>(cv);
+          return;
+        }
+
+        if (aiFailed) {
+          await progress?.dismiss();
+          if (!mounted) return;
+          // Navigate cleanly without celebratory confetti, OS review prompt, or
+          // a duplicate-creating Retry callback on top of the result screen.
+          unawaited(Navigator.of(context).pushReplacement(
+            FadeThroughPageRoute<void>(
+              builder: (_) => GeneratedCvScreen(generatedCv: cv),
+            ),
+          ));
+          return;
+        }
+
+        // Finish the overlay on a resolved state and celebrate before replacing
+        // the wizard route with the generated CV screen.
+        await progress?.complete();
+        if (!mounted) {
+          await progress?.dismiss();
+          return;
+        }
+        await SuccessBeat.celebrate(context, fullOverlay: true);
+        if (!mounted) {
+          await progress?.dismiss();
+          return;
+        }
+        unawaited(InAppReviewService.maybeRequestAfterCvGenerated());
+        await progress?.dismiss();
+        if (!mounted) return;
+        unawaited(Navigator.of(context).pushReplacement(
+          FadeThroughPageRoute<void>(
+            builder: (_) => GeneratedCvScreen(generatedCv: cv),
+          ),
+        ));
+    }
+  }
+
+  Future<void> _retryAi(int cvId) async {
+    if (!mounted) return;
+    final english = AppLocale.isEnglish(context);
+    final generation = ref.read(cvGenerationControllerProvider.notifier);
+
+    final progress = await AiProgressOverlay.show(
+      context,
+      kind: AiProgressKind.generation,
+      english: english,
+      confirmCancel: () => _confirmCancelGeneration(context),
+      onCancelled: () {
+        unawaited(_handleServerCancel(generation));
+      },
+    );
+    if (!mounted) {
+      await progress.dismiss();
+      return;
+    }
+
+    final outcome = await generation.retryAi(
+      cvId,
+      isCancelled: () => progress.isCancelled,
+      isPaused: () => _isAppPaused,
+      onStatus: (status) =>
+          progress.setPhase(AiProgressPhase.fromAiStatus(status)),
+    );
+
+    switch (outcome) {
+      case CvGenerationCancelled():
+        await progress.dismiss();
+
+      case CvGenerationFailed(:final error):
+        await progress.dismiss();
+        if (!mounted) return;
+        if (error is ApiException) {
+          AppSnackBar.fromException(
+            context,
+            error,
+            retryLabel: AppLocalizations.of(context).cvRetryShort,
+            onRetry: () => unawaited(_retryAi(cvId)),
+          );
+        } else {
+          AppSnackBar.error(
+            context,
+            AppLocalizations.of(context).cvGenerationUnexpectedError,
+          );
+        }
+
+      case CvGenerated(:final cv, :final timedOut, :final aiFailed):
+        refreshUsageIfFree(ref);
+        await progress.dismiss();
+        if (!mounted) return;
+        if (timedOut) {
+          _savedEditCv = cv;
           AppSnackBar.warning(
             context,
             AppLocalizations.of(context).cvGenerationStillRunning,
@@ -498,37 +775,18 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
           return;
         }
         if (aiFailed) {
+          _savedEditCv = cv;
           AppSnackBar.error(
             context,
             AiErrorMessage.generationFailed(
                 cv.aiError, AppLocalizations.of(context)),
             actionLabel: AppLocalizations.of(context).retry,
-            onAction: _submit,
+            onAction: () => unawaited(_retryAi(cv.id)),
           );
-        }
-        // The full scene celebrates a new CV; saving an edit gets the haptic
-        // only, so it never uses up the full plays or confetti for a tweak.
-        await SuccessBeat.celebrate(context, fullOverlay: !_isEditMode);
-        if (!mounted) {
-          await progress.dismiss();
           return;
         }
-        // Peak satisfaction: OS review prompt after SuccessBeat (create only).
-        if (!_isEditMode) {
-          unawaited(InAppReviewService.maybeRequestAfterCvGenerated());
-        }
-        if (_isEditMode) {
-          // Hand the saved CV back: the screen that opened the editor shows
-          // it, instead of stacking a second copy above a stale one.
-          Navigator.of(context).pop<GeneratedCv>(cv);
-          return;
-        }
-        unawaited(progress.handOff(
-          Navigator.of(context),
-          FadeThroughPageRoute<void>(
-            builder: (_) => GeneratedCvScreen(generatedCv: cv),
-          ),
-        ));
+        await SuccessBeat.celebrate(context, fullOverlay: false);
+        if (mounted) Navigator.of(context).pop<GeneratedCv>(cv);
     }
   }
 
@@ -541,6 +799,75 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
     return PremiumPromptSheet.show(context, PremiumFeature.aiWriting);
   }
 
+  int? _stepForValidationErrors(Map<String, List<String>> errors) {
+    if (errors.isEmpty) return null;
+    for (final key in errors.keys) {
+      if (const {
+        'full_name',
+        'email',
+        'phone',
+        'linkedin',
+        'location',
+        'languages_input',
+        'target_job_title',
+        'job_description_input',
+        'language',
+      }.contains(key)) {
+        return 0;
+      }
+      if (const {'skills_input', 'summary_input'}.contains(key)) return 1;
+      if (const {'experience_input', 'is_fresh_graduate'}.contains(key)) {
+        return 2;
+      }
+      if (const {'education_input', 'certifications_input'}.contains(key)) {
+        return 3;
+      }
+    }
+    return null;
+  }
+
+  String? _summaryContext() {
+    final parts = <String>[
+      if (_fields.skills.text.trim().isNotEmpty)
+        'Skills: ${_fields.skills.text.trim()}',
+      if (_fields.experience.text.trim().isNotEmpty)
+        'Experience: ${_fields.experience.text.trim()}',
+    ];
+    if (parts.isEmpty) return null;
+    final joined = parts.join('\n');
+    return joined.length > 2500 ? joined.substring(0, 2500) : joined;
+  }
+
+  void _acceptAiPreview(String field) {
+    final preview = _pendingAiPreviews.remove(field);
+    final details = _pendingAiDetails.remove(field);
+    if (preview == null) return;
+    final controller = _fields.forEnhanceableField(field);
+    _undoFieldSnapshots[field] = controller.text;
+    _setTextSilently(controller, preview);
+    _markDirty();
+    setState(() {
+      if (details != null) _fieldResults[field] = details;
+      _enhanceBeats[field] = (_enhanceBeats[field] ?? 0) + 1;
+    });
+  }
+
+  void _rejectAiPreview(String field) {
+    setState(() {
+      _pendingAiPreviews.remove(field);
+      _pendingAiDetails.remove(field);
+    });
+  }
+
+  void _undoAiRewrite(String field) {
+    final previous = _undoFieldSnapshots.remove(field);
+    if (previous == null) return;
+    _writeIns.remove(field)?.cancel();
+    _setTextSilently(_fields.forEnhanceableField(field), previous);
+    _markDirty();
+    setState(() => _fieldResults.remove(field));
+  }
+
   Future<void> _enhanceField(String field) async {
     if (!await _aiWritingAllowed() || !mounted) return;
     final english = AppLocale.isEnglish(context);
@@ -548,8 +875,9 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
     final draft = controller.text;
     final jobTitle = _fields.jobTitle.text.trim();
 
-    final minimum =
-        field == 'experience' ? CvFormData.minExperienceChars : null;
+    final minimum = field == 'experience' && !_isFreshGraduate
+        ? CvFormData.minExperienceChars
+        : null;
     if (!AiCvField.isSufficientForEnhancement(draft, customMinimum: minimum)) {
       return;
     }
@@ -561,12 +889,17 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
       return;
     }
 
-    setState(() => _fieldResults.remove(field));
+    setState(() {
+      _fieldResults.remove(field);
+      _pendingAiPreviews.remove(field);
+      _pendingAiDetails.remove(field);
+    });
     final outcome = await ref.read(cvFieldEnhancerProvider.notifier).enhance(
           field: field,
           draft: draft,
           jobTitle: jobTitle,
           language: _language,
+          context: field == 'summary' ? _summaryContext() : null,
         );
     if (!mounted) return;
 
@@ -581,7 +914,21 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
           fallback: AppLocalizations.of(context).cvEnhanceFieldFailed,
         );
       case CvEnhanced(:final text, :final details):
-        // The AI's text writes itself in, a few words at a time.
+        final hasClaims = (details['unverified_claims'] as List?)?.isNotEmpty ==
+            true;
+        // Structured experience entries or outputs with unverified claims are
+        // staged for explicit Accept / Discard review rather than animated
+        // word-by-word across cards.
+        if (field == 'experience' || hasClaims) {
+          setState(() {
+            _pendingAiPreviews[field] = text;
+            _pendingAiDetails[field] = details;
+            _fieldResults[field] = details;
+          });
+          return;
+        }
+
+        _undoFieldSnapshots[field] = draft;
         _writeIns.remove(field)?.cancel();
         _writeIns[field] = WordWriteIn.start(
           text: text,
@@ -604,10 +951,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
           actionLabel: AppLocalizations.of(context).cvUndo,
           onAction: () {
             if (!mounted) return;
-            _writeIns.remove(field)?.cancel();
-            _setTextSilently(controller, draft);
-            _markDirty();
-            setState(() => _fieldResults.remove(field));
+            _undoAiRewrite(field);
           },
         );
     }
@@ -633,10 +977,11 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
       return;
     }
 
+    final previousJd = _fields.jobDescription.text;
     final outcome =
         await ref.read(jobDescriptionEnhancerProvider.notifier).enhance(
               targetJobTitle: targetJobTitle,
-              jobDescription: _fields.jobDescription.text,
+              jobDescription: previousJd,
               language: _language,
             );
     // The controllers are disposed once the screen is gone; never write
@@ -660,9 +1005,16 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
           _enhanceBeats['jobDescription'] =
               (_enhanceBeats['jobDescription'] ?? 0) + 1;
         });
-        AppSnackBar.success(
+        AppSnackBar.show(
           context,
-          AppLocalizations.of(context).cvJobDescriptionEnhanced,
+          message: AppLocalizations.of(context).cvJobDescriptionEnhancedUndo,
+          variant: AppSnackBarVariant.success,
+          actionLabel: AppLocalizations.of(context).cvUndo,
+          onAction: () {
+            if (!mounted) return;
+            _fields.jobDescription.text = previousJd;
+            _markDirty();
+          },
         );
     }
   }
@@ -714,11 +1066,30 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
           isEnhancingJobDescription: ref.watch(jobDescriptionEnhancerProvider),
           onEnhanceJobDescription: () => unawaited(_enhanceJobDescription()),
         ),
-      1 => SkillsStep(props: props, jobTitles: _jobTitles),
+      1 => SkillsStep(
+          props: props,
+          jobTitles: _jobTitles,
+          skillChipsKey: _skillChipsKey,
+          summaryPreviewText: _pendingAiPreviews['summary'],
+          onAcceptSummaryPreview: () => _acceptAiPreview('summary'),
+          onRejectSummaryPreview: () => _rejectAiPreview('summary'),
+          onUndoSummary: () => _undoAiRewrite('summary'),
+          canUndoSummary: _undoFieldSnapshots.containsKey('summary'),
+        ),
       2 => ExperienceStep(
           props: props,
           language: _language,
           onOpenAchievementBuilder: () => _openAchievementBuilder(english),
+          isFreshGraduate: _isFreshGraduate,
+          onFreshGraduateChanged: (v) {
+            setState(() => _isFreshGraduate = v);
+            _markDirty();
+          },
+          previewText: _pendingAiPreviews['experience'],
+          onAcceptPreview: () => _acceptAiPreview('experience'),
+          onRejectPreview: () => _rejectAiPreview('experience'),
+          onUndo: () => _undoAiRewrite('experience'),
+          canUndo: _undoFieldSnapshots.containsKey('experience'),
         ),
       _ => EducationStep(props: props, language: _language),
     };
@@ -732,9 +1103,9 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen> {
     final pendingDraft = _pendingDraft;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
-    // Clean form: back pops normally. Dirty: intercept and ask first.
+    // Clean form: back pops normally. Dirty or pending saved edit: intercept.
     return PopScope(
-      canPop: !_isDirty,
+      canPop: !_isDirty && _savedEditCv == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_handleExitAttempt());
       },

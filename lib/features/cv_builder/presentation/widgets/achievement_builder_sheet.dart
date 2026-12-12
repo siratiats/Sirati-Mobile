@@ -51,10 +51,35 @@ String? appendAchievement(String experience, String bullet) {
   return '$current\n$line';
 }
 
-/// Whether [action] says more than a bare starter verb.
+/// Whether [text] still contains any unreplaced `[placeholder]` token.
+bool hasUnfilledPlaceholders(String text) =>
+    RegExp(r'\[[^\]]+\]').hasMatch(text);
+
+/// Whether [action] says more than a bare starter verb and contains no
+/// unreplaced placeholders.
 bool isAchievementActionComplete(String action, List<String> verbs) {
   final t = action.trim();
-  return t.isNotEmpty && !verbs.contains(t);
+  return t.isNotEmpty && !verbs.contains(t) && !hasUnfilledPlaceholders(t);
+}
+
+/// Inserts [bullet] at the end of the [entryIndex]-th job block inside
+/// [experienceText], preserving other entries. Returns null when duplicate.
+String? insertAchievementIntoEntry(
+  String experienceText,
+  int entryIndex,
+  String bullet,
+) {
+  final line = bullet.trim();
+  final current = experienceText.trim();
+  if (current.isEmpty) return line;
+  final blocks = current.split(RegExp(r'\n{2,}'));
+  if (entryIndex < 0 || entryIndex >= blocks.length) {
+    return appendAchievement(experienceText, bullet);
+  }
+  final targetLines = blocks[entryIndex].split('\n').map((l) => l.trim());
+  if (targetLines.contains(line)) return null;
+  blocks[entryIndex] = '${blocks[entryIndex].trimRight()}\n$line';
+  return blocks.join('\n\n');
 }
 
 /// Modal bottom sheet that guides users to craft high-impact, ATS-optimized
@@ -63,17 +88,26 @@ bool isAchievementActionComplete(String action, List<String> verbs) {
 class AchievementBuilderSheet extends StatefulWidget {
   final bool english;
   final ValueChanged<String> onInsert;
+  final List<String> entryLabels;
+  final int initialEntryIndex;
+  final void Function(int entryIndex, String sentence)? onInsertToEntry;
 
   const AchievementBuilderSheet({
     super.key,
     required this.english,
     required this.onInsert,
+    this.entryLabels = const [],
+    this.initialEntryIndex = 0,
+    this.onInsertToEntry,
   });
 
   static Future<void> show({
     required BuildContext context,
     required bool english,
     required ValueChanged<String> onInsert,
+    List<String> entryLabels = const [],
+    int initialEntryIndex = 0,
+    void Function(int entryIndex, String sentence)? onInsertToEntry,
   }) {
     return showGlassBottomSheet<void>(
       context: context,
@@ -83,6 +117,9 @@ class AchievementBuilderSheet extends StatefulWidget {
       builder: (ctx) => AchievementBuilderSheet(
         english: english,
         onInsert: onInsert,
+        entryLabels: entryLabels,
+        initialEntryIndex: initialEntryIndex,
+        onInsertToEntry: onInsertToEntry,
       ),
     );
   }
@@ -96,10 +133,14 @@ class _AchievementBuilderSheetState extends State<AchievementBuilderSheet> {
   final TextEditingController _actionCtrl = TextEditingController();
   final TextEditingController _metricCtrl = TextEditingController();
   final TextEditingController _methodCtrl = TextEditingController();
+  late int _selectedEntryIndex;
 
   @override
   void initState() {
     super.initState();
+    _selectedEntryIndex = widget.entryLabels.isEmpty
+        ? 0
+        : widget.initialEntryIndex.clamp(0, widget.entryLabels.length - 1);
     _actionCtrl.addListener(_onFieldChanged);
     _metricCtrl.addListener(_onFieldChanged);
     _methodCtrl.addListener(_onFieldChanged);
@@ -197,10 +238,17 @@ class _AchievementBuilderSheetState extends State<AchievementBuilderSheet> {
 
   void _insert() {
     final verbs = widget.english ? achievementVerbsEn : achievementVerbsAr;
-    if (!isAchievementActionComplete(_actionCtrl.text, verbs)) return;
     final sentence = _formattedSentence;
+    if (!isAchievementActionComplete(_actionCtrl.text, verbs) ||
+        hasUnfilledPlaceholders(sentence)) {
+      return;
+    }
     HapticFeedback.mediumImpact();
-    widget.onInsert(sentence);
+    if (widget.onInsertToEntry != null) {
+      widget.onInsertToEntry!(_selectedEntryIndex, sentence);
+    } else {
+      widget.onInsert(sentence);
+    }
     Navigator.of(context).pop();
   }
 
@@ -211,23 +259,26 @@ class _AchievementBuilderSheetState extends State<AchievementBuilderSheet> {
     final l10n = AppLocalizations.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final actionVerbs = english ? achievementVerbsEn : achievementVerbsAr;
+    final previewSentence = _formattedSentence;
+    final hasPlaceholders = hasUnfilledPlaceholders(previewSentence);
     final canInsert =
-        isAchievementActionComplete(_actionCtrl.text, actionVerbs);
+        isAchievementActionComplete(_actionCtrl.text, actionVerbs) &&
+            !hasPlaceholders;
 
     final metricPills = english
         ? [
-            'by 25%',
-            'by 40%',
-            'saving 10 hrs/week',
-            'generating \$50K revenue',
-            'achieving 99.9% uptime'
+            'by [X]%',
+            'saving [X] hrs/week',
+            'generating \$[X] revenue',
+            'serving [X]+ users',
+            'achieving [X]% uptime',
           ]
         : [
-            'بنسبة 25%',
-            'بنسبة 40%',
-            'توفير 10 ساعات أسبوعياً',
-            'بقيمة 200,000 ريال',
-            'بنسبة دقة 99.9%'
+            'بنسبة [X]%',
+            'توفير [X] ساعات أسبوعياً',
+            'بقيمة [X] ريال',
+            'لخدمة [X]+ مستخدم',
+            'بنسبة دقة [X]%',
           ];
 
     // Sheet content sits on the grouped sheet page: white fields and chips.
@@ -311,7 +362,7 @@ class _AchievementBuilderSheetState extends State<AchievementBuilderSheet> {
                         action: english
                             ? 'Optimized database queries and API response times'
                             : 'حسّنت سرعة استجابة النظام وواجهات البرمجة (APIs)',
-                        metric: english ? 'by 35%' : 'بنسبة 35%',
+                        metric: english ? 'by [X]%' : 'بنسبة [X]%',
                         method: english
                             ? 'using Redis caching and SQL indexing'
                             : 'عبر استخدام Redis وإعادة هيكلة فهارس SQL',
@@ -324,7 +375,7 @@ class _AchievementBuilderSheetState extends State<AchievementBuilderSheet> {
                         action: english
                             ? 'Increased quarterly sales pipeline and client deals'
                             : 'رفعت مبيعات الربع السنوي وحجم الصفقات الجديدة',
-                        metric: english ? 'by 28%' : 'بنسبة 28%',
+                        metric: english ? 'by [X]%' : 'بنسبة [X]%',
                         method: english
                             ? 'by targeting enterprise B2B accounts and restructuring pricing'
                             : 'عبر استهداف عملاء B2B وإعادة هيكلة خطة التسعير',
@@ -335,11 +386,11 @@ class _AchievementBuilderSheetState extends State<AchievementBuilderSheet> {
                       label: l10n.cvXyzPresetProject,
                       onTap: () => _applyPreset(
                         action: english
-                            ? 'Led cross-functional team to deliver 4 major releases'
-                            : 'قدت فريقاً متعدد التخصصات لتسليم 4 مشاريع كبرى في موعدها',
+                            ? 'Led cross-functional team to deliver [X] major releases'
+                            : 'قدت فريقاً متعدد التخصصات لتسليم [X] مشاريع كبرى في موعدها',
                         metric: english
-                            ? '100% on schedule and within budget'
-                            : 'في الموعد المحدد وبوفورات 15% في الميزانية',
+                            ? '[X]% on schedule and within budget'
+                            : 'في الموعد المحدد وبوفورات [X]% في الميزانية',
                         method: english
                             ? 'using Agile sprints and Jira milestone tracking'
                             : 'بتطبيق منهجية Agile ومتابعة مؤشرات الأداء عبر Jira',
@@ -436,6 +487,31 @@ class _AchievementBuilderSheetState extends State<AchievementBuilderSheet> {
               const SizedBox(height: 16),
 
               // ── Live Preview Box ──────────────────────────────────────────
+              if (widget.entryLabels.length > 1) ...[
+                Text(
+                  l10n.cvXyzTargetJobLabel,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: widget.entryLabels.asMap().entries.map((e) {
+                    final selected = e.key == _selectedEntryIndex;
+                    return ChoiceChip(
+                      label: Text(e.value),
+                      selected: selected,
+                      onSelected: (_) =>
+                          setState(() => _selectedEntryIndex = e.key),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+              ],
               if (_formattedSentence.isNotEmpty) ...[
                 Container(
                   width: double.infinity,
@@ -477,6 +553,26 @@ class _AchievementBuilderSheetState extends State<AchievementBuilderSheet> {
                     ],
                   ),
                 ),
+                if (hasPlaceholders) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    key: const Key('xyz_placeholder_warning'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: c.warningLight,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      l10n.cvXyzReplacePlaceholders,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: c.onWarningContainer,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
               ],
 

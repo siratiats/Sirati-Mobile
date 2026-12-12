@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_widgets.dart';
 import 'package:sirati/features/cv_builder/presentation/widgets/skill_chips_selector.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
@@ -9,10 +10,26 @@ import 'package:sirati/shared/widgets/form_fields.dart';
 
 /// Step 2: core skills (chip picker) and professional summary.
 class SkillsStep extends StatelessWidget {
-  const SkillsStep({super.key, required this.props, required this.jobTitles});
+  const SkillsStep({
+    super.key,
+    required this.props,
+    required this.jobTitles,
+    this.skillChipsKey,
+    this.summaryPreviewText,
+    this.onAcceptSummaryPreview,
+    this.onRejectSummaryPreview,
+    this.onUndoSummary,
+    this.canUndoSummary = false,
+  });
 
   final WizardStepProps props;
   final List<JobTitle> jobTitles;
+  final GlobalKey<SkillChipsSelectorState>? skillChipsKey;
+  final String? summaryPreviewText;
+  final VoidCallback? onAcceptSummaryPreview;
+  final VoidCallback? onRejectSummaryPreview;
+  final VoidCallback? onUndoSummary;
+  final bool canUndoSummary;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +64,7 @@ class SkillsStep extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SkillChipsSelector(
+                      key: skillChipsKey,
                       controller: f.skills,
                       targetJobTitle: f.jobTitle.text,
                       english: english,
@@ -82,12 +100,18 @@ class SkillsStep extends StatelessWidget {
                 result: props.fieldResults['summary'],
                 onEnhance: () => props.onEnhance('summary'),
                 onDismissResult: () => props.onDismissResult('summary'),
+                previewText: summaryPreviewText,
+                onAcceptPreview: onAcceptSummaryPreview,
+                onRejectPreview: onRejectSummaryPreview,
+                onUndo: onUndoSummary,
+                canUndo: canUndoSummary,
                 child: AppTextFormField(
                   controller: f.summary,
                   textAlign: TextAlign.start,
-                  maxLines: 4,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => props.onPrimaryAction(),
+                  maxLines: 5,
+                  maxLength: CvFormData.maxSummary,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
                   enabled: !props.isEnhancing('summary'),
                   hintText: l10n.cvSummaryHint,
                 ),

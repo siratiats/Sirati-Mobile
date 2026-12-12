@@ -6,6 +6,7 @@ import 'package:sirati/features/cv_builder/domain/cv_entries.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_widgets.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/app_dialog.dart';
 import 'package:sirati/shared/widgets/form_fields.dart';
 import 'package:sirati/shared/widgets/form_reveal.dart';
@@ -150,7 +151,26 @@ class _EntryListFieldState<T> extends State<EntryListField<T>> {
     });
   }
 
+  void _move(int fromIndex, int toIndex) {
+    if (toIndex < 0 || toIndex >= _entries.length || fromIndex == toIndex) {
+      return;
+    }
+    setState(() {
+      final list = List<(int, T)>.from(_entries);
+      final moved = list.removeAt(fromIndex);
+      list.insert(toIndex, moved);
+      _entries = list;
+    });
+    HapticFeedback.selectionClick();
+    _write();
+  }
+
   void _remove(int id) {
+    final removedIndex = _entries.indexWhere((e) => e.$1 == id);
+    if (removedIndex < 0) return;
+    final removedEntry = _entries[removedIndex];
+    final wasNonBlank = !widget.isBlank(removedEntry.$2);
+
     setState(() {
       _justAddedIds.remove(id);
       _entries = [
@@ -161,14 +181,48 @@ class _EntryListFieldState<T> extends State<EntryListField<T>> {
     });
     _cardKeys.remove(id);
     _write();
+
+    if (wasNonBlank && ScaffoldMessenger.maybeOf(context) != null) {
+      final l10n = AppLocalizations.of(context);
+      AppSnackBar.show(
+        context,
+        message: l10n.cvEntryRemoved,
+        variant: AppSnackBarVariant.info,
+        actionLabel: l10n.cvUndo,
+        onAction: () {
+          if (!mounted) return;
+          setState(() {
+            final restored = List<(int, T)>.from(_entries);
+            if (restored.length == 1 && widget.isBlank(restored.first.$2)) {
+              restored[0] = (removedEntry.$1, removedEntry.$2);
+            } else {
+              restored.insert(
+                removedIndex.clamp(0, restored.length),
+                (removedEntry.$1, removedEntry.$2),
+              );
+            }
+            _entries = restored;
+          });
+          _write();
+        },
+      );
+    }
   }
 
   String? _validate(List<T>? _) {
     final l10n = AppLocalizations.of(context);
-    final filled = _values.where((e) => !widget.isBlank(e)).toList();
-    if (filled.any((e) => widget.problems(e).isNotEmpty)) {
-      return l10n.cvEntriesCompleteHighlighted;
+    for (final (id, entry) in _entries) {
+      if (!widget.isBlank(entry) && widget.problems(entry).isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final card = _cardKeys[id]?.currentContext;
+          if (card != null && mounted) {
+            unawaited(revealField(card, alignment: .15));
+          }
+        });
+        return l10n.cvEntriesCompleteHighlighted;
+      }
     }
+    final filled = _values.where((e) => !widget.isBlank(e)).toList();
     if (filled.length < widget.minimumCount) {
       return l10n.cvEntriesAddOne;
     }
@@ -203,8 +257,13 @@ class _EntryListFieldState<T> extends State<EntryListField<T>> {
             _EntryCard(
               key: ValueKey('entry-$id'),
               index: index,
+              total: _entries.length,
               english: widget.english,
               animateIn: _justAddedIds.contains(id),
+              onMoveUp: index > 0 ? () => _move(index, index - 1) : null,
+              onMoveDown: index < _entries.length - 1
+                  ? () => _move(index, index + 1)
+                  : null,
               onRemove: _entries.length > 1 || !widget.isBlank(entry)
                   ? () => _remove(id)
                   : null,
@@ -260,21 +319,28 @@ class _EntryCard extends StatelessWidget {
   const _EntryCard({
     super.key,
     required this.index,
+    required this.total,
     required this.english,
     this.animateIn = false,
+    this.onMoveUp,
+    this.onMoveDown,
     required this.onRemove,
     required this.child,
   });
 
   final int index;
+  final int total;
   final bool english;
   final bool animateIn;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
   final VoidCallback? onRemove;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final c = context.sirati;
+    final l10n = AppLocalizations.of(context);
     final reduce = MotionSettings.reduce(context);
     // Material, not a decorated box: the "currently" tile paints its ink on it.
     // Borderless, in the page's card fill; its fields and buttons use the
@@ -299,10 +365,31 @@ class _EntryCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (total > 1) ...[
+                    IconButton(
+                      key: ValueKey('entry-move-up-$index'),
+                      tooltip: l10n.cvMoveUp,
+                      onPressed: onMoveUp,
+                      icon: Icon(
+                        Icons.arrow_upward_rounded,
+                        color: onMoveUp != null ? c.textSecondary : c.separator,
+                      ),
+                    ),
+                    IconButton(
+                      key: ValueKey('entry-move-down-$index'),
+                      tooltip: l10n.cvMoveDown,
+                      onPressed: onMoveDown,
+                      icon: Icon(
+                        Icons.arrow_downward_rounded,
+                        color:
+                            onMoveDown != null ? c.textSecondary : c.separator,
+                      ),
+                    ),
+                  ],
                   if (onRemove != null)
                     IconButton(
                       key: ValueKey('entry-remove-$index'),
-                      tooltip: AppLocalizations.of(context).cvEntryRemove,
+                      tooltip: l10n.cvEntryRemove,
                       onPressed: onRemove,
                       icon: Icon(Icons.delete_outline_rounded, color: c.error),
                     ),
@@ -343,6 +430,7 @@ class EntryTextInput extends StatefulWidget {
     this.error,
     this.hint,
     this.maxLines = 1,
+    this.textDirection,
   });
 
   final String label;
@@ -351,6 +439,7 @@ class EntryTextInput extends StatefulWidget {
   final String? error;
   final String? hint;
   final int maxLines;
+  final TextDirection? textDirection;
 
   @override
   State<EntryTextInput> createState() => _EntryTextInputState();
@@ -384,6 +473,7 @@ class _EntryTextInputState extends State<EntryTextInput> {
             labelText: widget.label,
             hintText: widget.hint,
             textAlign: TextAlign.start,
+            textDirection: widget.textDirection,
             minLines: widget.maxLines > 1 ? 3 : 1,
             maxLines: widget.maxLines,
             keyboardType: widget.maxLines > 1 ? TextInputType.multiline : null,
@@ -446,38 +536,43 @@ class MonthYearButton extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          OutlinedButton.icon(
-            onPressed: enabled
-                ? () async {
-                    final picked = await showMonthYearPicker(
-                      context,
-                      initial: value,
-                      english: english,
-                    );
-                    if (picked != null) onChanged(picked);
-                  }
-                : null,
-            // Drawn like a filled field: the field fill, no resting outline,
-            // the error ring only in error (the error text says it too).
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(AppTouchTarget.min),
-              alignment: AlignmentDirectional.centerStart,
-              backgroundColor: fill,
-              disabledBackgroundColor: fill,
-              foregroundColor: c.textPrimary,
-              disabledForegroundColor: c.textSecondary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppFormStyles.radius),
+          Semantics(
+            button: true,
+            enabled: enabled,
+            label: '$label: $text',
+            child: OutlinedButton.icon(
+              onPressed: enabled
+                  ? () async {
+                      final picked = await showMonthYearPicker(
+                        context,
+                        initial: value,
+                        english: english,
+                      );
+                      if (picked != null) onChanged(picked);
+                    }
+                  : null,
+              // Drawn like a filled field: the field fill, no resting outline,
+              // the error ring only in error (the error text says it too).
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(AppTouchTarget.min),
+                alignment: AlignmentDirectional.centerStart,
+                backgroundColor: fill,
+                disabledBackgroundColor: fill,
+                foregroundColor: c.textPrimary,
+                disabledForegroundColor: c.textSecondary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppFormStyles.radius),
+                ),
+                side: error != null
+                    ? BorderSide(
+                        color: c.error,
+                        width: AppFormStyles.errorRingWidth,
+                      )
+                    : BorderSide.none,
               ),
-              side: error != null
-                  ? BorderSide(
-                      color: c.error,
-                      width: AppFormStyles.errorRingWidth,
-                    )
-                  : BorderSide.none,
+              icon: const Icon(Icons.calendar_month_outlined, size: 18),
+              label: Text(text),
             ),
-            icon: const Icon(Icons.calendar_month_outlined, size: 18),
-            label: Text(text),
           ),
           if (error != null)
             Padding(

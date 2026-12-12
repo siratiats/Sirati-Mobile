@@ -49,6 +49,7 @@ class CvFieldEnhancer extends Notifier<String?> {
     required String draft,
     required String jobTitle,
     required String language,
+    String? context,
   }) async {
     final requestId = ++_requestGen;
     state = field;
@@ -58,8 +59,21 @@ class CvFieldEnhancer extends Notifier<String?> {
             draft: draft.trim(),
             jobTitle: jobTitle,
             language: language,
+            context: context,
           );
       if (!_isCurrent(requestId)) return const CvEnhanceStale();
+
+      final aiStatus = result['ai_status']?.toString();
+      if (aiStatus == 'failed' || aiStatus == 'not_configured') {
+        final missing = result['missing_facts'] as List?;
+        final safeErr = result['ai_error']?.toString().trim();
+        final reason = (safeErr != null && safeErr.isNotEmpty)
+            ? safeErr
+            : (missing != null && missing.isNotEmpty
+                ? missing.first.toString()
+                : 'تعذر تحسين الحقل حالياً.');
+        return CvEnhanceFailed(ApiException(reason));
+      }
 
       final text = result['enhanced_text']?.toString().trim() ?? '';
       if (text.isEmpty) {
@@ -107,6 +121,18 @@ class JobDescriptionEnhancer extends Notifier<bool> {
             language: language,
           );
       if (!_isCurrent(requestId)) return const CvEnhanceStale();
+
+      final aiStatus = data['ai_status']?.toString();
+      if (aiStatus != null && aiStatus != 'completed') {
+        final safeErr = data['ai_error']?.toString().trim();
+        return CvEnhanceFailed(
+          ApiException(
+            (safeErr != null && safeErr.isNotEmpty)
+                ? safeErr
+                : 'تعذر تحسين الوصف الوظيفي حالياً.',
+          ),
+        );
+      }
 
       final text = data['enhanced_description']?.toString().trim() ?? '';
       if (text.isEmpty) {

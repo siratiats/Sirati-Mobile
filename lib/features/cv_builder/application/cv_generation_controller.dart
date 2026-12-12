@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/utils/idempotency_key.dart';
 import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
@@ -34,6 +36,12 @@ final class CvGenerationFailed extends CvGenerationOutcome {
   final Object error;
 }
 
+typedef CvCancelResult = ({
+  bool refunded,
+  bool cancelledOnServer,
+  GeneratedCv? cv,
+});
+
 /// `true` while a create/update + poll cycle is running.
 final cvGenerationControllerProvider =
     NotifierProvider.autoDispose<CvGenerationController, bool>(
@@ -45,16 +53,64 @@ class CvGenerationController extends Notifier<bool> {
 
   /// Reused across retries of the exact same create payload so a network retry
   /// cannot produce a duplicate CV server-side; rotated on payload edits and
-  /// cleared as soon as the server returns a persisted CV.
+  /// cleared only once the generation outcome is final (non-pending) or
+  /// confirmed cancelled/discarded.
   String? _idempotencyKey;
   String? _idempotencyFingerprint;
+  int? _createdCvId;
+  int? _activeEditCvId;
+
+  @visibleForTesting
+  int? get createdCvId => _createdCvId;
 
   @override
   bool build() => false;
 
+  /// Clears any pending create-mode idempotency state (e.g. explicit discard).
+  void discardPending() {
+    _idempotencyKey = null;
+    _idempotencyFingerprint = null;
+    _createdCvId = null;
+  }
+
   void cancel() {
+    unawaited(cancelGeneration());
+  }
+
+  /// Cancels the active client wait immediately and best-effort notifies the
+  /// server (`POST /generated-cvs/{id}/cancel`) without blocking indefinitely
+  /// when offline.
+  Future<CvCancelResult> cancelGeneration() async {
     _requestGen++;
     state = false;
+    final wasEdit = _activeEditCvId != null;
+    final cvId = _activeEditCvId ?? _createdCvId;
+    _activeEditCvId = null;
+    if (cvId == null) {
+      return (refunded: false, cancelledOnServer: false, cv: null);
+    }
+    final api = ref.read(cvApiServiceProvider);
+    try {
+      final result =
+          await api.cancelGeneratedCv(cvId).timeout(const Duration(seconds: 6));
+      final confirmed =
+          result.refunded || result.cv.aiStatus == AiStatus.cancelled;
+      if (!wasEdit && (confirmed || !AiStatus.isPending(result.cv.aiStatus))) {
+        if (_createdCvId == cvId) {
+          discardPending();
+        }
+      }
+      MobileContentService.invalidateCvRelated();
+      return (
+        refunded: result.refunded,
+        cancelledOnServer: confirmed,
+        cv: result.cv,
+      );
+    } catch (_) {
+      // Offline or transient failure: preserve _createdCvId / _idempotencyKey
+      // so a subsequent retry resumes instead of creating a duplicate CV.
+      return (refunded: false, cancelledOnServer: false, cv: null);
+    }
   }
 
   /// Creates a CV, or updates [editingId] when set, then polls the AI job.
@@ -63,48 +119,105 @@ class CvGenerationController extends Notifier<bool> {
     required CvFormData data,
     int? editingId,
     required bool Function() isCancelled,
+    bool Function()? isPaused,
     void Function(String aiStatus)? onStatus,
   }) async {
     final api = ref.read(cvApiServiceProvider);
     final requestId = ++_requestGen;
     state = true;
+    _activeEditCvId = editingId;
 
     bool superseded() =>
         !ref.mounted || isCancelled() || requestId != _requestGen;
 
     try {
       final payload = data.toPayload();
-      final GeneratedCv created;
+      final GeneratedCv initialCv;
       if (editingId != null) {
-        created = await api.updateGeneratedCv(editingId, payload);
+        initialCv = await api.updateGeneratedCv(editingId, payload);
       } else {
         final fingerprint = jsonEncode(payload);
-        if (_idempotencyKey == null || _idempotencyFingerprint != fingerprint) {
+        if (_idempotencyFingerprint != fingerprint) {
           _idempotencyKey = newIdempotencyKey();
           _idempotencyFingerprint = fingerprint;
+          _createdCvId = null;
+        } else {
+          _idempotencyKey ??= newIdempotencyKey();
         }
-        created =
-            await api.generateCv(payload, idempotencyKey: _idempotencyKey);
-        // Server accepted and persisted the record: rotate key for any future submit.
-        _idempotencyKey = null;
-        _idempotencyFingerprint = null;
+        if (_createdCvId != null) {
+          initialCv = await api.getGeneratedCv(_createdCvId!);
+        } else {
+          final created =
+              await api.generateCv(payload, idempotencyKey: _idempotencyKey);
+          if (!superseded()) {
+            _createdCvId = created.id;
+          }
+          initialCv = created;
+        }
       }
       if (superseded()) return const CvGenerationCancelled();
-      onStatus?.call(created.aiStatus);
+      onStatus?.call(initialCv.aiStatus);
 
       final poll = await api.pollGeneratedCv(
-        created,
+        initialCv,
         isCancelled: superseded,
+        isPaused: isPaused,
         onProgress: (value) => onStatus?.call(value.aiStatus),
       );
       if (poll.cancelled || superseded()) return const CvGenerationCancelled();
 
+      if (editingId == null && !AiStatus.isPending(poll.value.aiStatus)) {
+        discardPending();
+      }
       MobileContentService.invalidateCvRelated();
       return CvGenerated(cv: poll.value, timedOut: poll.timedOut);
     } catch (error) {
       if (superseded()) return const CvGenerationCancelled();
       return CvGenerationFailed(error);
     } finally {
+      if (_activeEditCvId == editingId) _activeEditCvId = null;
+      if (ref.mounted && requestId == _requestGen) state = false;
+    }
+  }
+
+  /// Retries AI generation on an existing [cvId] without creating a new CV.
+  Future<CvGenerationOutcome> retryAi(
+    int cvId, {
+    required bool Function() isCancelled,
+    bool Function()? isPaused,
+    void Function(String aiStatus)? onStatus,
+  }) async {
+    final api = ref.read(cvApiServiceProvider);
+    final requestId = ++_requestGen;
+    state = true;
+    _activeEditCvId = cvId;
+
+    bool superseded() =>
+        !ref.mounted || isCancelled() || requestId != _requestGen;
+
+    try {
+      final retried = await api.retryGeneratedCv(cvId);
+      if (superseded()) return const CvGenerationCancelled();
+      onStatus?.call(retried.aiStatus);
+
+      final poll = await api.pollGeneratedCv(
+        retried,
+        isCancelled: superseded,
+        isPaused: isPaused,
+        onProgress: (value) => onStatus?.call(value.aiStatus),
+      );
+      if (poll.cancelled || superseded()) return const CvGenerationCancelled();
+
+      if (_createdCvId == cvId && !AiStatus.isPending(poll.value.aiStatus)) {
+        discardPending();
+      }
+      MobileContentService.invalidateCvRelated();
+      return CvGenerated(cv: poll.value, timedOut: poll.timedOut);
+    } catch (error) {
+      if (superseded()) return const CvGenerationCancelled();
+      return CvGenerationFailed(error);
+    } finally {
+      if (_activeEditCvId == cvId) _activeEditCvId = null;
       if (ref.mounted && requestId == _requestGen) state = false;
     }
   }

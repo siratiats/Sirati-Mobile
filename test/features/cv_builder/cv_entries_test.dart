@@ -214,6 +214,156 @@ void main() {
     });
   });
 
+  group('H2: partial entries without dates, commas, or pipes', () {
+    test('second dateless entry never collapses into previous job description',
+        () {
+      const entries = [
+        ExperienceEntry(
+          title: 'Backend Developer',
+          company: 'Acme',
+          location: 'Riyadh',
+          start: YearMonth(2021, 3),
+          current: true,
+          description: 'Built APIs',
+        ),
+        ExperienceEntry(
+          title: 'Senior Accountant',
+          company: 'Aramco',
+        ),
+        ExperienceEntry(
+          title: 'Lead Analyst',
+        ),
+      ];
+      for (final lang in ['en', 'ar']) {
+        final serialized = serializeExperience(entries, lang);
+        final parsed = parseExperience(serialized);
+        expect(parsed, hasLength(3), reason: serialized);
+        expect(parsed[0].title, 'Backend Developer');
+        expect(parsed[0].description, 'Built APIs');
+        expect(parsed[1].title, 'Senior Accountant');
+        expect(parsed[1].company, 'Aramco');
+        expect(parsed[1].start, isNull);
+        expect(parsed[2].title, 'Lead Analyst');
+        expect(parsed[2].company, isEmpty);
+      }
+    });
+
+    test('arbitrary partial experience & education round-trip across dates/commas/pipes',
+        () {
+      final rng = Random(20261212);
+      const titles = [
+        'Senior Accountant',
+        'VP, Engineering',
+        'محاسب، أول',
+        'Lead — Ops',
+        'Dev | Platform',
+        '',
+      ];
+      const orgs = ['Aramco', 'Acme, Inc.', 'شركة الأفق، جدة', ''];
+      const locs = ['Riyadh', 'Al Khobar, SA', 'الرياض', ''];
+
+      for (var run = 0; run < 150; run++) {
+        final count = 1 + rng.nextInt(4);
+        final exp = List.generate(count, (_) {
+          final hasStart = rng.nextBool();
+          final start = hasStart
+              ? YearMonth(1995 + rng.nextInt(30),
+                  rng.nextBool() ? 1 + rng.nextInt(12) : null)
+              : null;
+          final current = hasStart && rng.nextBool();
+          final end = (hasStart && !current)
+              ? YearMonth(start!.year + rng.nextInt(4), start.month)
+              : null;
+          var candidate = ExperienceEntry(
+            title: titles[rng.nextInt(titles.length)],
+            company: orgs[rng.nextInt(orgs.length)],
+            location: locs[rng.nextInt(locs.length)],
+            start: start,
+            end: end,
+            current: current,
+            description: rng.nextBool() ? 'Delivered project X' : '',
+          );
+          if (candidate.isBlank) {
+            candidate = const ExperienceEntry(title: 'Analyst');
+          }
+          return candidate;
+        });
+
+        final lang = rng.nextBool() ? 'en' : 'ar';
+        final text = serializeExperience(exp, lang);
+        final back = parseExperience(text);
+        expect(back, hasLength(exp.length), reason: 'run=$run\n$text');
+        for (var i = 0; i < exp.length; i++) {
+          expect(
+            back[i].title,
+            exp[i].title.replaceAll(RegExp(r'\s*\|\s*'), ' / ').trim(),
+            reason: 'run=$run i=$i\n$text',
+          );
+          expect(back[i].company, exp[i].company, reason: 'run=$run i=$i\n$text');
+          expect(back[i].location, exp[i].location, reason: 'run=$run i=$i\n$text');
+          expect(back[i].start, exp[i].start, reason: 'run=$run i=$i\n$text');
+          expect(back[i].description, exp[i].description,
+              reason: 'run=$run i=$i\n$text');
+        }
+        // Idempotent second round-trip
+        expect(serializeExperience(back, lang), text,
+            reason: 'run=$run idempotency');
+
+        final eduCount = 1 + rng.nextInt(3);
+        final edu = List.generate(eduCount, (_) {
+          final hasStart = rng.nextBool();
+          final start = hasStart ? const YearMonth(2016, 9) : null;
+          var candidate = EducationEntry(
+            degree: titles[rng.nextInt(titles.length)],
+            institution: orgs[rng.nextInt(orgs.length)],
+            start: start,
+            end: hasStart ? const YearMonth(2020, 6) : null,
+            details: rng.nextBool() ? 'Honors' : '',
+          );
+          if (candidate.isBlank) {
+            candidate = const EducationEntry(degree: 'BSc');
+          }
+          return candidate;
+        });
+        final eduText = serializeEducation(edu, lang);
+        final eduBack = parseEducation(eduText);
+        expect(eduBack, hasLength(edu.length), reason: 'edu run=$run\n$eduText');
+        for (var i = 0; i < edu.length; i++) {
+          expect(
+            eduBack[i].degree,
+            edu[i].degree.replaceAll(RegExp(r'\s*\|\s*'), ' / ').trim(),
+          );
+          expect(eduBack[i].institution, edu[i].institution);
+          expect(eduBack[i].start, edu[i].start);
+          expect(eduBack[i].details, edu[i].details);
+        }
+      }
+    });
+
+    test('parseYearMonth parses ISO YYYY-MM and YYYY-MM-DD dates', () {
+      expect(parseYearMonth('2021-03'), const YearMonth(2021, 3));
+      expect(parseYearMonth('2024-12-05'), const YearMonth(2024, 12));
+      expect(parseYearMonth('2022-01T00:00:00Z'), const YearMonth(2022, 1));
+    });
+
+    test('certifications with commas keep full name intact', () {
+      const certs = [
+        CertificationEntry(name: 'Six Sigma, Green Belt'),
+        CertificationEntry(name: 'AWS, SAA', issuer: 'Amazon', date: YearMonth(2024, 5)),
+        CertificationEntry(issuer: 'PMI'),
+      ];
+      final back = parseCertifications(serializeCertifications(certs));
+      expect(back, hasLength(3));
+      expect(back[0].name, 'Six Sigma, Green Belt');
+      expect(back[0].issuer, isEmpty);
+      expect(back[1].name, 'AWS, SAA');
+      expect(back[1].issuer, 'Amazon');
+      expect(back[1].date, const YearMonth(2024, 5));
+      expect(back[2].name, isEmpty);
+      expect(back[2].issuer, 'PMI');
+    });
+  });
+
   test('problems: each missing piece is named, complete entries pass', () {
     const complete = ExperienceEntry(
       title: 't',

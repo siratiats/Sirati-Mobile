@@ -13,8 +13,23 @@ class AiErrorMessage {
 
   static String describe(String? error, AppLocalizations l10n) {
     if (isTooLong(error)) return l10n.aiErrorTooLong;
-    if (error == null || error.trim().isEmpty) return l10n.aiErrorTryAgain;
-    return error;
+    final trimmed = error?.trim() ?? '';
+    if (trimmed.isEmpty) return l10n.aiErrorTryAgain;
+
+    // Never show raw technical stack traces, provider URLs, or exception classes.
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('http') ||
+        lower.contains('curl ') ||
+        lower.contains('exception') ||
+        lower.contains('stack trace') ||
+        lower.contains('openai') ||
+        lower.contains('anthropic') ||
+        lower.contains('gemini') ||
+        lower.contains('deepinfra')) {
+      return l10n.aiErrorTryAgain;
+    }
+
+    return trimmed;
   }
 
   static String generationFailed(String? error, AppLocalizations l10n) =>

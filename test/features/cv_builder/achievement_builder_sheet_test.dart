@@ -101,11 +101,18 @@ void main() {
 
     expect(find.text('صانع الإنجازات المقاسة (معادلة XYZ)'), findsOneWidget);
 
-    // Tap "تحسين الأداء التقني" preset
+    // Tap "تحسين الأداء التقني" preset — loads [X] placeholder until replaced.
     await tester.tap(find.text('تحسين الأداء التقني'));
     await tester.pump();
 
     expect(find.text('معاينة الصياغة النهائية:'), findsOneWidget);
+    expect(find.byKey(const Key('xyz_placeholder_warning')), findsOneWidget);
+
+    // Replace [X] placeholder with user's actual number before inserting.
+    final metricField = find.byType(TextField).at(1);
+    await tester.ensureVisible(metricField);
+    await tester.enterText(metricField, 'بنسبة 35%');
+    await tester.pump();
 
     // Tap insert
     await tester.tap(find.text('إدراج في الخبرة'));

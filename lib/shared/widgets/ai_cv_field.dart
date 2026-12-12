@@ -20,6 +20,11 @@ class AiCvField extends StatelessWidget {
     this.result,
     this.minimumCharacters,
     this.leadingHint,
+    this.previewText,
+    this.onAcceptPreview,
+    this.onRejectPreview,
+    this.onUndo,
+    this.canUndo = false,
   });
 
   final String field;
@@ -33,6 +38,11 @@ class AiCvField extends StatelessWidget {
   final Map<String, dynamic>? result;
   final int? minimumCharacters;
   final Widget? leadingHint;
+  final String? previewText;
+  final VoidCallback? onAcceptPreview;
+  final VoidCallback? onRejectPreview;
+  final VoidCallback? onUndo;
+  final bool canUndo;
 
   /// Default character threshold representing more than a single text line on mobile screens.
   static const int defaultMinimumCharacters = 40;
@@ -77,7 +87,7 @@ class AiCvField extends StatelessWidget {
           statusMessages:
               AiFieldLoadingOverlay.localizedStatusMessages(context),
           semanticsLabel: l10n.sharedAiEnhancingField(field),
-          child: child,
+          child: AbsorbPointer(absorbing: isLoading, child: child),
         ),
         const SizedBox(height: 7),
         Text(
@@ -187,6 +197,28 @@ class AiCvField extends StatelessWidget {
             );
           },
         ),
+        if (previewText != null && previewText!.trim().isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _AiPreviewCard(
+            field: field,
+            previewText: previewText!,
+            english: english,
+            onAccept: onAcceptPreview,
+            onReject: onRejectPreview,
+          ),
+        ],
+        if (canUndo && onUndo != null && previewText == null) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: Key('ai_undo_$field'),
+              onPressed: onUndo,
+              icon: const Icon(Icons.undo_rounded, size: 16),
+              label: Text(l10n.cvAiUndo),
+            ),
+          ),
+        ],
         if (result != null) ...[
           const SizedBox(height: 12),
           _EnhancementResultCard(
@@ -335,9 +367,11 @@ class _EnhancementResultCard extends StatelessWidget {
                               'unverified_${field}_${claim['kind']}_${claim['text']}',
                             ),
                             avatar: Icon(
-                              claim['kind'] == 'date'
-                                  ? Icons.event_outlined
-                                  : Icons.business_outlined,
+                              switch (claim['kind']) {
+                                'date' => Icons.event_outlined,
+                                'metric' => Icons.analytics_outlined,
+                                _ => Icons.business_outlined,
+                              },
                               size: 16,
                               color: c.onWarningContainer,
                             ),
@@ -408,6 +442,95 @@ class _ResultLine extends StatelessWidget {
               style: AppTypography.of(context, AppTypography.bodySm,
                   color: context.sirati.textSecondary),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AiPreviewCard extends StatelessWidget {
+  const _AiPreviewCard({
+    required this.field,
+    required this.previewText,
+    required this.english,
+    this.onAccept,
+    this.onReject,
+  });
+
+  final String field;
+  final String previewText;
+  final bool english;
+  final VoidCallback? onAccept;
+  final VoidCallback? onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final l10n = AppLocalizations.of(context);
+    return Container(
+      key: Key('ai_preview_$field'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: PageSurface.fillOf(context),
+        borderRadius: AppRadius.cardAll,
+        border: Border.all(color: c.primaryInk.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, size: 18, color: c.primaryInk),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n.cvAiPreviewTitle,
+                  style: AppTypography.of(context, AppTypography.titleSm),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            english ? previewText : BidiText.protectLatinTokens(previewText),
+            textAlign: TextAlign.start,
+            textDirection: english ? TextDirection.ltr : TextDirection.rtl,
+            style: AppTypography.of(
+              context,
+              AppTypography.bodyMd,
+              color: c.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (onReject != null)
+                Expanded(
+                  child: OutlinedButton(
+                    key: Key('ai_preview_discard_$field'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(AppTouchTarget.min),
+                    ),
+                    onPressed: onReject,
+                    child: Text(l10n.cvAiDiscard),
+                  ),
+                ),
+              if (onReject != null && onAccept != null)
+                const SizedBox(width: 10),
+              if (onAccept != null)
+                Expanded(
+                  child: FilledButton(
+                    key: Key('ai_preview_accept_$field'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(AppTouchTarget.min),
+                    ),
+                    onPressed: onAccept,
+                    child: Text(l10n.cvAiAccept),
+                  ),
+                ),
+            ],
           ),
         ],
       ),

@@ -8,6 +8,7 @@ import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/shared/models/ai_status.dart';
 import 'package:sirati/shared/models/cv_analysis.dart';
 import 'package:sirati/shared/models/cv_template.dart';
+import 'package:sirati/shared/models/enhancement_gaps.dart';
 import 'package:sirati/shared/models/generated_cv.dart';
 
 class CvApiService {
@@ -122,6 +123,7 @@ class CvApiService {
     required String draft,
     required String jobTitle,
     required String language,
+    String? context,
   }) async {
     final response = await _apiClient.postJson(
       '/generated-cvs/enhance-field',
@@ -130,6 +132,8 @@ class CvApiService {
         'draft': draft,
         'job_title': jobTitle,
         'language': language,
+        if (context != null && context.trim().isNotEmpty)
+          'context': context.trim(),
       },
     );
 
@@ -142,6 +146,9 @@ class CvApiService {
       'missing_facts': _stringList(data['missing_facts']),
       'ats_keywords_added': _stringList(data['ats_keywords_added']),
       'unverified_claims': _unverifiedClaims(data['unverified_claims']),
+      if (data['ai_status'] != null)
+        'ai_status': data['ai_status'].toString(),
+      if (data['ai_error'] != null) 'ai_error': data['ai_error'].toString(),
     };
   }
 
@@ -181,7 +188,9 @@ class CvApiService {
             })
         .where((claim) =>
             claim['text']!.isNotEmpty &&
-            (claim['kind'] == 'date' || claim['kind'] == 'employer'))
+            (claim['kind'] == 'date' ||
+                claim['kind'] == 'employer' ||
+                claim['kind'] == 'metric'))
         .toList();
   }
 
@@ -197,18 +206,56 @@ class CvApiService {
     return GeneratedCv.fromJson(response['data'] as Map<String, dynamic>);
   }
 
+  /// Requests server-side cancellation for a pending CV generation and
+  /// returns the updated CV alongside whether quota was refunded.
+  Future<({GeneratedCv cv, bool refunded})> cancelGeneratedCv(int id) async {
+    final response = await _apiClient.postJson(
+      '/generated-cvs/$id/cancel',
+      const <String, dynamic>{},
+    );
+    return (
+      cv: GeneratedCv.fromJson(_dataMap(response)),
+      refunded: response['refunded'] == true,
+    );
+  }
+
+  /// Retries AI generation on an existing CV without creating a duplicate.
+  Future<GeneratedCv> retryGeneratedCv(int id) async {
+    final response = await _apiClient.postJson(
+      '/generated-cvs/$id/retry',
+      const <String, dynamic>{},
+      extraHeaders: asyncAiHeaders,
+    );
+    return GeneratedCv.fromJson(_dataMap(response));
+  }
+
   Future<void> deleteGeneratedCv(int id) async {
     await _apiClient.deleteJson('/generated-cvs/$id');
+  }
+
+  Future<EnhancementGapsPayload> fetchEnhancementGaps(int analysisId) async {
+    final response = await _apiClient.getJson(
+      '/cv-analyses/$analysisId/enhancement-gaps',
+    );
+    return EnhancementGapsPayload.fromJson(
+      response['data'] as Map<String, dynamic>,
+    );
   }
 
   Future<GeneratedCv> generateCvFromAnalysis({
     required int analysisId,
     required Map<String, dynamic> overrides,
+    Map<String, dynamic>? gapAnswers,
     String? idempotencyKey,
   }) async {
+    final body = <String, dynamic>{
+      ...overrides,
+      if (gapAnswers != null && gapAnswers.isNotEmpty)
+        'gap_answers': gapAnswers,
+    };
     final response = await _apiClient.postJson(
       '/cv-analyses/$analysisId/generated-cv',
-      overrides,
+      body,
       extraHeaders: {
         ..._idempotencyHeaders(idempotencyKey),
         ...asyncAiHeaders,

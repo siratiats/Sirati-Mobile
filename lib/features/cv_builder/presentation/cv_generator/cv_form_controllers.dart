@@ -9,6 +9,7 @@ class CvFormControllers {
   final phone = TextEditingController();
   final linkedin = TextEditingController();
   final location = TextEditingController();
+  final languages = TextEditingController();
   final jobTitle = TextEditingController();
   final jobDescription = TextEditingController();
   final summary = TextEditingController();
@@ -23,6 +24,7 @@ class CvFormControllers {
         phone,
         linkedin,
         location,
+        languages,
         jobTitle,
         jobDescription,
         summary,
@@ -42,12 +44,15 @@ class CvFormControllers {
         _ => throw ArgumentError.value(field, 'field', 'not enhanceable'),
       };
 
-  CvFormData read({required String language}) => CvFormData(
+  CvFormData read({required String language, bool isFreshGraduate = false}) =>
+      CvFormData(
         fullName: name.text,
         email: email.text,
         phone: phone.text,
         linkedin: linkedin.text,
         location: location.text,
+        languages: languages.text,
+        isFreshGraduate: isFreshGraduate,
         targetJobTitle: jobTitle.text,
         jobDescription: jobDescription.text,
         summary: summary.text,
@@ -64,6 +69,7 @@ class CvFormControllers {
     phone.text = data.phone;
     linkedin.text = data.linkedin;
     location.text = data.location;
+    languages.text = data.languages;
     jobTitle.text = data.targetJobTitle;
     jobDescription.text = data.jobDescription;
     summary.text = data.summary;

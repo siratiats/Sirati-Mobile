@@ -336,6 +336,10 @@ void main() {
         };
         for (final score in scores) {
           await _pump(tester, score: score, language: language, dark: dark);
+          if (score < 0 || score > 100) {
+            expect(find.byKey(GeneratedCvScreen.atsScoreKey), findsNothing);
+            continue;
+          }
           await revealPhoneWidget(
               tester, find.byKey(GeneratedCvScreen.atsScoreKey));
           final ring = find.byKey(const ValueKey('cv-hub-score-ring'));

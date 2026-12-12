@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sirati/core/routing/fade_through_page_route.dart';
+import 'package:sirati/features/ats_scanner/presentation/analysis_result/ai_feedback_section.dart';
 import 'package:sirati/features/ats_scanner/presentation/analysis_result/prioritized_fixes.dart';
 import 'package:sirati/features/ats_scanner/presentation/analysis_result_screen.dart';
 import 'package:sirati/features/ats_scanner/presentation/cv_analysis_loader_screen.dart';
@@ -20,10 +21,15 @@ class RecommendationsTab extends StatelessWidget {
     required this.english,
     this.embedded = false,
     this.weaknesses = const [],
+    this.aiFeedback,
     this.hidden = AnalysisHiddenCounts.none,
   });
 
   final List<AnalysisWeakness> weaknesses;
+
+  /// Structured AI coaching feedback (executive summary, priorities, rewritten
+  /// summary, keyword recommendations, bullet improvements, warnings).
+  final Map<String, dynamic>? aiFeedback;
 
   /// Items the server withheld from each list; shown as "N more".
   final AnalysisHiddenCounts hidden;
@@ -94,6 +100,10 @@ class RecommendationsTab extends StatelessWidget {
             ],
           ),
         ),
+        if (aiFeedback != null) ...[
+          const SizedBox(height: 24),
+          AiFeedbackSection(feedback: aiFeedback!),
+        ],
         if (hidden.aiFeedback > 0) ...[
           const SizedBox(height: 24),
           MotionReveal(

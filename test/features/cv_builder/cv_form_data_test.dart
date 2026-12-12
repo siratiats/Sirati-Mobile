@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sirati/core/l10n/remote_l10n_models.dart';
 import 'package:sirati/core/utils/app_locale.dart';
+import 'package:sirati/features/cv_builder/domain/cv_entries.dart';
 import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
+import 'package:sirati/shared/models/generated_cv.dart';
 
 /// Field setters by name so invariants can be checked for every field
 /// instead of for hand-picked examples.
@@ -11,6 +13,7 @@ const _fieldNames = [
   'phone',
   'linkedin',
   'location',
+  'languages',
   'targetJobTitle',
   'jobDescription',
   'summary',
@@ -27,6 +30,7 @@ CvFormData _withField(String name, String value, {String language = 'ar'}) =>
       'phone' => CvFormData(phone: value, language: language),
       'linkedin' => CvFormData(linkedin: value, language: language),
       'location' => CvFormData(location: value, language: language),
+      'languages' => CvFormData(languages: value, language: language),
       'targetJobTitle' => CvFormData(targetJobTitle: value, language: language),
       'jobDescription' => CvFormData(jobDescription: value, language: language),
       'summary' => CvFormData(summary: value, language: language),
@@ -163,6 +167,7 @@ void main() {
       'phone': 'phone',
       'linkedin': 'linkedin',
       'location': 'location',
+      'languages': 'languages_input',
       'jobDescription': 'job_description_input',
       'summary': 'summary_input',
       'certifications': 'certifications_input',
@@ -200,7 +205,276 @@ void main() {
         ...optional.values,
         ...required.values,
         'language',
+        'is_fresh_graduate',
       });
+    });
+  });
+
+  group('H1: fromGeneratedCv document hydration', () {
+    test('falls back cleanly to scalar *_input when document is absent', () {
+      final cv = GeneratedCv.fromJson({
+        'id': 1,
+        'full_name': 'Salem',
+        'target_job_title': 'Engineer',
+        'language': 'en',
+        'skills_input': 'Dart, Flutter',
+        'experience_input': 'Dev | Acme | 01/2021 - Present\n- Built app',
+        'education_input': 'BSc | KSU | 09/2016 - 06/2020',
+        'certifications_input': '- AWS | Amazon | 05/2024',
+      });
+      final data = CvFormData.fromGeneratedCv(cv);
+      expect(data.experience, cv.experienceInput);
+      expect(data.education, cv.educationInput);
+      expect(data.certifications, cv.certificationsInput);
+      expect(data.skills, 'Dart, Flutter');
+    });
+
+    test(
+        'hydrates multi-job dates, locations, degrees, certs, and skills from document when legacy inputs lost structure',
+        () {
+      final cv = GeneratedCv.fromJson({
+        'id': 2,
+        'full_name': 'Noura Al-Harbi',
+        'target_job_title': 'Product Manager',
+        'location': null,
+        'summary_input': null,
+        'language': 'en',
+        // Legacy snapshot style: stripped pipes and dates!
+        'experience_input':
+            'Product Manager\nTamara\nLed checkout\n\nAnalyst\nSTC\nBuilt reports',
+        'education_input': 'BSc\nKing Saud University',
+        'certifications_input': 'PMP\nPMI',
+        'skills_input': '',
+        'document': {
+          'schema_version': 1,
+          'export_language': 'en',
+          'personal': {
+            'full_name': {'ar': '', 'en': 'Noura Al-Harbi'},
+            'headline': {'ar': '', 'en': 'Product Manager'},
+            'email': 'noura@example.com',
+            'phone': '+966500000000',
+            'linkedin': null,
+            'location': {'ar': '', 'en': 'Riyadh'},
+          },
+          'summary': {'ar': '', 'en': 'Product leader in fintech.'},
+          'experience': [
+            {
+              'title': {'ar': '', 'en': 'Product Manager'},
+              'company': {'ar': '', 'en': 'Tamara'},
+              'location': {'ar': '', 'en': 'Riyadh'},
+              'start_date': '2022-04',
+              'end_date': null,
+              'is_current': true,
+              'bullets': [
+                {'ar': '', 'en': 'Led checkout'},
+              ],
+              'narrative': {'ar': '', 'en': ''},
+            },
+            {
+              'title': {'ar': '', 'en': 'Analyst'},
+              'company': {'ar': '', 'en': 'STC'},
+              'location': {'ar': '', 'en': 'Jeddah'},
+              'start_date': '01/2019',
+              'end_date': '03/2022',
+              'is_current': false,
+              'bullets': [
+                {'ar': '', 'en': 'Built reports'},
+              ],
+              'narrative': {'ar': '', 'en': ''},
+            },
+          ],
+          'education': [
+            {
+              'degree': {'ar': '', 'en': 'BSc'},
+              'field_of_study': {'ar': '', 'en': 'Computer Science'},
+              'institution': {'ar': '', 'en': 'King Saud University'},
+              'start_date': '2014-09',
+              'graduation_date': '2018-06',
+              'narrative': {'ar': '', 'en': 'First class honors'},
+            },
+          ],
+          'certifications': [
+            {
+              'name': {'ar': '', 'en': 'PMP'},
+              'authority': {'ar': '', 'en': 'PMI'},
+              'issue_date': '2023-08',
+              'narrative': {'ar': '', 'en': ''},
+            },
+          ],
+          'skills': [
+            {'name': {'ar': '', 'en': 'Product Strategy'}},
+            {'name': {'ar': '', 'en': 'SQL'}},
+          ],
+        },
+      });
+
+      final data = CvFormData.fromGeneratedCv(cv);
+      expect(data.location, 'Riyadh');
+      expect(data.summary, 'Product leader in fintech.');
+      expect(data.skills, 'Product Strategy, SQL');
+
+      final exp = parseExperience(data.experience);
+      expect(exp, hasLength(2));
+      expect(exp[0].title, 'Product Manager');
+      expect(exp[0].company, 'Tamara');
+      expect(exp[0].location, 'Riyadh');
+      expect(exp[0].start, const YearMonth(2022, 4));
+      expect(exp[0].current, isTrue);
+      expect(exp[1].title, 'Analyst');
+      expect(exp[1].company, 'STC');
+      expect(exp[1].location, 'Jeddah');
+      expect(exp[1].start, const YearMonth(2019, 1));
+      expect(exp[1].end, const YearMonth(2022, 3));
+
+      final edu = parseEducation(data.education);
+      expect(edu, hasLength(1));
+      expect(edu[0].degree, 'BSc - Computer Science');
+      expect(edu[0].institution, 'King Saud University');
+      expect(edu[0].start, const YearMonth(2014, 9));
+      expect(edu[0].end, const YearMonth(2018, 6));
+      expect(edu[0].details, 'First class honors');
+
+      final certs = parseCertifications(data.certifications);
+      expect(certs, hasLength(1));
+      expect(certs[0].name, 'PMP');
+      expect(certs[0].issuer, 'PMI');
+      expect(certs[0].date, const YearMonth(2023, 8));
+    });
+  });
+
+  group('H3: samePayloadAs and isIdentityOnlyChangeFrom', () {
+    const base = CvFormData(
+      fullName: 'Salem',
+      email: 'salem@example.com',
+      phone: '+966500000001',
+      location: 'Riyadh',
+      targetJobTitle: 'Developer',
+      summary: 'Summary',
+      skills: 'Dart',
+      experience: 'Dev | Co | 01/2020 - Present\n- Built apps',
+      education: 'BSc | KSU | 09/2015 - 06/2019',
+      language: 'en',
+    );
+
+    test('samePayloadAs ignores leading/trailing whitespace differences', () {
+      const padded = CvFormData(
+        fullName: '  Salem  ',
+        email: ' salem@example.com ',
+        phone: '+966500000001',
+        location: 'Riyadh ',
+        targetJobTitle: 'Developer',
+        summary: 'Summary',
+        skills: 'Dart',
+        experience: 'Dev | Co | 01/2020 - Present\n- Built apps',
+        education: 'BSc | KSU | 09/2015 - 06/2019',
+        language: 'en',
+      );
+      expect(padded.samePayloadAs(base), isTrue);
+      expect(padded.isIdentityOnlyChangeFrom(base), isFalse);
+    });
+
+    test('isIdentityOnlyChangeFrom is true only when identity changes and content matches',
+        () {
+      for (final identityField in [
+        'fullName',
+        'email',
+        'phone',
+        'linkedin',
+        'location',
+        'targetJobTitle',
+      ]) {
+        final modified = switch (identityField) {
+          'fullName' => const CvFormData(
+              fullName: 'Salem Updated',
+              email: 'salem@example.com',
+              phone: '+966500000001',
+              location: 'Riyadh',
+              targetJobTitle: 'Developer',
+              summary: 'Summary',
+              skills: 'Dart',
+              experience: 'Dev | Co | 01/2020 - Present\n- Built apps',
+              education: 'BSc | KSU | 09/2015 - 06/2019',
+              language: 'en',
+            ),
+          'email' => const CvFormData(
+              fullName: 'Salem',
+              email: 'new@example.com',
+              phone: '+966500000001',
+              location: 'Riyadh',
+              targetJobTitle: 'Developer',
+              summary: 'Summary',
+              skills: 'Dart',
+              experience: 'Dev | Co | 01/2020 - Present\n- Built apps',
+              education: 'BSc | KSU | 09/2015 - 06/2019',
+              language: 'en',
+            ),
+          'phone' => const CvFormData(
+              fullName: 'Salem',
+              email: 'salem@example.com',
+              phone: '+966599999999',
+              location: 'Riyadh',
+              targetJobTitle: 'Developer',
+              summary: 'Summary',
+              skills: 'Dart',
+              experience: 'Dev | Co | 01/2020 - Present\n- Built apps',
+              education: 'BSc | KSU | 09/2015 - 06/2019',
+              language: 'en',
+            ),
+          'linkedin' => const CvFormData(
+              fullName: 'Salem',
+              email: 'salem@example.com',
+              phone: '+966500000001',
+              linkedin: 'https://linkedin.com/in/salem',
+              location: 'Riyadh',
+              targetJobTitle: 'Developer',
+              summary: 'Summary',
+              skills: 'Dart',
+              experience: 'Dev | Co | 01/2020 - Present\n- Built apps',
+              education: 'BSc | KSU | 09/2015 - 06/2019',
+              language: 'en',
+            ),
+          'location' => const CvFormData(
+              fullName: 'Salem',
+              email: 'salem@example.com',
+              phone: '+966500000001',
+              location: 'Jeddah',
+              targetJobTitle: 'Developer',
+              summary: 'Summary',
+              skills: 'Dart',
+              experience: 'Dev | Co | 01/2020 - Present\n- Built apps',
+              education: 'BSc | KSU | 09/2015 - 06/2019',
+              language: 'en',
+            ),
+          _ => const CvFormData(
+              fullName: 'Salem',
+              email: 'salem@example.com',
+              phone: '+966500000001',
+              location: 'Riyadh',
+              targetJobTitle: 'Senior Developer',
+              summary: 'Summary',
+              skills: 'Dart',
+              experience: 'Dev | Co | 01/2020 - Present\n- Built apps',
+              education: 'BSc | KSU | 09/2015 - 06/2019',
+              language: 'en',
+            ),
+        };
+        expect(modified.isIdentityOnlyChangeFrom(base), isTrue,
+            reason: identityField);
+      }
+
+      const contentChanged = CvFormData(
+        fullName: 'Salem',
+        email: 'salem@example.com',
+        phone: '+966599999999',
+        location: 'Riyadh',
+        targetJobTitle: 'Developer',
+        summary: 'New Summary',
+        skills: 'Dart',
+        experience: 'Dev | Co | 01/2020 - Present\n- Built apps',
+        education: 'BSc | KSU | 09/2015 - 06/2019',
+        language: 'en',
+      );
+      expect(contentChanged.isIdentityOnlyChangeFrom(base), isFalse);
     });
   });
 }

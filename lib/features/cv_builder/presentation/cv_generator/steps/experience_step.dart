@@ -17,6 +17,13 @@ class ExperienceStep extends StatelessWidget {
     required this.props,
     required this.language,
     required this.onOpenAchievementBuilder,
+    this.isFreshGraduate = false,
+    this.onFreshGraduateChanged,
+    this.previewText,
+    this.onAcceptPreview,
+    this.onRejectPreview,
+    this.onUndo,
+    this.canUndo = false,
   });
 
   final WizardStepProps props;
@@ -24,20 +31,56 @@ class ExperienceStep extends StatelessWidget {
   /// CV language: the period's "Present" is written in it.
   final String language;
   final VoidCallback onOpenAchievementBuilder;
+  final bool isFreshGraduate;
+  final ValueChanged<bool>? onFreshGraduateChanged;
+  final String? previewText;
+  final VoidCallback? onAcceptPreview;
+  final VoidCallback? onRejectPreview;
+  final VoidCallback? onUndo;
+  final bool canUndo;
 
   @override
   Widget build(BuildContext context) {
     final english = props.english;
     final c = context.sirati;
+    final l10n = AppLocalizations.of(context);
     final enhancing = props.isEnhancing('experience');
 
     return WizardStepForm(
       props: props,
-      title: AppLocalizations.of(context).cvExperienceStepTitle,
+      title: l10n.cvExperienceStepTitle,
       icon: Icons.work_rounded,
       children: [
+        if (onFreshGraduateChanged != null) ...[
+          WizardSection(
+            children: [
+              SwitchListTile.adaptive(
+                key: const ValueKey('fresh-graduate-toggle'),
+                value: isFreshGraduate,
+                onChanged: enhancing ? null : onFreshGraduateChanged,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  l10n.cvFreshGraduateToggle,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: c.textPrimary,
+                    fontSize: 14,
+                  ),
+                ),
+                subtitle: Text(
+                  l10n.cvFreshGraduateHint,
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
         FieldGroup(
-          label: AppLocalizations.of(context).cvExperienceLabel,
+          label: l10n.cvExperienceLabel,
           child: AiEnhancedBeatFrame(
             beat: props.enhanceBeats['experience'] ?? 0,
             child: AiCvField(
@@ -45,11 +88,17 @@ class ExperienceStep extends StatelessWidget {
               controller: props.fields.experience,
               english: english,
               isLoading: enhancing,
-              minimumCharacters: CvFormData.minExperienceChars,
-              helperText: AppLocalizations.of(context).cvExperienceHelper,
+              minimumCharacters:
+                  isFreshGraduate ? null : CvFormData.minExperienceChars,
+              helperText: l10n.cvExperienceHelper,
               result: props.fieldResults['experience'],
               onEnhance: () => props.onEnhance('experience'),
               onDismissResult: () => props.onDismissResult('experience'),
+              previewText: previewText,
+              onAcceptPreview: onAcceptPreview,
+              onRejectPreview: onRejectPreview,
+              onUndo: onUndo,
+              canUndo: canUndo,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -70,7 +119,7 @@ class ExperienceStep extends StatelessWidget {
                       onPressed: enhancing ? null : onOpenAchievementBuilder,
                       icon: const Icon(Icons.auto_awesome_rounded, size: 18),
                       label: Text(
-                        AppLocalizations.of(context).cvExperienceXyzBuilder,
+                        l10n.cvExperienceXyzBuilder,
                         style: const TextStyle(
                             fontWeight: FontWeight.w600, fontSize: 14),
                       ),
@@ -87,8 +136,10 @@ class ExperienceStep extends StatelessWidget {
                     problems: experienceProblems,
                     blank: const ExperienceEntry(),
                     isBlank: (e) => e.isBlank,
-                    minimumCharacters: CvFormData.minExperienceChars,
-                    addLabel: AppLocalizations.of(context).cvExperienceAdd,
+                    minimumCount: isFreshGraduate ? 0 : 1,
+                    minimumCharacters:
+                        isFreshGraduate ? null : CvFormData.minExperienceChars,
+                    addLabel: l10n.cvExperienceAdd,
                     cardBuilder: (context, entry, onChanged, problems) =>
                         experienceCard(context, entry, onChanged, problems,
                             english: english),
