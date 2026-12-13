@@ -29,12 +29,13 @@ void main() {
     test('$code: other errors keep the server detail inside the label', () {
       for (var i = 0; i < 50; i++) {
         final error = 'x${detail()}';
+        final trimmed = error.trim();
         expect(AiErrorMessage.generationFailed(error, l10n),
-            l10n.aiGenerationFailed(error));
+            l10n.aiGenerationFailed(trimmed));
         expect(AiErrorMessage.suggestionsFailed(error, l10n),
-            l10n.aiSuggestionsFailed(error));
+            l10n.aiSuggestionsFailed(trimmed));
         expect(AiErrorMessage.localFallback(error, l10n),
-            l10n.aiLocalFallback(error));
+            l10n.aiLocalFallback(trimmed));
       }
     });
 

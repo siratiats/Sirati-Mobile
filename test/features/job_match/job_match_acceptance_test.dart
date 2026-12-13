@@ -299,8 +299,8 @@ void main() {
       ),
     ));
     await settle(tester);
-    // Home's "Target a job" (returning user) is the way into job match.
-    await tapVisible(tester, find.text(l10n(tester).homeHeroTargetJob).first);
+    // Home's Job Match Diff Proof card is the way into job match.
+    await tapVisible(tester, find.byKey(const ValueKey('home-service-target')));
     await settle(tester);
     expect(find.byType(JobMatchScreen), findsOneWidget);
     expect(find.text(l10n(tester).jobMatchPaywallTitle), findsOneWidget);

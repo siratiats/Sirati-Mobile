@@ -15,8 +15,8 @@ import 'package:sirati/features/cv_builder/presentation/my_cvs_screen.dart';
 import 'package:sirati/features/dashboard/presentation/education_detail_screen.dart';
 import 'package:sirati/features/dashboard/presentation/education_screen.dart';
 import 'package:sirati/features/dashboard/presentation/history_screen.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_service_tile.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_start_card.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_career_cockpit_card.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_job_match_diff_card.dart';
 import 'package:sirati/features/dashboard/presentation/home_screen.dart';
 import 'package:sirati/features/jobs/presentation/job_news_screen.dart';
 import 'package:sirati/features/jobs/presentation/widgets/job_title_display.dart';
@@ -711,31 +711,31 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Audit every label against its actual painted surface: the two
-        // start cards (white ink on the green and navy bands) and the two
-        // service tiles, including the muted "soon" one.
+        // Audit every label against its actual painted surface: the Career
+        // Cockpit hero (white/teal inks on deep brand surface & action bar)
+        // and the Job Match Diff Proof card (including red/green diff lines).
         await tester.scrollUntilVisible(
-          find.byType(HomeServiceTile).last,
+          find.byType(HomeJobMatchDiffCard),
           250,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(find.byType(HomeStartCard), findsNWidgets(2));
-        expect(find.byType(HomeServiceTile), findsNWidgets(2));
+        expect(find.byType(HomeCareerCockpitCard), findsOneWidget);
+        expect(find.byType(HomeJobMatchDiffCard), findsOneWidget);
         final labels = [
           ...find
               .descendant(
-                of: find.byType(HomeStartCard),
+                of: find.byType(HomeCareerCockpitCard),
                 matching: find.byType(Text),
               )
               .evaluate(),
           ...find
               .descendant(
-                of: find.byType(HomeServiceTile),
+                of: find.byType(HomeJobMatchDiffCard),
                 matching: find.byType(Text),
               )
               .evaluate(),
         ];
-        expect(labels.length, greaterThanOrEqualTo(4 + 3));
+        expect(labels.length, greaterThanOrEqualTo(4 + 5));
         for (final element in labels) {
           final text = element.widget as Text;
           final color =

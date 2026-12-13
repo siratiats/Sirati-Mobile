@@ -245,6 +245,7 @@ class AppRouter {
       case AppRoutes.premium:
         return ParsedRoute(
           name: AppRoutes.premium,
+          requiresEntitlement: true,
           queryParameters: queryParameters,
         );
       case AppRoutes.cvBuilder:
