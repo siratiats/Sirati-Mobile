@@ -12,13 +12,14 @@ import 'package:sirati/features/dashboard/application/history_controllers.dart';
 import 'package:sirati/features/dashboard/domain/dashboard_summary.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_jobs_section.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_career_cockpit_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_glass_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_intro.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_job_match_diff_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_large_title.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_latest_cv_section.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_premium_card.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_service_tile.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_start_card.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_pressable_card.dart';
 import 'package:sirati/features/jobs/application/job_news_controllers.dart';
 import 'package:sirati/features/settings/presentation/notifications_screen.dart';
 import 'package:sirati/features/settings/presentation/settings_screen.dart';
@@ -27,7 +28,7 @@ import 'package:sirati/shared/navigation/dashboard_scroll_end.dart';
 import 'package:sirati/shared/navigation/dashboard_tab.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
-import 'package:sirati/shared/widgets/ambient_motion.dart';
+import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/loading/app_async_body.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/loading/async_value_snapshot.dart';
@@ -35,10 +36,11 @@ import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/offline_cache_banner.dart';
 import 'package:sirati/shared/widgets/sirati_refresh_indicator.dart';
 
-/// Home tab in the iOS 26 style: floating glass profile/notifications pill,
-/// large greeting that collapses into a pinned title, a horizontal peeking
-/// carousel for Create CV and ATS Check, two service tiles, grouped latest
-/// jobs, latest CV, and the free-only Premium card at the bottom.
+/// Home tab in Direction B2 ("Career Cockpit + Diff Proof") with iOS 26
+/// floating glass profile/notifications pill, collapsing large title, deep
+/// teal Career Cockpit hero with live ATS gauge and docked Create/Scan bar,
+/// live AI Job Match diff proof card, grouped latest Saudi jobs, latest CV,
+/// compact Education preview, and free-only Premium card.
 class DashboardHomeTab extends ConsumerWidget {
   const DashboardHomeTab({super.key, required this.onNavigate});
 
@@ -186,30 +188,6 @@ class _DashboardListState extends State<_DashboardList>
         child: child,
       );
 
-  /// The intro's light sweep, then the same light passing again by itself
-  /// every few seconds, the two cards taking turns ([shineDelay]).
-  Widget _sweep(
-    double begin,
-    double end,
-    Widget child, {
-    Duration shineDelay = const Duration(seconds: 6),
-  }) =>
-      HomeIntroSweep(
-        animation: _intro,
-        begin: begin,
-        end: end,
-        radius: AppRadius.card,
-        strength: HomeStartCard.shineStrength,
-        child: AmbientShine(
-          radius: AppRadius.card,
-          strength: HomeStartCard.shineStrength,
-          color: context.sirati.onBrandSurface,
-          delay: shineDelay,
-          rest: const Duration(seconds: 7),
-          child: child,
-        ),
-      );
-
   void _push(BuildContext context, Widget screen) {
     unawaited(
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen)),
@@ -220,37 +198,6 @@ class _DashboardListState extends State<_DashboardList>
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final gutter = EdgeInsets.symmetric(horizontal: widget.horizontalPadding);
-
-    final services = [
-      HomeServiceTile(
-        inkKey: const ValueKey('home-service-target'),
-        icon: Icons.track_changes_rounded,
-        label: l.homeServiceTarget,
-        onTap: () async {
-          await Navigator.pushNamed(context, AppRoutes.jobMatch);
-          // Job match can create a tailored CV.
-          if (context.mounted) await widget.onRefresh();
-        },
-      ),
-      HomeServiceTile(
-        inkKey: const ValueKey('home-service-education'),
-        icon: Icons.school_outlined,
-        label: l.homeServiceEducation,
-        comingSoon: true,
-        onTap: () => widget.onNavigate(DashboardTab.education),
-      ),
-    ];
-
-    // Services pop in one after another during the intro.
-    final introServices = [
-      for (final (i, tile) in services.indexed)
-        _enter(
-          .30 + .07 * i,
-          .62 + .07 * i,
-          tile,
-          motion: HomeIntroMotion.pop,
-        ),
-    ];
 
     return SiratiRefreshIndicator(
       onRefresh: widget.onRefresh,
@@ -311,116 +258,52 @@ class _DashboardListState extends State<_DashboardList>
                     ),
                   ),
                 const SizedBox(height: 16),
-                // Horizontal peeking carousel: Create CV fills ~84% width and
-                // ATS Check peeks from the end edge in both LTR & RTL.
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final innerWidth =
-                        (constraints.maxWidth - widget.horizontalPadding * 2)
-                            .clamp(240.0, double.infinity);
-                    final cardWidth = innerWidth >= 620
-                        ? (innerWidth - 12) / 2
-                        : innerWidth * 0.84;
-
-                    return SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      padding: gutter,
-                      child: IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(
-                              width: cardWidth,
-                              child: _enter(
-                                .08,
-                                .42,
-                                motion: HomeIntroMotion.zoom,
-                                _sweep(
-                                  .30,
-                                  .70,
-                                  IdleNudge(
-                                    child: HomeStartCard(
-                                      inkKey:
-                                          const ValueKey('home-start-create'),
-                                      tone: HomeStartTone.create,
-                                      title: l.homeStartCreateTitle,
-                                      body: l.homeStartCreateBody,
-                                      onTap: () => unawaited(
-                                        Navigator.pushNamed(
-                                            context, AppRoutes.createCv),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              width: cardWidth,
-                              child: _enter(
-                                .16,
-                                .50,
-                                motion: HomeIntroMotion.zoom,
-                                _sweep(
-                                  .40,
-                                  .80,
-                                  HomeStartCard(
-                                    inkKey: const ValueKey('home-start-ats'),
-                                    tone: HomeStartTone.ats,
-                                    title: l.homeStartAtsTitle,
-                                    body: l.homeStartAtsBody,
-                                    onTap: () => _push(
-                                        context, const CvAnalysisScreen()),
-                                  ),
-                                  shineDelay: const Duration(seconds: 10),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
+                // Direction B2: Committed deep teal Career Cockpit hero with
+                // equal outer edges, live ATS ring, and docked Create / Scan bar.
                 Padding(
                   padding: gutter,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      if (MediaQuery.textScalerOf(context).scale(1) >= 1.5 ||
-                          constraints.maxWidth < 300) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (i, tile) in introServices.indexed) ...[
-                              if (i > 0) const SizedBox(height: 10),
-                              tile,
-                            ],
-                          ],
-                        );
-                      }
-                      // Side by side, both take the tallest one's height.
-                      return IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (i, tile) in introServices.indexed) ...[
-                              if (i > 0) const SizedBox(width: 10),
-                              Expanded(child: tile),
-                            ],
-                          ],
-                        ),
-                      );
-                    },
+                  child: _enter(
+                    .08,
+                    .42,
+                    motion: HomeIntroMotion.zoom,
+                    HomeCareerCockpitCard(
+                      summary: widget.summary,
+                      onCreateCv: () => unawaited(
+                        Navigator.pushNamed(context, AppRoutes.createCv),
+                      ),
+                      onScanPdf: () =>
+                          _push(context, const CvAnalysisScreen()),
+                      onOpenScore: (cvId) => _push(
+                        context,
+                        CvAnalysisScreen(initialCvId: cvId),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // Direction B2 signature product-proof card: live CV bullet
+                // diff preview for AI Job Match.
+                Padding(
+                  padding: gutter,
+                  child: _enter(
+                    .22,
+                    .56,
+                    motion: HomeIntroMotion.rise,
+                    HomeJobMatchDiffCard(
+                      onTap: () async {
+                        await Navigator.pushNamed(context, AppRoutes.jobMatch);
+                        // Job match can create a tailored CV.
+                        if (context.mounted) await widget.onRefresh();
+                      },
+                    ),
                   ),
                 ),
                 const SizedBox(height: 24),
                 Padding(
                   padding: gutter,
                   child: _enter(
-                    .42,
-                    .78,
+                    .40,
+                    .74,
                     DashboardJobsSection(
                       onViewAll: () => widget.onNavigate(DashboardTab.jobNews),
                       onOpenSaved: () => widget.onNavigate(DashboardTab.myCvs),
@@ -431,11 +314,20 @@ class _DashboardListState extends State<_DashboardList>
                 Padding(
                   padding: gutter,
                   child: _enter(
-                    .52,
-                    .90,
+                    .50,
+                    .86,
                     HomeLatestCvSection(
                       onViewAll: () => widget.onNavigate(DashboardTab.myCvs),
                     ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: gutter,
+                  child: _enter(
+                    .56,
+                    .92,
+                    _EducationSoonStrip(label: l.homeServiceEducation),
                   ),
                 ),
                 // Free accounts only; collapses to nothing for Premium.
@@ -445,6 +337,84 @@ class _DashboardListState extends State<_DashboardList>
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Compact single-row "coming soon" roadmap strip for Learning / Education.
+class _EducationSoonStrip extends StatelessWidget {
+  const _EducationSoonStrip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final l = AppLocalizations.of(context);
+
+    return HomePressableCard(
+      inkKey: const ValueKey('home-service-education'),
+      onTap: null,
+      semanticsLabel: l.homeServiceSoonA11y(label),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            const AppIconBadge(
+              icon: Icons.school_outlined,
+              tone: AppIconBadgeTone.neutral,
+              size: 38,
+              iconSize: 20,
+              radius: 10,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 14,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: c.borderStrong),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      l.homeSoon,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 12,
+                      color: c.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

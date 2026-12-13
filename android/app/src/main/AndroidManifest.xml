@@ -34,6 +34,22 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="sirati" android:host="app"/>
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="siratie.com" android:path="/jobs"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPattern="/jobs/1.*"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPattern="/jobs/2.*"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPattern="/jobs/3.*"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPattern="/jobs/4.*"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPattern="/jobs/5.*"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPattern="/jobs/6.*"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPattern="/jobs/7.*"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPattern="/jobs/8.*"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPattern="/jobs/9.*"/>
+                <data android:scheme="https" android:host="siratie.com" android:pathPrefix="/job-news/"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

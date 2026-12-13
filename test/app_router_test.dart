@@ -102,6 +102,42 @@ void main() {
       }
     });
 
+    test('parses slugged /jobs/:id-:slug and /job-news/:id-:slug routes and /jobs index', () {
+      final indexParsed = AppRouter.parse('/jobs');
+      expect(indexParsed.unknown, isFalse);
+      expect(indexParsed.name, AppRoutes.jobNews);
+
+      for (final raw in [
+        '/jobs/482-software-engineer-qiddiya',
+        '/job-news/482-software-engineer-qiddiya',
+        'https://siratie.com/jobs/482-software-engineer-qiddiya',
+        'sirati://app/jobs/482-software-engineer-qiddiya',
+      ]) {
+        final parsed = AppRouter.parse(raw);
+        expect(parsed.unknown, isFalse, reason: raw);
+        expect(parsed.id, 482, reason: raw);
+        expect(parsed.name, AppRoutes.jobNewsItem(482), reason: raw);
+      }
+
+      final matchParsed = AppRouter.parse(
+        'https://siratie.com/jobs/482-senior-backend?ref=abc&action=match',
+      );
+      expect(matchParsed.unknown, isFalse);
+      expect(matchParsed.id, 482);
+      expect(matchParsed.name, AppRoutes.jobNewsItem(482, match: true));
+      expect(matchParsed.queryParameters['ref'], 'abc');
+
+      for (final invalid in [
+        '/jobs/0-slug',
+        '/jobs/-5-slug',
+        '/jobs/42/go/apply',
+        '/jobs/city/riyadh',
+      ]) {
+        final parsed = AppRouter.parse(invalid);
+        expect(parsed.unknown, isTrue, reason: invalid);
+      }
+    });
+
     test('ignores external non-app URL schemes (OAuth callbacks)', () {
       for (final oauthUri in [
         'com.googleusercontent.apps.123456-abc:/oauth2redirect?code=xyz',

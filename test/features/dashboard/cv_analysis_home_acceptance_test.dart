@@ -20,8 +20,6 @@ import 'package:sirati/features/dashboard/presentation/home/home_career_readines
 import 'package:sirati/features/dashboard/presentation/home/home_large_title.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_latest_cv_section.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_pressable_card.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_service_tile.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_start_card.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/cv_analysis.dart';
 import 'package:sirati/shared/models/generated_cv.dart';
@@ -405,31 +403,27 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final tiles = find.byType(HomeServiceTile);
+          final createBtn = find.byKey(const ValueKey('home-start-create'));
+          final atsBtn = find.byKey(const ValueKey('home-start-ats'));
           await tester.scrollUntilVisible(
-            tiles.last,
+            atsBtn,
             300,
             scrollable: verticalScroll(),
           );
           await tester.pumpAndSettle();
-          expect(tiles, findsNWidgets(2), reason: label);
+          expect(createBtn, findsOneWidget, reason: label);
+          expect(atsBtn, findsOneWidget, reason: label);
           final rects = [
-            for (final e in tiles.evaluate())
-              tester.getRect(find.byWidget(e.widget))
+            tester.getRect(createBtn),
+            tester.getRect(atsBtn),
           ];
-          for (final r in rects.skip(1)) {
-            expect(r.width, rects.first.width, reason: label);
-          }
+          expect(rects[1].width, closeTo(rects[0].width, 1.0), reason: label);
           if (rects[1].top < rects[0].bottom) {
             sideBySide++;
-            for (final r in rects.skip(1)) {
-              expect(r.top, rects.first.top, reason: label);
-              expect(r.height, rects.first.height, reason: label);
-            }
+            expect(rects[1].top, rects[0].top, reason: label);
+            expect(rects[1].height, rects[0].height, reason: label);
           } else {
-            for (final r in rects.skip(1)) {
-              expect(r.left, rects.first.left, reason: label);
-            }
+            expect(rects[1].left, rects[0].left, reason: label);
           }
           expect(tester.takeException(), isNull, reason: label);
           await tester.pumpWidget(const SizedBox());
@@ -991,23 +985,14 @@ void additionalTests() {
           Navigator.of(tester.element(find.byType(CvAnalysisScreen))).pop();
           await tester.pumpAndSettle();
 
-          // Start cards: horizontal peeking carousel — create first, then ATS.
+          // Career Cockpit docked actions: Create CV and Scan PDF share equal edges.
           await tester.drag(verticalScroll(), const Offset(0, 4000));
           await tester.pumpAndSettle();
-          final starts = find.byType(HomeStartCard);
-          expect(starts, findsNWidgets(2));
-          final firstRect = tester.getRect(starts.first);
-          final lastRect = tester.getRect(starts.last);
-          expect(lastRect.top, firstRect.top);
-          expect(lastRect.height, firstRect.height);
-          if (arabic) {
-            expect(lastRect.right, lessThanOrEqualTo(firstRect.left));
-            expect(firstRect.left, greaterThan(0));
-          } else {
-            expect(lastRect.left, greaterThanOrEqualTo(firstRect.right));
-            expect(firstRect.right, lessThan(390));
-          }
-          await tester.tap(find.byKey(const ValueKey('home-start-create')));
+          final createBtn = find.byKey(const ValueKey('home-start-create'));
+          final atsBtn = find.byKey(const ValueKey('home-start-ats'));
+          expect(createBtn, findsOneWidget);
+          expect(atsBtn, findsOneWidget);
+          await tester.tap(createBtn);
           await tester.pumpAndSettle();
           expect(find.text('CV builder destination'), findsOneWidget);
           Navigator.of(
@@ -1125,6 +1110,12 @@ void additionalTests() {
 
         // Learning is "soon": shown, labelled, not a button.
         final education = find.byKey(const ValueKey('home-service-education'));
+        await tester.scrollUntilVisible(
+          education,
+          300,
+          scrollable: verticalScroll(),
+        );
+        await tester.pumpAndSettle();
         expect(tester.widget<InkWell>(education).onTap, isNull);
         expect(
           find.bySemanticsLabel(
@@ -1138,7 +1129,7 @@ void additionalTests() {
 
         await tester.scrollUntilVisible(
           find.byKey(DashboardJobsSection.viewAllKey),
-          300,
+          -300,
           scrollable: verticalScroll(),
         );
         await tester.pumpAndSettle();

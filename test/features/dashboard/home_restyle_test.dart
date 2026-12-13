@@ -7,14 +7,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_header.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_tab.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_jobs_section.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_career_cockpit_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_career_readiness_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_glass_header.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_job_match_diff_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_large_title.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_latest_cv_section.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_premium_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_pressable_card.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_service_tile.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_start_card.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
@@ -220,12 +220,12 @@ void main() {
     }
   });
 
-  group('iOS 26 Home layout & grouped jobs', () {
+  group('Option B2 Home layout & grouped jobs', () {
     for (final arabic in [false, true]) {
       for (final dark in [false, true]) {
         testWidgets(
-            'floating glass pill, peeking start carousel, squircle tiles, '
-            'grouped jobs card, and no readiness card (ar=$arabic dark=$dark)',
+            'floating glass pill, Career Cockpit hero, Job Match Diff Proof, '
+            'equal outer edges, and grouped jobs card (ar=$arabic dark=$dark)',
             (tester) async {
           tester.view.physicalSize = const Size(390, 900);
           tester.view.devicePixelRatio = 1;
@@ -250,38 +250,36 @@ void main() {
           expect(pillGlass.elevated, isTrue);
           expect(pillGlass.showBorder, isTrue);
 
-          // 2. HomeCareerReadinessCard is removed from Home.
+          // 2. Old HomeCareerReadinessCard is replaced by HomeCareerCockpitCard.
           expect(find.byType(HomeCareerReadinessCard), findsNothing);
+          expect(find.byType(HomeCareerCockpitCard), findsOneWidget);
 
-          // 3. Peeking horizontal start carousel.
-          final starts = find.byType(HomeStartCard);
-          expect(starts, findsNWidgets(2));
-          final createRect = tester.getRect(starts.first);
-          final atsRect = tester.getRect(starts.last);
+          // 3. Career Cockpit hero & Job Match Diff Proof share equal outer edges.
+          final cockpitRect =
+              tester.getRect(find.byKey(HomeCareerCockpitCard.cardKey));
+          final diffRect =
+              tester.getRect(find.byKey(HomeJobMatchDiffCard.cardKey));
+          expect(cockpitRect.left, diffRect.left);
+          expect(cockpitRect.right, diffRect.right);
+          expect(diffRect.top, greaterThan(cockpitRect.bottom));
+
+          // 4. Docked Create / Scan buttons sit side by side at equal height.
+          final createRect =
+              tester.getRect(find.byKey(HomeCareerCockpitCard.createButtonKey));
+          final atsRect =
+              tester.getRect(find.byKey(HomeCareerCockpitCard.atsButtonKey));
           expect(createRect.top, atsRect.top);
           expect(createRect.height, atsRect.height);
-          if (arabic) {
-            expect(atsRect.right, lessThanOrEqualTo(createRect.left));
-            expect(atsRect.right, greaterThan(0));
-          } else {
-            expect(atsRect.left, greaterThanOrEqualTo(createRect.right));
-            expect(atsRect.left, lessThan(390));
-          }
+          expect(createRect.width, closeTo(atsRect.width, 1.0));
 
-          // 4. Two service tiles with AppIconBadge squircles (44x44).
-          expect(find.byType(HomeServiceTile), findsNWidgets(2));
-          final badges = tester
-              .widgetList<AppIconBadge>(find.descendant(
-                of: find.byType(HomeServiceTile),
-                matching: find.byType(AppIconBadge),
-              ))
-              .toList();
-          expect(badges.length, 2);
-          expect(badges.first.tone, AppIconBadgeTone.orange);
-          expect(badges.last.tone, AppIconBadgeTone.neutral);
-          expect(badges.every((b) => b.size == 44 && b.radius == 12), isTrue);
+          // 5. Job Match Diff Proof card carries the amber squircle badge.
+          final matchBadge = tester.widget<AppIconBadge>(find.descendant(
+            of: find.byKey(HomeJobMatchDiffCard.cardKey),
+            matching: find.byType(AppIconBadge),
+          ));
+          expect(matchBadge.tone, AppIconBadgeTone.amber);
 
-          // 5. Grouped jobs card sits above Latest CV, with Divider(indent: 68)
+          // 6. Grouped jobs card sits above Latest CV, with Divider(indent: 68)
           // and apply-method chips.
           await tester.scrollUntilVisible(
             find.byType(HomeLatestCvSection),

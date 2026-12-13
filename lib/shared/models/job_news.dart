@@ -18,6 +18,7 @@ class JobNews {
   final String applyMethod;
   final String? applyUrl;
   final String? applyEmail;
+  final String? shareUrl;
 
   /// The post's own "how to apply" lines when there is no link or email.
   final String? applyInstructions;
@@ -53,6 +54,7 @@ class JobNews {
     this.applyMethod = 'none',
     required this.applyUrl,
     this.applyEmail,
+    this.shareUrl,
     this.applyInstructions,
     required this.validFrom,
     required this.validUntil,
@@ -93,6 +95,7 @@ class JobNews {
       applyMethod: _nullable(json['apply_method']) ?? '',
       applyUrl: _nullable(json['apply_url']),
       applyEmail: _nullable(json['apply_email']),
+      shareUrl: _nullable(json['share_url']),
       applyInstructions: _nullable(json['apply_instructions']),
       validFrom: _date(json['valid_from']),
       validUntil: _date(json['valid_until']),

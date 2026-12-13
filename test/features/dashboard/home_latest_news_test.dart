@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sirati/features/dashboard/domain/dashboard_summary.dart';
 import 'package:sirati/features/dashboard/presentation/home/dashboard_home_tab.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_service_tile.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_career_cockpit_card.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_job_match_diff_card.dart';
 
 import 'cv_analysis_home_acceptance_test.dart' show Content, app;
 
@@ -53,7 +54,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.byType(HomeServiceTile), findsWidgets);
+        expect(find.byType(HomeCareerCockpitCard), findsOneWidget);
+        expect(find.byType(HomeJobMatchDiffCard), findsOneWidget);
         expect(find.textContaining('Mona'), findsWidgets);
         // Nothing from the old fixed copy can reach the screen.
         expect(find.textContaining('2 hours ago'), findsNothing);
