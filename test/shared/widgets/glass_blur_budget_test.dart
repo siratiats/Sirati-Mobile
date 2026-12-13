@@ -335,8 +335,8 @@ void main() {
       expect(MotionSprings.route.damping, 34.0);
 
       expect(MotionSprings.navPill.mass, 1.0);
-      expect(MotionSprings.navPill.stiffness, 420.0);
-      expect(MotionSprings.navPill.damping, 32.0);
+      expect(MotionSprings.navPill.stiffness, 360.0);
+      expect(MotionSprings.navPill.damping, 30.0);
     });
 
     test('MotionDurations.homeIntro is tightened to 400ms', () {
