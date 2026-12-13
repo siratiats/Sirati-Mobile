@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'package:sirati/core/utils/bidi_text.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_widgets.dart';
+import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/form_fields.dart';
@@ -720,12 +721,15 @@ class _LanguageEntriesFieldState extends State<LanguageEntriesField> {
   @override
   Widget build(BuildContext context) {
     final c = context.sirati;
+    final l10n = AppLocalizations.of(context);
     final cvEnglish = widget.cvEnglish;
     final reduce = MotionSettings.reduce(context);
 
-    final addLabel = cvEnglish ? 'Add language' : 'إضافة لغة';
-    final starterArLabel = cvEnglish ? 'Arabic (Native)' : 'العربية (اللغة الأم)';
-    final starterEnLabel = cvEnglish ? 'English (Fluent)' : 'الإنجليزية (طليق)';
+    final addLabel = '${l10n.addItem} ${l10n.language}';
+    final starterArLabel =
+        '${l10n.languageArabic} (${l10n.languageLevelNative})';
+    final starterEnLabel =
+        '${l10n.languageEnglish} (${l10n.languageLevelFluent})';
 
     return Container(
       key: widget.fieldKey,

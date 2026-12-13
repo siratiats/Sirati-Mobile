@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +9,7 @@ import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/features/cv_builder/domain/export_file_namer.dart';
 import 'package:sirati/shared/models/cv_template.dart';
 import 'package:sirati/shared/models/generated_cv.dart';
+import 'package:sirati/shared/services/pdf_bytes_cache.dart';
 
 enum ExportStatus {
   idle,
@@ -97,57 +97,23 @@ class PdfExportState {
 /// Downloads a generated CV's PDF in the CV's own language and shares it.
 /// Only bytes with a PDF header are ever kept, cached, or shared.
 class PdfExportController extends ChangeNotifier {
-  static const int maxCacheBytes = 20 * 1024 * 1024;
-  static final LinkedHashMap<String, Uint8List> _pdfCache =
-      LinkedHashMap<String, Uint8List>();
-  static int _cachedBytesTotal = 0;
-  static int _cacheGeneration = 0;
+  static const int maxCacheBytes = PdfBytesCache.maxCacheBytes;
 
   /// Clears all cached PDF bytes (e.g. on logout or account deletion) and
   /// invalidates any in-flight export so late responses cannot repopulate PII.
-  static void clearCache() {
-    _cacheGeneration++;
-    _pdfCache.clear();
-    _cachedBytesTotal = 0;
-  }
+  static void clearCache() => PdfBytesCache.clear();
 
   @visibleForTesting
-  static int get cachedBytesTotal => _cachedBytesTotal;
+  static int get cachedBytesTotal => PdfBytesCache.cachedBytesTotal;
 
   @visibleForTesting
-  static int get cachedEntryCount => _pdfCache.length;
+  static int get cachedEntryCount => PdfBytesCache.cachedEntryCount;
 
-  static Uint8List? _cacheGet(String key) {
-    final bytes = _pdfCache.remove(key);
-    if (bytes == null) return null;
-    if (!isPdfBytes(bytes)) {
-      _cachedBytesTotal -= bytes.length;
-      return null;
-    }
-    _pdfCache[key] = bytes;
-    return bytes;
-  }
+  static Uint8List? _cacheGet(String key) =>
+      PdfBytesCache.get(key, isValid: isPdfBytes);
 
-  static void _cachePut(String key, Uint8List bytes) {
-    if (!isPdfBytes(bytes) || bytes.length > maxCacheBytes) return;
-
-    final existing = _pdfCache.remove(key);
-    if (existing != null) {
-      _cachedBytesTotal -= existing.length;
-    }
-
-    while (_pdfCache.isNotEmpty &&
-        _cachedBytesTotal + bytes.length > maxCacheBytes) {
-      final oldestKey = _pdfCache.keys.first;
-      final removed = _pdfCache.remove(oldestKey);
-      if (removed != null) {
-        _cachedBytesTotal -= removed.length;
-      }
-    }
-
-    _pdfCache[key] = bytes;
-    _cachedBytesTotal += bytes.length;
-  }
+  static void _cachePut(String key, Uint8List bytes) =>
+      PdfBytesCache.put(key, bytes, isValid: isPdfBytes);
 
   final ApiClient _apiClient;
   final GeneratedCv _cv;
@@ -244,11 +210,11 @@ class PdfExportController extends ChangeNotifier {
     bool Function()? isStillActive,
     String? cacheKey,
   }) async {
-    final gen = _cacheGeneration;
+    final gen = PdfBytesCache.generation;
     var requestDone = false;
     bool isCancelledOrStale() =>
         _disposed ||
-        gen != _cacheGeneration ||
+        gen != PdfBytesCache.generation ||
         (isStillActive != null && !isStillActive());
 
     _set(_state.copyWith(
@@ -288,7 +254,7 @@ class PdfExportController extends ChangeNotifier {
       }
 
       final pdfBytes = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
-      if (cacheKey != null && gen == _cacheGeneration) {
+      if (cacheKey != null && gen == PdfBytesCache.generation) {
         _cachePut(cacheKey, pdfBytes);
       }
 
