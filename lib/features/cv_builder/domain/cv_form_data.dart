@@ -25,6 +25,7 @@ class CvFormData {
     this.experience = '',
     this.education = '',
     this.certifications = '',
+    this.projectsInput,
     this.language = 'ar',
   });
 
@@ -60,6 +61,10 @@ class CvFormData {
   final String education;
   final String certifications;
 
+  /// Preserved `projects_input` from an existing CV so editing in the wizard
+  /// never wipes projects on `PUT`. Null when not present.
+  final String? projectsInput;
+
   /// CV output language: 'ar' or 'en'.
   final String language;
 
@@ -90,6 +95,7 @@ class CvFormData {
       education: _hydrateEducation(cv.educationInput, rawDoc, language),
       certifications:
           _hydrateCertifications(cv.certificationsInput, rawDoc, language),
+      projectsInput: _nullable(cv.projectsInput ?? ''),
       language: language,
     );
   }
@@ -98,6 +104,7 @@ class CvFormData {
   /// empty strings so a corrupted draft degrades to an empty form.
   factory CvFormData.fromDraftJson(Map<String, dynamic> json) {
     String read(String key) => json[key]?.toString() ?? '';
+    final rawProjects = json['projects_input']?.toString();
     return CvFormData(
       fullName: read('full_name'),
       email: read('email'),
@@ -113,6 +120,7 @@ class CvFormData {
       experience: read('experience_input'),
       education: read('education_input'),
       certifications: read('certifications_input'),
+      projectsInput: rawProjects != null ? _nullable(rawProjects) : null,
       language: _normalizeLanguage(json['language']),
     );
   }
@@ -150,6 +158,7 @@ class CvFormData {
         'experience_input': experience,
         'education_input': education,
         'certifications_input': certifications,
+        if (projectsInput != null) 'projects_input': projectsInput,
       };
 
   /// Request body for create/update. Required fields are trimmed; optional
@@ -170,6 +179,8 @@ class CvFormData {
         'experience_input': experience.trim(),
         'education_input': education.trim(),
         'certifications_input': _nullable(certifications),
+        if (projectsInput != null && projectsInput!.trim().isNotEmpty)
+          'projects_input': projectsInput!.trim(),
       };
 
   /// True when any text field has non-whitespace content. Language alone
@@ -188,14 +199,16 @@ class CvFormData {
         experience,
         education,
         certifications,
+        if (projectsInput != null) projectsInput!,
       ].any((v) => v.trim().isNotEmpty);
 
   /// True when every normalized API payload field matches [other].
   bool samePayloadAs(CvFormData other) {
     final a = toPayload();
     final b = other.toPayload();
+    if (a.length != b.length) return false;
     for (final key in a.keys) {
-      if (a[key] != b[key]) return false;
+      if (!b.containsKey(key) || a[key] != b[key]) return false;
     }
     return true;
   }
@@ -214,6 +227,7 @@ class CvFormData {
       'education_input',
       'certifications_input',
       'languages_input',
+      'projects_input',
       'is_fresh_graduate',
       'job_description_input',
     ];
@@ -459,25 +473,31 @@ class CvFormData {
     String language,
   ) {
     final fallback = (rawInput ?? '').trim();
-    if (fallback.isNotEmpty) return fallback;
     final list = rawDoc?['languages'];
-    if (list is! List || list.isEmpty) return '';
-    final formatted = <String>[];
-    for (final item in list) {
-      if (item is! Map) continue;
-      final map = Map<String, dynamic>.from(item);
-      final name = doc.LocalizedText.fromJson(
-        map['name'],
-        defaultLanguage: language,
-      ).resolve(language).trim();
-      final level = doc.LocalizedText.fromJson(
-        map['level'],
-        defaultLanguage: language,
-      ).resolve(language).trim();
-      if (name.isEmpty) continue;
-      formatted.add(level.isEmpty ? name : '$name: $level');
+    if (list is List && list.isNotEmpty) {
+      final formatted = <String>[];
+      for (final item in list) {
+        if (item is Map) {
+          final map = Map<String, dynamic>.from(item);
+          final name = doc.LocalizedText.fromJson(
+            map['name'],
+            defaultLanguage: language,
+          ).resolve(language).trim();
+          final level = doc.LocalizedText.fromJson(
+            map['level'] ?? map['proficiency'],
+            defaultLanguage: language,
+          ).resolve(language).trim();
+          if (name.isEmpty) continue;
+          formatted.add(level.isEmpty ? name : '$name: $level');
+        } else if (item is String && item.trim().isNotEmpty) {
+          formatted.add(item.trim());
+        }
+      }
+      if (formatted.isNotEmpty) {
+        return formatted.join(' | ');
+      }
     }
-    return formatted.join(', ');
+    return fallback;
   }
 
   static String? _nullable(String value) {

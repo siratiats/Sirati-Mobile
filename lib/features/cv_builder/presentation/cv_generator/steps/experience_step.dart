@@ -90,6 +90,38 @@ class ExperienceStep extends StatelessWidget {
               isLoading: enhancing,
               minimumCharacters:
                   isFreshGraduate ? null : CvFormData.minExperienceChars,
+              leadingHint: isFreshGraduate
+                  ? null
+                  : Row(
+                      key: const ValueKey('experience-min-chars-hint'),
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 14,
+                          color: c.textSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: props.fields.experience,
+                            builder: (context, value, _) {
+                              final count = value.text.trim().length;
+                              return Text(
+                                l10n.sharedAiCharacterCount(
+                                  count,
+                                  CvFormData.minExperienceChars,
+                                ),
+                                style: AppTypography.of(
+                                  context,
+                                  AppTypography.bodySm,
+                                  color: c.textSecondary,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
               helperText: l10n.cvExperienceHelper,
               result: props.fieldResults['experience'],
               onEnhance: () => props.onEnhance('experience'),
@@ -142,7 +174,7 @@ class ExperienceStep extends StatelessWidget {
                     addLabel: l10n.cvExperienceAdd,
                     cardBuilder: (context, entry, onChanged, problems) =>
                         experienceCard(context, entry, onChanged, problems,
-                            english: english),
+                            english: english, cvEnglish: language == 'en'),
                   ),
                 ],
               ),

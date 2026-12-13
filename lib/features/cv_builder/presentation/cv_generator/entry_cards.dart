@@ -32,6 +32,8 @@ class _Period extends StatelessWidget {
     required this.onStart,
     required this.onEnd,
     required this.onCurrent,
+    this.allowFutureYears = false,
+    this.onClearEnd,
   });
 
   final bool english;
@@ -43,6 +45,8 @@ class _Period extends StatelessWidget {
   final ValueChanged<YearMonth> onStart;
   final ValueChanged<YearMonth> onEnd;
   final ValueChanged<bool> onCurrent;
+  final bool allowFutureYears;
+  final VoidCallback? onClearEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +66,7 @@ class _Period extends StatelessWidget {
                 label: AppLocalizations.of(context).cvEntryFrom,
                 value: start,
                 english: english,
+                allowFutureYears: allowFutureYears,
                 onChanged: onStart,
                 error: _problemText(problems, EntryProblem.missingStart,
                     AppLocalizations.of(context)),
@@ -75,7 +80,9 @@ class _Period extends StatelessWidget {
                 value: current ? null : end,
                 english: english,
                 enabled: !current,
+                allowFutureYears: allowFutureYears,
                 onChanged: onEnd,
+                onClear: onClearEnd,
                 error: current ? null : endError,
               ),
             ),
@@ -101,60 +108,65 @@ Widget experienceCard(
   ValueChanged<ExperienceEntry> onChanged,
   Set<EntryProblem> problems, {
   required bool english,
-}) =>
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        EntryTextInput(
-          key: const ValueKey('entry-title'),
-          label: AppLocalizations.of(context).cvEntryJobTitle,
-          hint: AppLocalizations.of(context).cvEntryJobTitleHint,
-          value: e.title,
-          textDirection: english ? TextDirection.ltr : TextDirection.rtl,
-          error: _problemText(problems, EntryProblem.missingTitle,
-              AppLocalizations.of(context)),
-          onChanged: (v) => onChanged(e.copyWith(title: v)),
-        ),
-        EntryTextInput(
-          key: const ValueKey('entry-company'),
-          label: AppLocalizations.of(context).cvEntryCompany,
-          value: e.company,
-          textDirection: english ? TextDirection.ltr : TextDirection.rtl,
-          error: _problemText(problems, EntryProblem.missingOrganisation,
-              AppLocalizations.of(context)),
-          onChanged: (v) => onChanged(e.copyWith(company: v)),
-        ),
-        EntryTextInput(
-          key: const ValueKey('entry-location'),
-          label: AppLocalizations.of(context).cvEntryCity,
-          value: e.location,
-          textDirection: english ? TextDirection.ltr : TextDirection.rtl,
-          onChanged: (v) => onChanged(e.copyWith(location: v)),
-        ),
-        _Period(
-          english: english,
-          start: e.start,
-          end: e.end,
-          current: e.current,
-          currentLabel: AppLocalizations.of(context).cvEntryWorkCurrent,
-          problems: problems,
-          onStart: (v) => onChanged(e.copyWith(start: v)),
-          onEnd: (v) => onChanged(e.copyWith(end: v)),
-          onCurrent: (v) => onChanged(e.copyWith(current: v, clearEnd: v)),
-        ),
-        EntryTextInput(
-          key: const ValueKey('entry-description'),
-          label: AppLocalizations.of(context).cvEntryDuties,
-          hint: AppLocalizations.of(context).cvEntryDutiesHint,
-          value: e.description,
-          textDirection: english ? TextDirection.ltr : TextDirection.rtl,
-          maxLines: 8,
-          error: _problemText(problems, EntryProblem.missingDescription,
-              AppLocalizations.of(context)),
-          onChanged: (v) => onChanged(e.copyWith(description: v)),
-        ),
-      ],
-    );
+  bool? cvEnglish,
+}) {
+  final textDirection =
+      (cvEnglish ?? english) ? TextDirection.ltr : TextDirection.rtl;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      EntryTextInput(
+        key: const ValueKey('entry-title'),
+        label: AppLocalizations.of(context).cvEntryJobTitle,
+        hint: AppLocalizations.of(context).cvEntryJobTitleHint,
+        value: e.title,
+        textDirection: textDirection,
+        error: _problemText(
+            problems, EntryProblem.missingTitle, AppLocalizations.of(context)),
+        onChanged: (v) => onChanged(e.copyWith(title: v)),
+      ),
+      EntryTextInput(
+        key: const ValueKey('entry-company'),
+        label: AppLocalizations.of(context).cvEntryCompany,
+        value: e.company,
+        textDirection: textDirection,
+        error: _problemText(problems, EntryProblem.missingOrganisation,
+            AppLocalizations.of(context)),
+        onChanged: (v) => onChanged(e.copyWith(company: v)),
+      ),
+      EntryTextInput(
+        key: const ValueKey('entry-location'),
+        label: AppLocalizations.of(context).cvEntryCity,
+        value: e.location,
+        textDirection: textDirection,
+        onChanged: (v) => onChanged(e.copyWith(location: v)),
+      ),
+      _Period(
+        english: english,
+        start: e.start,
+        end: e.end,
+        current: e.current,
+        currentLabel: AppLocalizations.of(context).cvEntryWorkCurrent,
+        problems: problems,
+        onStart: (v) => onChanged(e.copyWith(start: v)),
+        onEnd: (v) => onChanged(e.copyWith(end: v)),
+        onClearEnd: () => onChanged(e.copyWith(clearEnd: true)),
+        onCurrent: (v) => onChanged(e.copyWith(current: v, clearEnd: v)),
+      ),
+      EntryTextInput(
+        key: const ValueKey('entry-description'),
+        label: AppLocalizations.of(context).cvEntryDuties,
+        hint: AppLocalizations.of(context).cvEntryDutiesHint,
+        value: e.description,
+        textDirection: textDirection,
+        maxLines: 8,
+        error: _problemText(problems, EntryProblem.missingDescription,
+            AppLocalizations.of(context)),
+        onChanged: (v) => onChanged(e.copyWith(description: v)),
+      ),
+    ],
+  );
+}
 
 Widget educationCard(
   BuildContext context,
@@ -162,50 +174,56 @@ Widget educationCard(
   ValueChanged<EducationEntry> onChanged,
   Set<EntryProblem> problems, {
   required bool english,
-}) =>
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        EntryTextInput(
-          key: const ValueKey('entry-degree'),
-          label: AppLocalizations.of(context).cvEntryDegree,
-          hint: AppLocalizations.of(context).cvEntryDegreeHint,
-          value: e.degree,
-          textDirection: english ? TextDirection.ltr : TextDirection.rtl,
-          error: _problemText(problems, EntryProblem.missingTitle,
-              AppLocalizations.of(context)),
-          onChanged: (v) => onChanged(e.copyWith(degree: v)),
-        ),
-        EntryTextInput(
-          key: const ValueKey('entry-institution'),
-          label: AppLocalizations.of(context).cvEntryInstitution,
-          value: e.institution,
-          textDirection: english ? TextDirection.ltr : TextDirection.rtl,
-          error: _problemText(problems, EntryProblem.missingOrganisation,
-              AppLocalizations.of(context)),
-          onChanged: (v) => onChanged(e.copyWith(institution: v)),
-        ),
-        _Period(
-          english: english,
-          start: e.start,
-          end: e.end,
-          current: e.current,
-          currentLabel: AppLocalizations.of(context).cvEntryStudyCurrent,
-          problems: problems,
-          onStart: (v) => onChanged(e.copyWith(start: v)),
-          onEnd: (v) => onChanged(e.copyWith(end: v)),
-          onCurrent: (v) => onChanged(e.copyWith(current: v, clearEnd: v)),
-        ),
-        EntryTextInput(
-          key: const ValueKey('entry-details'),
-          label: AppLocalizations.of(context).cvEntryEducationDetails,
-          value: e.details,
-          textDirection: english ? TextDirection.ltr : TextDirection.rtl,
-          maxLines: 4,
-          onChanged: (v) => onChanged(e.copyWith(details: v)),
-        ),
-      ],
-    );
+  bool? cvEnglish,
+}) {
+  final textDirection =
+      (cvEnglish ?? english) ? TextDirection.ltr : TextDirection.rtl;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      EntryTextInput(
+        key: const ValueKey('entry-degree'),
+        label: AppLocalizations.of(context).cvEntryDegree,
+        hint: AppLocalizations.of(context).cvEntryDegreeHint,
+        value: e.degree,
+        textDirection: textDirection,
+        error: _problemText(
+            problems, EntryProblem.missingTitle, AppLocalizations.of(context)),
+        onChanged: (v) => onChanged(e.copyWith(degree: v)),
+      ),
+      EntryTextInput(
+        key: const ValueKey('entry-institution'),
+        label: AppLocalizations.of(context).cvEntryInstitution,
+        value: e.institution,
+        textDirection: textDirection,
+        error: _problemText(problems, EntryProblem.missingOrganisation,
+            AppLocalizations.of(context)),
+        onChanged: (v) => onChanged(e.copyWith(institution: v)),
+      ),
+      _Period(
+        english: english,
+        start: e.start,
+        end: e.end,
+        current: e.current,
+        currentLabel: AppLocalizations.of(context).cvEntryStudyCurrent,
+        problems: problems,
+        allowFutureYears: true,
+        onStart: (v) => onChanged(e.copyWith(start: v)),
+        onEnd: (v) => onChanged(e.copyWith(end: v)),
+        onClearEnd: () => onChanged(e.copyWith(clearEnd: true)),
+        onCurrent: (v) => onChanged(e.copyWith(current: v, clearEnd: v)),
+      ),
+      EntryTextInput(
+        key: const ValueKey('entry-details'),
+        label: AppLocalizations.of(context).cvEntryEducationDetails,
+        value: e.details,
+        textDirection: textDirection,
+        maxLines: 4,
+        onChanged: (v) => onChanged(e.copyWith(details: v)),
+      ),
+    ],
+  );
+}
 
 Widget certificationCard(
   BuildContext context,
@@ -213,32 +231,39 @@ Widget certificationCard(
   ValueChanged<CertificationEntry> onChanged,
   Set<EntryProblem> problems, {
   required bool english,
-}) =>
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        EntryTextInput(
-          key: const ValueKey('entry-cert-name'),
-          label: AppLocalizations.of(context).cvEntryCertName,
-          value: e.name,
-          textDirection: english ? TextDirection.ltr : TextDirection.rtl,
-          error: _problemText(problems, EntryProblem.missingTitle,
-              AppLocalizations.of(context)),
-          onChanged: (v) => onChanged(e.copyWith(name: v)),
+  bool? cvEnglish,
+}) {
+  final textDirection =
+      (cvEnglish ?? english) ? TextDirection.ltr : TextDirection.rtl;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      EntryTextInput(
+        key: const ValueKey('entry-cert-name'),
+        label: AppLocalizations.of(context).cvEntryCertName,
+        value: e.name,
+        textDirection: textDirection,
+        error: _problemText(
+            problems, EntryProblem.missingTitle, AppLocalizations.of(context)),
+        onChanged: (v) => onChanged(e.copyWith(name: v)),
+      ),
+      EntryTextInput(
+        key: const ValueKey('entry-cert-issuer'),
+        label: AppLocalizations.of(context).cvEntryCertIssuer,
+        value: e.issuer,
+        textDirection: textDirection,
+        onChanged: (v) => onChanged(e.copyWith(issuer: v)),
+      ),
+      MonthYearButton(
+        key: const ValueKey('entry-cert-date'),
+        label: AppLocalizations.of(context).cvEntryCertDate,
+        value: e.date,
+        english: english,
+        onChanged: (v) => onChanged(e.copyWith(date: v)),
+        onClear: () => onChanged(
+          CertificationEntry(name: e.name, issuer: e.issuer),
         ),
-        EntryTextInput(
-          key: const ValueKey('entry-cert-issuer'),
-          label: AppLocalizations.of(context).cvEntryCertIssuer,
-          value: e.issuer,
-          textDirection: english ? TextDirection.ltr : TextDirection.rtl,
-          onChanged: (v) => onChanged(e.copyWith(issuer: v)),
-        ),
-        MonthYearButton(
-          key: const ValueKey('entry-cert-date'),
-          label: AppLocalizations.of(context).cvEntryCertDate,
-          value: e.date,
-          english: english,
-          onChanged: (v) => onChanged(e.copyWith(date: v)),
-        ),
-      ],
-    );
+      ),
+    ],
+  );
+}

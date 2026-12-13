@@ -506,6 +506,8 @@ class MonthYearButton extends StatelessWidget {
     required this.onChanged,
     this.enabled = true,
     this.error,
+    this.allowFutureYears = false,
+    this.onClear,
   });
 
   final String label;
@@ -514,6 +516,8 @@ class MonthYearButton extends StatelessWidget {
   final ValueChanged<YearMonth> onChanged;
   final bool enabled;
   final String? error;
+  final bool allowFutureYears;
+  final VoidCallback? onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -547,6 +551,8 @@ class MonthYearButton extends StatelessWidget {
                         context,
                         initial: value,
                         english: english,
+                        allowFutureYears: allowFutureYears,
+                        onClear: onClear,
                       );
                       if (picked != null) onChanged(picked);
                     }
@@ -605,18 +611,27 @@ Future<YearMonth?> showMonthYearPicker(
   BuildContext context, {
   required YearMonth? initial,
   required bool english,
+  bool allowFutureYears = false,
+  VoidCallback? onClear,
 }) {
   final now = DateTime.now();
   var year = initial?.year ?? now.year;
   var month = initial?.month ?? now.month;
-  final years = [for (var y = now.year + 6; y >= 1960; y--) y];
+  final maxYear = allowFutureYears ? now.year + 6 : now.year;
+  final years = <int>[for (var y = maxYear; y >= 1960; y--) y];
+  if (!years.contains(year)) {
+    years
+      ..add(year)
+      ..sort((a, b) => b.compareTo(a));
+  }
   return showSiratiDialog<YearMonth>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setDialogState) {
         final c = context.sirati;
+        final l10n = AppLocalizations.of(context);
         return AlertDialog(
-          title: Text(AppLocalizations.of(context).cvMonthYearTitle),
+          title: Text(l10n.cvMonthYearTitle),
           content: SizedBox(
             width: 320,
             child: Column(
@@ -651,15 +666,24 @@ Future<YearMonth?> showMonthYearPicker(
             ),
           ),
           actions: [
+            if (onClear != null && initial != null)
+              TextButton(
+                key: const ValueKey('month-year-clear'),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  onClear();
+                },
+                child: Text(l10n.sharedClear),
+              ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(AppLocalizations.of(context).cancel),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               key: const ValueKey('month-year-done'),
               onPressed: () =>
                   Navigator.of(context).pop(YearMonth(year, month)),
-              child: Text(AppLocalizations.of(context).cvMonthYearDone),
+              child: Text(l10n.cvMonthYearDone),
             ),
           ],
         );

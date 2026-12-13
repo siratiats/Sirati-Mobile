@@ -40,7 +40,7 @@ class EducationStep extends StatelessWidget {
             addLabel: AppLocalizations.of(context).cvEducationAdd,
             cardBuilder: (context, entry, onChanged, problems) => educationCard(
                 context, entry, onChanged, problems,
-                english: english),
+                english: english, cvEnglish: language == 'en'),
           ),
         ),
         const SizedBox(height: 18),
@@ -60,7 +60,7 @@ class EducationStep extends StatelessWidget {
             addLabel: AppLocalizations.of(context).cvCertificationsAdd,
             cardBuilder: (context, entry, onChanged, problems) =>
                 certificationCard(context, entry, onChanged, problems,
-                    english: english),
+                    english: english, cvEnglish: language == 'en'),
           ),
         ),
       ],

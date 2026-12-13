@@ -63,15 +63,13 @@ class DashboardHomeHeader extends StatelessWidget {
             ),
             Flexible(
               flex: 0,
-              child: _SubscriptionPlanPill(
-                onTap: onPlanTap ?? () => unawaited(openPremium(context)),
+              child: _Pill(
+                name: name,
+                unreadCount: unreadCount,
+                onNotifications: onNotifications,
+                onAvatarTap: onAvatarTap,
+                onPlanTap: onPlanTap ?? () => unawaited(openPremium(context)),
               ),
-            ),
-            _Pill(
-              name: name,
-              unreadCount: unreadCount,
-              onNotifications: onNotifications,
-              onAvatarTap: onAvatarTap,
             ),
           ],
         ),
@@ -80,12 +78,11 @@ class DashboardHomeHeader extends StatelessWidget {
   }
 }
 
-/// Clickable Split Liquid Glass + Gold Verified Rosette status pill sitting
-/// right next to the profile & notifications pill. Free accounts see "مجاني"
-/// inside frosted glass paired with a gleaming gold rosette "اشترك" button;
-/// Premium accounts see a compact gold rosette "حساب مميّز" badge.
-class _SubscriptionPlanPill extends StatelessWidget {
-  const _SubscriptionPlanPill({required this.onTap});
+/// Inline subscription segment integrated inside the single floating Liquid
+/// Glass header capsule (Idea B — Apple Control Bar style), separated from
+/// the profile & notifications buttons by a 1px hairline divider.
+class _InlinePlanSegment extends StatelessWidget {
+  const _InlinePlanSegment({required this.onTap});
 
   final VoidCallback onTap;
 
@@ -93,10 +90,9 @@ class _SubscriptionPlanPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final english = AppLocale.isEnglish(context);
     final c = context.sirati;
-    final reduce = MotionSettings.reduce(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final compact = screenWidth < 360 || textScale >= 1.3;
+    final iconOnly = screenWidth < 340 && textScale >= 1.8;
 
     return SubscriptionBuilder(
       builder: (context, status) {
@@ -104,134 +100,91 @@ class _SubscriptionPlanPill extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final isPremium = status.isPremium;
-        final showFreePrefix = !isPremium && !compact;
-        final freeLabel = english ? 'Free' : 'مجاني';
-        final ctaLabel = isPremium
-            ? (english ? 'Premium' : 'حساب مميّز')
-            : (english ? 'Upgrade' : 'اشترك');
+        final label = isPremium
+            ? (english ? 'Pro' : 'بريميوم')
+            : (english ? 'Upgrade' : 'ترقية');
         final semanticLabel = isPremium
             ? (english
                 ? 'Premium plan — manage subscription'
-                : 'حساب مميّز — إدارة الاشتراك')
+                : 'باقة بريميوم — إدارة الاشتراك')
             : (english
                 ? 'Free plan — tap to upgrade to Premium'
-                : 'النسخة المجانية — اضغط للاشتراك في بريميوم');
+                : 'النسخة المجانية — اضغط للترقية إلى بريميوم');
+        final accentInk = c.onWarningContainer;
 
-        final rosetteIcon = AmbientMove(
-          kind: AmbientKind.twinkle,
-          delay: const Duration(seconds: 3),
-          rest: const Duration(seconds: 9),
-          child: Icon(
-            Icons.verified_rounded,
-            size: 17,
-            color: c.onAmberAccent,
-          ),
-        );
-
-        final goldBadge = AmbientShine(
-          radius: 999,
-          color: c.onBrandSurface,
-          strength: 0.24,
-          delay: const Duration(seconds: 3),
-          rest: const Duration(seconds: 7),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: c.amberAccent,
-              borderRadius: AppRadius.capsuleAll,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  rosetteIcon,
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      ctaLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: c.onAmberAccent,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        height: 1.15,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-
-        // Keep at least room for _Pill (104dp) + gutters + compact title.
-        final maxPillWidth = (screenWidth - 156).clamp(112.0, 220.0);
-
-        return Padding(
-          padding: const EdgeInsetsDirectional.only(end: 8),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxPillWidth),
-            child: Semantics(
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
               button: true,
               label: semanticLabel,
               excludeSemantics: true,
               onTap: onTap,
-              child: PressScale(
-                enabled: !reduce,
-                pressedScale: 0.96,
-                child: GlassSurface(
-                  variant: GlassVariant.floating,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: DashboardHomeHeader.planKey,
+                  onTap: onTap,
                   borderRadius: AppRadius.capsuleAll,
-                  elevated: true,
-                  showBorder: true,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      key: DashboardHomeHeader.planKey,
-                      onTap: onTap,
-                      customBorder: const StadiumBorder(),
-                      splashFactory: NoSplash.splashFactory,
-                      highlightColor: c.textPrimary.withValues(alpha: .08),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minHeight: AppTouchTarget.min,
-                        ),
-                        child: Padding(
-                          padding: showFreePrefix
-                              ? const EdgeInsetsDirectional.fromSTEB(
-                                  12, 4, 4, 4)
-                              : const EdgeInsets.all(4),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (showFreePrefix) ...[
-                                Flexible(
-                                  child: Text(
-                                    freeLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.2,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                              ],
-                              Flexible(child: goldBadge),
-                            ],
+                  splashFactory: NoSplash.splashFactory,
+                  highlightColor: accentInk.withValues(alpha: .10),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: AppTouchTarget.min,
+                      maxWidth: (screenWidth - 164).clamp(64.0, 140.0),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        12,
+                        0,
+                        10,
+                        0,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AmbientMove(
+                            kind: AmbientKind.twinkle,
+                            delay: const Duration(seconds: 3),
+                            rest: const Duration(seconds: 9),
+                            child: Icon(
+                              Icons.verified_rounded,
+                              size: 17,
+                              color: accentInk,
+                            ),
                           ),
-                        ),
+                          if (!iconOnly) ...[
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: accentInk,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
+            ExcludeSemantics(
+              child: Container(
+                width: 1,
+                height: 20,
+                margin: const EdgeInsetsDirectional.only(end: 2),
+                color: c.glassBarHairline,
+              ),
+            ),
+          ],
         );
       },
     );
@@ -281,19 +234,22 @@ class _CompactHeaderTitle extends StatelessWidget {
   }
 }
 
-/// The floating white capsule: profile, then notifications.
+/// The unified floating glass capsule: optional Upgrade/Pro segment, profile,
+/// and notifications.
 class _Pill extends StatelessWidget {
   const _Pill({
     required this.name,
     required this.unreadCount,
     required this.onNotifications,
     required this.onAvatarTap,
+    required this.onPlanTap,
   });
 
   final String name;
   final int unreadCount;
   final VoidCallback onNotifications;
   final VoidCallback onAvatarTap;
+  final VoidCallback onPlanTap;
 
   @override
   Widget build(BuildContext context) {
@@ -311,6 +267,7 @@ class _Pill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            _InlinePlanSegment(onTap: onPlanTap),
             Semantics(
               button: true,
               label: l10n.homeProfileOpen,

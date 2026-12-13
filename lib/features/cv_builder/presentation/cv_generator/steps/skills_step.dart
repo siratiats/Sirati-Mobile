@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_widgets.dart';
+import 'package:sirati/features/cv_builder/presentation/widgets/language_entries_field.dart';
 import 'package:sirati/features/cv_builder/presentation/widgets/skill_chips_selector.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/models/job_title.dart';
@@ -14,6 +15,7 @@ class SkillsStep extends StatelessWidget {
     super.key,
     required this.props,
     required this.jobTitles,
+    this.language = 'ar',
     this.skillChipsKey,
     this.summaryPreviewText,
     this.onAcceptSummaryPreview,
@@ -24,6 +26,7 @@ class SkillsStep extends StatelessWidget {
 
   final WizardStepProps props;
   final List<JobTitle> jobTitles;
+  final String language;
   final GlobalKey<SkillChipsSelectorState>? skillChipsKey;
   final String? summaryPreviewText;
   final VoidCallback? onAcceptSummaryPreview;
@@ -85,6 +88,17 @@ class SkillsStep extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 18),
+        WizardSection(children: [
+          FieldGroup(
+            label: l10n.cvPersonalLanguagesLabel,
+            child: LanguageEntriesField(
+              controller: f.languages,
+              cvEnglish: language == 'en',
+              fieldKey: const Key('personal-languages-field'),
+            ),
+          ),
+        ]),
         const SizedBox(height: 18),
         WizardSection(children: [
           FieldGroup(

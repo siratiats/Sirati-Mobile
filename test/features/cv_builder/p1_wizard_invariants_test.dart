@@ -6,6 +6,7 @@ import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/cv_form_controllers.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/steps/experience_step.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/steps/personal_step.dart';
+import 'package:sirati/features/cv_builder/presentation/cv_generator/steps/skills_step.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_widgets.dart';
 import 'package:sirati/features/cv_builder/presentation/widgets/achievement_builder_sheet.dart';
 import 'package:sirati/features/cv_builder/presentation/widgets/skill_chips_selector.dart';
@@ -177,6 +178,28 @@ void main() {
         ),
       ));
       expect(find.byKey(const Key('personal-location-field')), findsOneWidget);
+      expect(find.byKey(const Key('personal-languages-field')), findsNothing);
+
+      final formKey2 = GlobalKey<FormState>();
+      await tester.pumpWidget(_wrapApp(
+        SkillsStep(
+          props: WizardStepProps(
+            english: true,
+            formKey: formKey2,
+            submitted: false,
+            showErrorBanner: false,
+            onDismissErrorBanner: () {},
+            fields: ctrls,
+            enhancingField: null,
+            fieldResults: const {},
+            onEnhance: (_) {},
+            onDismissResult: (_) {},
+            onPrimaryAction: () {},
+          ),
+          jobTitles: const [],
+          language: 'en',
+        ),
+      ));
       expect(find.byKey(const Key('personal-languages-field')), findsOneWidget);
 
       // Test ExperienceStep in fresh-graduate mode + pending AI preview card in light & dark themes.

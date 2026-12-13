@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:sirati/features/cv_builder/domain/cv_form_data.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator/wizard_widgets.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
+import 'package:sirati/shared/models/city.dart';
+import 'package:sirati/shared/models/job_title.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/ai_cv_field.dart';
+import 'package:sirati/shared/widgets/city_picker_field.dart';
 import 'package:sirati/shared/widgets/form_fields.dart';
 import 'package:sirati/shared/widgets/loading/ai_field_loading_overlay.dart';
+import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/submit_button.dart';
 
 /// Step 1: contact details, target role, optional job description, and the
@@ -18,6 +22,11 @@ class PersonalStep extends StatelessWidget {
     required this.onLanguageChanged,
     required this.isEnhancingJobDescription,
     required this.onEnhanceJobDescription,
+    this.jobTitles = const [],
+    this.cities = City.bundledSaudiCities,
+    this.selectedCity,
+    this.onCityChanged,
+    this.onCityManualEntry,
   });
 
   final WizardStepProps props;
@@ -25,6 +34,11 @@ class PersonalStep extends StatelessWidget {
   final ValueChanged<String> onLanguageChanged;
   final bool isEnhancingJobDescription;
   final VoidCallback onEnhanceJobDescription;
+  final List<JobTitle> jobTitles;
+  final List<City> cities;
+  final City? selectedCity;
+  final ValueChanged<City?>? onCityChanged;
+  final ValueChanged<String>? onCityManualEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +52,13 @@ class PersonalStep extends StatelessWidget {
       title: l10n.cvPersonalStepTitle,
       icon: Icons.person_rounded,
       children: [
+        // CV output language first so users pick the CV language before filling fields.
+        WizardSection(children: [
+          FieldLabel(l10n.cvPersonalCvLanguage),
+          const SizedBox(height: 8),
+          _LanguagePicker(value: language, onChanged: onLanguageChanged),
+        ]),
+        const SizedBox(height: 16),
         // Contact details.
         WizardSection(children: [
           FieldGroup(
@@ -131,31 +152,41 @@ class PersonalStep extends StatelessWidget {
           const SizedBox(height: 14),
           FieldGroup(
             label: l10n.cvPersonalLocationLabel,
-            child: AppTextFormField(
-              key: const Key('personal-location-field'),
-              tickWhenValid: true,
-              controller: f.location,
-              maxLength: CvFormData.maxLocation,
-              textAlign: TextAlign.start,
-              textInputAction: TextInputAction.next,
-              onFieldSubmitted: next,
-              hintText: l10n.cvPersonalLocationHint,
-              prefixIcon: const Icon(Icons.location_on_outlined),
-            ),
-          ),
-          const SizedBox(height: 14),
-          FieldGroup(
-            label: l10n.cvPersonalLanguagesLabel,
-            child: AppTextFormField(
-              key: const Key('personal-languages-field'),
-              tickWhenValid: true,
-              controller: f.languages,
-              maxLength: CvFormData.maxLanguages,
-              textAlign: TextAlign.start,
-              textInputAction: TextInputAction.next,
-              onFieldSubmitted: next,
-              hintText: l10n.cvPersonalLanguagesHint,
-              prefixIcon: const Icon(Icons.translate_rounded),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CityPickerField(
+                  key: const Key('personal-location-field'),
+                  cities: cities,
+                  value: selectedCity,
+                  english: english,
+                  allowClear: true,
+                  hintText: l10n.sharedCitySelectHint,
+                  onChanged: (city) => onCityChanged?.call(city),
+                  onManualEntry: (text) => onCityManualEntry?.call(text),
+                ),
+                MotionExpandSlot(
+                  child: selectedCity?.isOther == true
+                      ? Padding(
+                          key: const ValueKey('personal-location-other'),
+                          padding: const EdgeInsets.only(top: 12),
+                          child: AppTextFormField(
+                            key: const Key('personal-location-other-field'),
+                            tickWhenValid: true,
+                            controller: f.location,
+                            maxLength: CvFormData.maxLocation,
+                            textAlign: TextAlign.start,
+                            textInputAction: TextInputAction.next,
+                            onFieldSubmitted: next,
+                            hintText: l10n.sharedCityOtherHint,
+                            prefixIcon: const Icon(Icons.edit_outlined),
+                          ),
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey('personal-location-other-empty'),
+                        ),
+                ),
+              ],
             ),
           ),
         ]),
@@ -164,23 +195,35 @@ class PersonalStep extends StatelessWidget {
         WizardSection(children: [
           FieldGroup(
             label: l10n.cvPersonalTargetJob,
-            child: AppTextFormField(
-              tickWhenValid: true,
-              controller: f.jobTitle,
-              maxLength: CvFormData.maxJobTitle,
-              textAlign: TextAlign.start,
-              textInputAction: TextInputAction.next,
-              onFieldSubmitted: next,
-              hintText: l10n.cvPersonalTargetJobHint,
-              prefixIcon: const Icon(Icons.work_outline_rounded),
-              validator: (value) {
-                final v = value?.trim() ?? '';
-                if (v.isEmpty) return l10n.cvPersonalTargetJobRequired;
-                if (v.length > CvFormData.maxJobTitle) {
-                  return l10n.cvPersonalTooLong(CvFormData.maxJobTitle);
-                }
-                return null;
-              },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppTextFormField(
+                  key: const Key('personal-job-title-field'),
+                  tickWhenValid: true,
+                  controller: f.jobTitle,
+                  maxLength: CvFormData.maxJobTitle,
+                  textAlign: TextAlign.start,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: next,
+                  hintText: l10n.cvPersonalTargetJobHint,
+                  prefixIcon: const Icon(Icons.work_outline_rounded),
+                  validator: (value) {
+                    final v = value?.trim() ?? '';
+                    if (v.isEmpty) return l10n.cvPersonalTargetJobRequired;
+                    if (v.length > CvFormData.maxJobTitle) {
+                      return l10n.cvPersonalTooLong(CvFormData.maxJobTitle);
+                    }
+                    return null;
+                  },
+                ),
+                if (jobTitles.isNotEmpty)
+                  _JobTitleSuggestions(
+                    controller: f.jobTitle,
+                    jobTitles: jobTitles,
+                    cvEnglish: language == 'en',
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 14),
@@ -198,13 +241,120 @@ class PersonalStep extends StatelessWidget {
             ),
           ),
         ]),
-        const SizedBox(height: 16),
-        WizardSection(children: [
-          FieldLabel(l10n.cvPersonalCvLanguage),
-          const SizedBox(height: 8),
-          _LanguagePicker(value: language, onChanged: onLanguageChanged),
-        ]),
       ],
+    );
+  }
+}
+
+class _JobTitleSuggestions extends StatelessWidget {
+  const _JobTitleSuggestions({
+    required this.controller,
+    required this.jobTitles,
+    required this.cvEnglish,
+  });
+
+  final TextEditingController controller;
+  final List<JobTitle> jobTitles;
+  final bool cvEnglish;
+
+  String _labelFor(JobTitle title) {
+    if (cvEnglish) {
+      return title.nameEn.trim().isNotEmpty
+          ? title.nameEn.trim()
+          : title.nameAr.trim();
+    }
+    return title.nameAr.trim().isNotEmpty
+        ? title.nameAr.trim()
+        : title.nameEn.trim();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final query = value.text.trim().toLowerCase();
+        final candidates = jobTitles.where((t) => !t.isOther);
+        if (query.isNotEmpty &&
+            candidates.any((t) => _labelFor(t).toLowerCase() == query)) {
+          return const SizedBox.shrink();
+        }
+        final matched = query.isEmpty
+            ? candidates
+            : candidates.where((t) => t.searchBlob().contains(query));
+        final labels = <String>[];
+        final seen = <String>{};
+        for (final title in matched) {
+          final label = _labelFor(title);
+          if (label.isEmpty) continue;
+          if (seen.add(label.toLowerCase())) {
+            labels.add(label);
+            if (labels.length >= 6) break;
+          }
+        }
+        if (labels.isEmpty) return const SizedBox.shrink();
+
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Wrap(
+            key: const ValueKey('job-title-suggestions'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final label in labels)
+                Semantics(
+                  button: true,
+                  label: label,
+                  child: Material(
+                    color: PageSurface.fillOf(context),
+                    borderRadius: AppRadius.capsuleAll,
+                    child: InkWell(
+                      borderRadius: AppRadius.capsuleAll,
+                      onTap: () {
+                        controller.text = label;
+                        controller.selection =
+                            TextSelection.collapsed(offset: label.length);
+                      },
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: AppTouchTarget.min,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.work_outline_rounded,
+                                size: 14,
+                                color: c.primaryInk,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -192,7 +192,8 @@ Future<void> _fillCreateFormAndAdvance(WidgetTester tester) async {
   await tester.enterText(personalFields.at(0), 'Sara Ali');
   await tester.enterText(personalFields.at(1), 'sara@example.com');
   await tester.enterText(personalFields.at(2), '+966501234567');
-  await tester.enterText(personalFields.at(6), 'Backend Developer');
+  await tester.enterText(
+      find.byKey(const Key('personal-job-title-field')), 'Backend Developer');
   await tester.pump();
 
   // Step 0 -> Step 1

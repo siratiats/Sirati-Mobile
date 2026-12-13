@@ -28,14 +28,17 @@ import 'package:sirati/features/cv_builder/presentation/generated_cv_screen.dart
 import 'package:sirati/features/cv_builder/presentation/widgets/achievement_builder_sheet.dart';
 import 'package:sirati/features/cv_builder/presentation/widgets/skill_chips_selector.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
+import 'package:sirati/shared/models/city.dart';
 import 'package:sirati/shared/models/cv_target_job.dart';
 import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/models/job_title.dart';
 import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
+import 'package:sirati/shared/services/cities_provider.dart';
 import 'package:sirati/shared/services/in_app_review_service.dart';
 import 'package:sirati/shared/services/mobile_content_service_provider.dart';
 import 'package:sirati/shared/services/notification_engagement_service.dart';
+import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/ai_cv_field.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
@@ -113,6 +116,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
   bool _isFreshGraduate = false;
   bool _isAppPaused = false;
   List<JobTitle> _jobTitles = const [];
+  City? _selectedCity;
 
   /// True after any user edit since the last save/generate/restore.
   bool _isDirty = false;
@@ -148,16 +152,23 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
       _fillSilently(data);
       _language = data.language;
       _isFreshGraduate = data.isFreshGraduate;
-    } else if (widget.targetJob case final job?) {
-      // Prefill only: a pre-filled form is not a user edit, so it must not
-      // mark the draft dirty on its own.
-      _suppressDirtyTracking = true;
-      _fields.jobTitle.text = job.title;
-      _fields.jobDescription.text = job.description;
-      final inferredEn = BidiText.looksLatin(job.title) ||
-          BidiText.looksLatin(job.description);
-      _language = inferredEn ? 'en' : 'ar';
-      _suppressDirtyTracking = false;
+      _selectedCity = _resolveCity(
+        City.bundledSaudiCities,
+        rawLocation: data.location,
+      );
+    } else {
+      if (widget.targetJob case final job?) {
+        // Prefill only: a pre-filled form is not a user edit, so it must not
+        // mark the draft dirty on its own.
+        _suppressDirtyTracking = true;
+        _fields.jobTitle.text = job.title;
+        _fields.jobDescription.text = job.description;
+        final inferredEn = BidiText.looksLatin(job.title) ||
+            BidiText.looksLatin(job.description);
+        _language = inferredEn ? 'en' : 'ar';
+        _suppressDirtyTracking = false;
+      }
+      _prefillRegisteredCity(City.bundledSaudiCities);
     }
 
     _lastTexts = [for (final c in _fields.all) c.text];
@@ -275,6 +286,78 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
   void _setLanguage(String code) {
     if (_language == code) return;
     setState(() => _language = code);
+    final city = _selectedCity;
+    if (city != null && !city.isOther) {
+      _fields.location.text = city.label(english: code == 'en');
+    }
+    _markDirty();
+  }
+
+  City _otherCity(List<City> cities) {
+    for (final c in cities) {
+      if (c.isOther) return c;
+    }
+    return City.bundledSaudiCities.last;
+  }
+
+  City? _resolveCity(
+    List<City> cities, {
+    String? cityCode,
+    String? rawLocation,
+    City? fallbackCity,
+  }) {
+    final matched = City.findByCodeOrText(
+      cities,
+      cityCode: cityCode,
+      location: rawLocation,
+    );
+    if (matched != null) return matched;
+    if (fallbackCity != null && fallbackCity.code.isNotEmpty) {
+      return fallbackCity;
+    }
+    final trimmed = rawLocation?.trim() ?? '';
+    if (trimmed.isNotEmpty) {
+      return _otherCity(cities);
+    }
+    return null;
+  }
+
+  void _prefillRegisteredCity(List<City> cities) {
+    final user = SessionCache.instance.user.value;
+    if (user == null) return;
+    final resolved = _resolveCity(
+      cities,
+      cityCode: user.cityCode,
+      rawLocation: user.location,
+      fallbackCity: user.city,
+    );
+    if (resolved == null) return;
+    _selectedCity = resolved;
+    final text = resolved.isOther
+        ? (user.location?.trim() ?? '')
+        : resolved.label(english: _language == 'en');
+    if (text.isNotEmpty) {
+      _setTextSilently(_fields.location, text);
+    }
+  }
+
+  void _onCityChanged(City? city) {
+    final wasOther = _selectedCity?.isOther == true;
+    setState(() {
+      _selectedCity = city;
+      if (city == null) {
+        _fields.location.clear();
+      } else if (!city.isOther) {
+        _fields.location.text = city.label(english: _language == 'en');
+      } else if (!wasOther) {
+        _fields.location.clear();
+      }
+    });
+    _markDirty();
+  }
+
+  void _onCityManualEntry(String query) {
+    _fields.location.text = query.trim();
     _markDirty();
   }
 
@@ -312,9 +395,11 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
       }
       _suppressDirtyTracking = false;
     }
+    final cities = ref.read(citiesProvider).value ?? City.bundledSaudiCities;
     setState(() {
       _language = restoredLanguage;
       _isFreshGraduate = draft.data.isFreshGraduate;
+      _selectedCity = _resolveCity(cities, rawLocation: draft.data.location);
       _stepDirection = 1;
       _step = draft.step;
       _isDirty = false;
@@ -527,9 +612,82 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
     }
   }
 
+  static final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+  /// Validates every step (0..3) against the form controllers so jumping
+  /// freely in edit mode can never submit an invalid skipped step.
+  int? _firstInvalidStep() {
+    final name = _fields.name.text.trim();
+    final email = _fields.email.text.trim();
+    final phone = _fields.phone.text.trim();
+    final jobTitle = _fields.jobTitle.text.trim();
+    if (name.isEmpty ||
+        name.length > CvFormData.maxName ||
+        email.isEmpty ||
+        email.length > 255 ||
+        !_emailPattern.hasMatch(email) ||
+        phone.isEmpty ||
+        phone.length > CvFormData.maxPhone ||
+        jobTitle.isEmpty ||
+        jobTitle.length > CvFormData.maxJobTitle) {
+      return 0;
+    }
+
+    if (_fields.skills.text.trim().isEmpty) {
+      return 1;
+    }
+
+    final expEntries = parseExperience(_fields.experience.text)
+        .where((e) => !e.isBlank)
+        .toList();
+    if (!_isFreshGraduate &&
+        (expEntries.isEmpty ||
+            _fields.experience.text.trim().length <
+                CvFormData.minExperienceChars)) {
+      return 2;
+    }
+    if (expEntries.any((e) => experienceProblems(e).isNotEmpty)) {
+      return 2;
+    }
+
+    final eduEntries = parseEducation(_fields.education.text)
+        .where((e) => !e.isBlank)
+        .toList();
+    if (eduEntries.isEmpty ||
+        eduEntries.any((e) => educationProblems(e).isNotEmpty)) {
+      return 3;
+    }
+    final certEntries = parseCertifications(_fields.certifications.text)
+        .where((e) => !e.isBlank)
+        .toList();
+    if (certEntries.any((e) => certificationProblems(e).isNotEmpty)) {
+      return 3;
+    }
+
+    return null;
+  }
+
   Future<void> _submit() async {
     if (!mounted) return;
     _skillChipsKey.currentState?.flushPending();
+    final invalidStep = _firstInvalidStep();
+    if (invalidStep != null) {
+      if (invalidStep == _step) {
+        _validateCurrentStep();
+      } else {
+        setState(() {
+          _stepDirection = invalidStep < _step ? -1 : 1;
+          _step = invalidStep;
+          _stepSubmitted[invalidStep] = true;
+          _stepShowBanner[invalidStep] = true;
+        });
+        unawaited(HapticFeedback.selectionClick());
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) validateAndReveal(_stepFormKeys[invalidStep]);
+        });
+      }
+      return;
+    }
     final currentData = _fields.read(
       language: _language,
       isFreshGraduate: _isFreshGraduate,
@@ -808,14 +966,16 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
         'phone',
         'linkedin',
         'location',
-        'languages_input',
         'target_job_title',
         'job_description_input',
         'language',
       }.contains(key)) {
         return 0;
       }
-      if (const {'skills_input', 'summary_input'}.contains(key)) return 1;
+      if (const {'skills_input', 'languages_input', 'summary_input'}
+          .contains(key)) {
+        return 1;
+      }
       if (const {'experience_input', 'is_fresh_graduate'}.contains(key)) {
         return 2;
       }
@@ -1058,6 +1218,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
 
   Widget _buildStep(bool english, String? enhancingField) {
     final props = _propsFor(_step, english, enhancingField);
+    final cities = ref.watch(citiesProvider).value ?? City.bundledSaudiCities;
     return switch (_step) {
       0 => PersonalStep(
           props: props,
@@ -1065,10 +1226,16 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
           onLanguageChanged: _setLanguage,
           isEnhancingJobDescription: ref.watch(jobDescriptionEnhancerProvider),
           onEnhanceJobDescription: () => unawaited(_enhanceJobDescription()),
+          jobTitles: _jobTitles,
+          cities: cities,
+          selectedCity: _selectedCity,
+          onCityChanged: _onCityChanged,
+          onCityManualEntry: _onCityManualEntry,
         ),
       1 => SkillsStep(
           props: props,
           jobTitles: _jobTitles,
+          language: _language,
           skillChipsKey: _skillChipsKey,
           summaryPreviewText: _pendingAiPreviews['summary'],
           onAcceptSummaryPreview: () => _acceptAiPreview('summary'),
@@ -1137,6 +1304,7 @@ class _CvGeneratorScreenState extends ConsumerState<CvGeneratorScreen>
                 child: WizardHeader(
                   step: _step,
                   english: english,
+                  isEditing: _isEditMode,
                   onStepTap: _goToStep,
                   // Read above the Scaffold, which hides the inset from its body.
                   keyboardOpen: keyboardOpen,

@@ -36,12 +36,14 @@ class WizardHeader extends StatelessWidget {
     required this.step,
     required this.english,
     required this.onStepTap,
+    this.isEditing = false,
     this.keyboardOpen,
   });
 
   final int step;
   final bool english;
   final ValueChanged<int> onStepTap;
+  final bool isEditing;
 
   /// Whether the keyboard is up. Inside a [Scaffold] body the keyboard inset
   /// is already taken out of [MediaQuery], so the screen passes it in; when
@@ -87,6 +89,7 @@ class WizardHeader extends StatelessWidget {
               child: _StepDots(
                 steps: steps,
                 step: step,
+                isEditing: isEditing,
                 onStepTap: onStepTap,
               ),
             ),
@@ -188,11 +191,13 @@ class _StepDots extends StatelessWidget {
   const _StepDots({
     required this.steps,
     required this.step,
+    required this.isEditing,
     required this.onStepTap,
   });
 
   final List<String> steps;
   final int step;
+  final bool isEditing;
   final ValueChanged<int> onStepTap;
 
   @override
@@ -212,7 +217,12 @@ class _StepDots extends StatelessWidget {
                     Expanded(
                       child: _Connector(visible: i > 0, done: i <= step),
                     ),
-                    _StepDot(index: i, step: step, onTap: onStepTap),
+                    _StepDot(
+                      index: i,
+                      step: step,
+                      isEditing: isEditing,
+                      onTap: onStepTap,
+                    ),
                     Expanded(
                       child: _Connector(
                         visible: i < steps.length - 1,
@@ -286,11 +296,13 @@ class _StepDot extends StatelessWidget {
   const _StepDot({
     required this.index,
     required this.step,
+    required this.isEditing,
     required this.onTap,
   });
 
   final int index;
   final int step;
+  final bool isEditing;
   final ValueChanged<int> onTap;
 
   @override
@@ -298,7 +310,7 @@ class _StepDot extends StatelessWidget {
     final c = context.sirati;
     final done = index < step;
     final active = index == step;
-    final canJump = index <= step;
+    final canJump = isEditing || index <= step;
 
     return PressScale(
       enabled: canJump,
