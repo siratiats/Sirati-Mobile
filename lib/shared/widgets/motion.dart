@@ -103,11 +103,12 @@ abstract final class MotionSprings {
     damping: 34.0,
   );
 
-  /// Floating liquid glass navigation pill settling between tabs.
+  /// Floating liquid glass navigation pill settling between tabs with a
+  /// silky, fluid Apple iOS 26 spring feel.
   static const navPill = SpringDescription(
     mass: 1.0,
-    stiffness: 420.0,
-    damping: 32.0,
+    stiffness: 360.0,
+    damping: 30.0,
   );
 }
 

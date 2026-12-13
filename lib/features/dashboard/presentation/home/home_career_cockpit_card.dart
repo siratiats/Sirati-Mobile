@@ -68,7 +68,10 @@ class HomeCareerCockpitCard extends ConsumerWidget {
         latestScore != null ? c.primaryMid : onSurface.withValues(alpha: .36);
 
     final cvTitle = cv?.targetJobTitle.trim() ?? '';
-    final heading = cvTitle.isNotEmpty ? cvTitle : l.homeHeroFirstCvTitle;
+    final hasAnyCv = cv != null || (cvCount != null && cvCount > 0);
+    final heading = cvTitle.isNotEmpty
+        ? cvTitle
+        : (hasAnyCv ? l.homeHeroLatestCv : l.homeHeroFirstCvTitle);
     final subtitle = _buildSubtitle(
       english: english,
       l: l,

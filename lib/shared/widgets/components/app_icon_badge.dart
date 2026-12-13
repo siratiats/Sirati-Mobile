@@ -3,7 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 
 /// Semantic color tones for [AppIconBadge], modeled after iOS system badges.
-enum AppIconBadgeTone { teal, blue, purple, orange, green, amber, red, neutral }
+enum AppIconBadgeTone {
+  teal,
+  blue,
+  purple,
+  orange,
+  green,
+  amber,
+  red,
+  slate,
+  neutral,
+}
 
 /// Vibrant iOS-style semantic squircle icon badge with high-contrast glyph.
 class AppIconBadge extends StatelessWidget {
@@ -86,6 +96,13 @@ class AppIconBadge extends StatelessWidget {
       case AppIconBadgeTone.red:
         return (
           const Color(0xFFD12F29), // ignore: hardcoded_color -- iOS red badge fill (>= 4.5:1 with white)
+          c.onPrimary,
+        );
+      case AppIconBadgeTone.slate:
+        return (
+          c.surface.computeLuminance() > 0.5
+              ? const Color(0xFF374147) // ignore: hardcoded_color -- unified dark grey badge fill (>= 9.5:1 with white)
+              : const Color(0xFF32383D), // ignore: hardcoded_color -- dark-mode elevated slate badge fill (>= 10:1 with white)
           c.onPrimary,
         );
       case AppIconBadgeTone.neutral:

@@ -108,7 +108,7 @@ class DashboardJobsSection extends ConsumerWidget {
                       height: 1,
                       thickness: 0,
                       color: c.separator,
-                      indent: 68,
+                      indent: 66,
                     ),
                   // A job that is new since the last visit glints once.
                   FreshGlint(
@@ -189,10 +189,7 @@ class HomeJobRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _CompanyInitialAvatar(
-              seed: company.isNotEmpty ? company : item.title,
-              index: index,
-            ),
+            const _JobRowBadge(),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -265,50 +262,18 @@ class HomeJobRow extends StatelessWidget {
   }
 }
 
-class _CompanyInitialAvatar extends StatelessWidget {
-  const _CompanyInitialAvatar({required this.seed, required this.index});
-
-  final String seed;
-  final int index;
-
-  static const _tones = [
-    AppIconBadgeTone.teal,
-    AppIconBadgeTone.blue,
-    AppIconBadgeTone.orange,
-    AppIconBadgeTone.purple,
-    AppIconBadgeTone.green,
-    AppIconBadgeTone.amber,
-  ];
+class _JobRowBadge extends StatelessWidget {
+  const _JobRowBadge();
 
   @override
   Widget build(BuildContext context) {
-    final c = context.sirati;
-    final trimmed = seed.trim();
-    final hash = trimmed.codeUnits.fold<int>(
-      0,
-      (h, unit) => (h * 31 + unit) & 0x7FFFFFFF,
-    );
-    final tone = _tones[(index * 2 + hash) % _tones.length];
-    final initial =
-        trimmed.isEmpty ? '' : trimmed.characters.first.toUpperCase();
-
-    return ExcludeSemantics(
+    return const ExcludeSemantics(
       child: AppIconBadge(
         icon: Icons.work_outline_rounded,
-        tone: tone,
-        size: 42,
+        tone: AppIconBadgeTone.slate,
+        size: 40,
+        iconSize: 20,
         radius: 11,
-        glyph: initial.isEmpty
-            ? null
-            : Text(
-                initial,
-                style: TextStyle(
-                  color: c.onPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  height: 1.1,
-                ),
-              ),
       ),
     );
   }

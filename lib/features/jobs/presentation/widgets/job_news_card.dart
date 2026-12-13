@@ -49,10 +49,13 @@ class JobNewsCard extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final c = context.sirati;
     final company = (item.company ?? '').trim();
+    final location = (item.location ?? '').trim();
+    final published =
+        jobPublishedText(item, AppLocalizations.of(context), english: english);
     final where = [
-      if ((item.location ?? '').trim().isNotEmpty) item.location!.trim(),
-      jobPublishedText(item, AppLocalizations.of(context), english: english),
-    ].where((s) => s.isNotEmpty).join(' · ');
+      if (location.isNotEmpty) '\u2068$location\u2069',
+      if (published.isNotEmpty) '\u2068$published\u2069',
+    ].join(' · ');
     final destination = ApplyDestination.of(item);
     // The card wears the page's card fill, so its chips take the page colour.
     final chipFill = PageSurface.pageColor(c, PageSurface.of(context));
@@ -82,23 +85,6 @@ class JobNewsCard extends StatelessWidget {
     ];
     final meta = TextStyle(fontSize: 12.5, height: 1.4, color: c.textSecondary);
 
-    final seed = company.isNotEmpty ? company : item.title;
-    final trimmed = seed.trim();
-    const tones = [
-      AppIconBadgeTone.teal,
-      AppIconBadgeTone.blue,
-      AppIconBadgeTone.purple,
-      AppIconBadgeTone.orange,
-      AppIconBadgeTone.green,
-    ];
-    final hash = trimmed.codeUnits.fold<int>(
-      0,
-      (h, unit) => (h * 31 + unit) & 0x7FFFFFFF,
-    );
-    final tone = tones[(item.id + hash) % tones.length];
-    final initial =
-        trimmed.isEmpty ? '' : trimmed.characters.first.toUpperCase();
-
     return JobPressableCard(
       onTap: onTap,
       child: Padding(
@@ -106,22 +92,13 @@ class JobNewsCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ExcludeSemantics(
+            const ExcludeSemantics(
               child: AppIconBadge(
-                icon: Icons.work_rounded,
-                tone: tone,
+                icon: Icons.work_outline_rounded,
+                tone: AppIconBadgeTone.slate,
                 size: 40,
+                iconSize: 20,
                 radius: 11,
-                glyph: initial.isEmpty
-                    ? null
-                    : Text(
-                        initial,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: c.onPrimary,
-                        ),
-                      ),
               ),
             ),
             const SizedBox(width: 12),

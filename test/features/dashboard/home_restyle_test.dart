@@ -272,12 +272,12 @@ void main() {
           expect(createRect.height, atsRect.height);
           expect(createRect.width, closeTo(atsRect.width, 1.0));
 
-          // 5. Job Match Diff Proof card carries the amber squircle badge.
+          // 5. Job Match Diff Proof card carries the unified slate squircle badge.
           final matchBadge = tester.widget<AppIconBadge>(find.descendant(
             of: find.byKey(HomeJobMatchDiffCard.cardKey),
             matching: find.byType(AppIconBadge),
           ));
-          expect(matchBadge.tone, AppIconBadgeTone.amber);
+          expect(matchBadge.tone, AppIconBadgeTone.slate);
 
           // 6. Grouped jobs card sits above Latest CV, with Divider(indent: 68)
           // and apply-method chips.
@@ -302,7 +302,7 @@ void main() {
               ))
               .toList();
           expect(dividers.length, 2);
-          expect(dividers.every((d) => d.indent == 68), isTrue);
+          expect(dividers.every((d) => d.indent == 66), isTrue);
 
           final l = AppLocalizations.of(
             tester.element(find.byType(DashboardHomeTab)),

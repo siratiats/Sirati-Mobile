@@ -124,7 +124,7 @@ class LiquidGlassLens extends StatelessWidget {
                 rimColors: rimColors,
                 catchlightColor: c.glassSpecularTop.withValues(
                   alpha: (c.glassSpecularTop.a *
-                          ((pressed ? 0.85 : 0.65) + catchlightBoost))
+                          ((pressed ? 0.96 : 0.80) + catchlightBoost))
                       .clamp(0.0, 1.0),
                 ),
                 catchlightWidth: strokeWidth,
@@ -135,8 +135,10 @@ class LiquidGlassLens extends StatelessWidget {
     );
 
     final liftScale = pressed && !reduce ? 1.04 : 1.0;
+    final velocitySquashY =
+        reduce ? 1.0 : (1.0 - (stretchX - 1.0) * 0.30).clamp(0.94, 1.0);
     final effectiveX = reduce ? 1.0 : stretchX * liftScale;
-    final effectiveY = reduce ? 1.0 : liftScale;
+    final effectiveY = reduce ? 1.0 : velocitySquashY * liftScale;
     if (effectiveX != 1.0 || effectiveY != 1.0) {
       content = Transform.scale(
         scaleX: effectiveX,

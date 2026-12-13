@@ -91,7 +91,8 @@ class DashboardNavigationBar extends StatefulWidget {
   /// Spring physics driving the active liquid selection pill.
   static const SpringDescription pillSpring = MotionSprings.navPill;
 
-  /// Maximum additional horizontal stretch (`scaleX <= 1.08`) during flight.
+  /// Maximum additional horizontal stretch (`scaleX <= 1.08`) during flight
+  /// so the liquid glass lens glides fluidly inside the 4dp capsule inset.
   static const double maxPillStretch = 0.08;
 
   /// Key of the glass capsule, for tests.
@@ -458,10 +459,11 @@ class _DashboardNavigationBarState extends State<DashboardNavigationBar>
                                 final left = (visualIndex * tabWidth)
                                     .clamp(0.0, maxLeft);
                                 final double stretch;
-                                if (reduce) {
+                                if (reduce || _dragging) {
+                                  // During drag, LiquidGlassLens(pressed: true)
+                                  // owns the single optical lift scale so two
+                                  // transforms never compound and clip.
                                   stretch = 1.0;
-                                } else if (_dragging) {
-                                  stretch = 1.04;
                                 } else if (_pillController.isAnimating) {
                                   stretch = 1.0 +
                                       (_pillController.velocity.abs() * 0.006)

@@ -114,6 +114,7 @@ class _HomePressableCardState extends State<HomePressableCard> {
       enabled: enabled,
       label: widget.semanticsLabel,
       excludeSemantics: widget.semanticsLabel != null,
+      onTap: widget.semanticsLabel != null ? widget.onTap : null,
       child: card,
     );
   }

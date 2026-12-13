@@ -37,7 +37,11 @@ class HomeLargeTitle extends StatelessWidget {
               key: titleKey,
               text: AppLocale.timedGreeting(name, context),
               dayPart: AppLocale.dayPart(DateTime.now()),
-              style: AppTypography.of(context, AppTypography.largeTitle),
+              style: AppTypography.of(
+                context,
+                AppTypography.titleLg,
+                color: c.textPrimary,
+              ).copyWith(fontSize: 20, height: 1.3),
             ),
           ),
           if (subtitle.trim().isNotEmpty) ...[

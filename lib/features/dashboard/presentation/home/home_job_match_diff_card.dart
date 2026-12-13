@@ -58,7 +58,7 @@ class HomeJobMatchDiffCard extends StatelessWidget {
               children: [
                 const AppIconBadge(
                   icon: Icons.track_changes_rounded,
-                  tone: AppIconBadgeTone.amber,
+                  tone: AppIconBadgeTone.slate,
                   size: 40,
                   iconSize: 20,
                   radius: 11,

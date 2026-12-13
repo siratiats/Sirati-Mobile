@@ -26,6 +26,7 @@ import 'package:sirati/features/settings/presentation/settings_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/navigation/dashboard_scroll_end.dart';
 import 'package:sirati/shared/navigation/dashboard_tab.dart';
+import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
@@ -101,7 +102,9 @@ class DashboardHomeTab extends ConsumerWidget {
                   horizontalPadding: horizontalPadding,
                   onRefresh: () async {
                     await refreshDashboard(ref, english: english);
+                    if (!context.mounted) return;
                     await refreshMyCvs(ref, english: english);
+                    if (!context.mounted) return;
                     ref.invalidate(latestDashboardCvProvider(english));
                     ref.invalidate(generatedCvsHistoryProvider);
                     ref.invalidate(analysesHistoryProvider);
@@ -225,9 +228,13 @@ class _DashboardListState extends State<_DashboardList>
                       ),
                     );
                     // Reading notifications changes the unread badge.
-                    await widget.onRefresh();
+                    if (context.mounted) await widget.onRefresh();
                   },
                   onAvatarTap: () => _push(context, const SettingsScreen()),
+                  onPlanTap: () async {
+                    await openPremium(context);
+                    if (context.mounted) await widget.onRefresh();
+                  },
                 ),
               ),
             ),
