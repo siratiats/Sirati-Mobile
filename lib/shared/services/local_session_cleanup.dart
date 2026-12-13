@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:sirati/core/network/analytics_service.dart';
 import 'package:sirati/core/storage/user_scoped_storage.dart';
+import 'package:sirati/features/cv_builder/application/pdf_export_controller.dart';
 import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/services/notification_service.dart';
 import 'package:sirati/shared/services/session_cache.dart';
@@ -49,7 +50,11 @@ class LocalSessionCleanup {
           (step: 'session', run: clearSession ?? SessionCache.instance.clear),
           (
             step: 'caches',
-            run: clearCaches ?? MobileContentService.clearAllCaches,
+            run: clearCaches ??
+                () {
+                  MobileContentService.clearAllCaches();
+                  PdfExportController.clearCache();
+                },
           ),
           (step: 'storage', run: wipeStorage ?? wipeUserScopedStorage),
           (

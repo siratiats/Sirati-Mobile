@@ -24,6 +24,7 @@ class FloatingTemplateDock extends StatelessWidget {
     required this.templates,
     required this.selectedSlug,
     required this.onSelect,
+    this.enabled = true,
   });
 
   static const dockKey = ValueKey('cv-template-dock');
@@ -34,6 +35,7 @@ class FloatingTemplateDock extends StatelessWidget {
   final List<CvTemplate> templates;
   final String selectedSlug;
   final ValueChanged<CvTemplate> onSelect;
+  final bool enabled;
 
   /// Resolves the localized display label for [template] in the current UI
   /// language, falling back gracefully to [CvTemplate.name] and [CvTemplate.slug].
@@ -52,7 +54,7 @@ class FloatingTemplateDock extends StatelessWidget {
   /// Semantic icon for each of Sirati's 6 ATS templates (with a clean
   /// fallback for any additional server-defined template slug).
   static IconData iconForSlug(String slug) => switch (slug.toLowerCase()) {
-        'classic' => Icons.article_outlined,
+        'classic' || 'ats-classic-professional' => Icons.article_outlined,
         'modern' => Icons.auto_awesome_mosaic_outlined,
         'executive' => Icons.workspace_premium_outlined,
         'technical' => Icons.terminal_rounded,
@@ -98,9 +100,10 @@ class FloatingTemplateDock extends StatelessWidget {
                     ),
                     icon: iconForSlug(templates[i].slug),
                     selected: templates[i].slug == selectedSlug,
+                    enabled: enabled,
                     reduce: reduce,
                     onTap: () {
-                      if (templates[i].slug == selectedSlug) return;
+                      if (!enabled || templates[i].slug == selectedSlug) return;
                       if (!reduce) {
                         unawaited(HapticFeedback.selectionClick());
                       }
@@ -123,6 +126,7 @@ class _TemplateDockPill extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.selected,
+    required this.enabled,
     required this.reduce,
     required this.onTap,
   });
@@ -131,6 +135,7 @@ class _TemplateDockPill extends StatelessWidget {
   final String label;
   final IconData icon;
   final bool selected;
+  final bool enabled;
   final bool reduce;
   final VoidCallback onTap;
 
@@ -178,15 +183,16 @@ class _TemplateDockPill extends StatelessWidget {
     return PressScale(
       child: Semantics(
         button: true,
+        enabled: enabled,
         selected: selected,
         label: label,
         excludeSemantics: true,
-        onTap: () => _handleTap(context),
+        onTap: enabled ? () => _handleTap(context) : null,
         child: InkWell(
           key: FloatingTemplateDock.itemKey(template.slug),
           borderRadius: BorderRadius.circular(999),
           splashFactory: reduce ? NoSplash.splashFactory : null,
-          onTap: () => _handleTap(context),
+          onTap: enabled ? () => _handleTap(context) : null,
           child: AnimatedContainer(
             duration: reduce ? Duration.zero : MotionDurations.medium,
             curve: MotionCurves.expoOut,

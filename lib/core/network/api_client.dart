@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -63,14 +64,15 @@ class ApiClient {
           ..headers.addAll(authorized.headers);
         final streamed =
             await _httpClient.send(request).timeout(receiveTimeout);
-        final bytes = <int>[];
+        final builder = BytesBuilder(copy: false);
         await for (final chunk in streamed.stream.timeout(receiveTimeout)) {
-          bytes.addAll(chunk);
+          builder.add(chunk);
           if (streamed.statusCode >= 200 && streamed.statusCode < 300) {
-            onReceiveProgress?.call(bytes.length, streamed.contentLength ?? -1);
+            onReceiveProgress?.call(
+                builder.length, streamed.contentLength ?? -1);
           }
         }
-        return http.Response.bytes(bytes, streamed.statusCode,
+        return http.Response.bytes(builder.takeBytes(), streamed.statusCode,
             headers: streamed.headers,
             reasonPhrase: streamed.reasonPhrase,
             request: streamed.request);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/core/utils/ai_error_message.dart';
 import 'package:sirati/core/utils/app_locale.dart';
@@ -19,7 +20,9 @@ import 'package:sirati/shared/models/cv_template.dart';
 import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
+import 'package:sirati/shared/services/cv_api_service.dart';
 import 'package:sirati/shared/services/cv_api_service_provider.dart';
+import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/app_card.dart';
@@ -85,18 +88,34 @@ class GeneratedCvScreen extends ConsumerStatefulWidget {
   ConsumerState<GeneratedCvScreen> createState() => _GeneratedCvScreenState();
 }
 
+enum _ActiveExport { download, share }
+
+class _TemplateCacheEntry {
+  const _TemplateCacheEntry(this.templates, this.fetchedAt);
+
+  final List<CvTemplate> templates;
+  final DateTime fetchedAt;
+}
+
 class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
+  static final _templateCache = Expando<Map<String, _TemplateCacheEntry>>();
+  static const _templateCacheTtl = Duration(minutes: 5);
+
   /// The CV on screen; replaced when the user edits it.
   late GeneratedCv _cv = widget.generatedCv;
   late List<CvBlock> _blocks = parseCvMarkdown(_cv.generatedMarkdown);
+  final GlobalKey _shareButtonKey = GlobalKey();
   List<CvTemplate> _templates = const [];
   CvTemplate? _selectedTemplate;
   String? _templatesLoadedLanguage;
   int _templateLoadVersion = 0;
-  bool _isDownloading = false;
-  bool _isSharing = false;
+  _ActiveExport? _activeExport;
   bool _previewExpanded = false;
   int _exportSparkCount = 0;
+
+  bool get _isExporting => _activeExport != null;
+  bool get _isDownloading => _activeExport == _ActiveExport.download;
+  bool get _isSharing => _activeExport == _ActiveExport.share;
 
   @override
   void initState() {
@@ -115,8 +134,10 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
   }
 
   void _show(GeneratedCv cv) {
-    final reloadTemplates = cv.language != _cv.language ||
-        cv.templatePdfUrl != _cv.templatePdfUrl;
+    final hadTemplateUrl = _cv.templatePdfUrl?.isNotEmpty ?? false;
+    final hasTemplateUrl = cv.templatePdfUrl?.isNotEmpty ?? false;
+    final reloadTemplates =
+        cv.language != _cv.language || hasTemplateUrl != hadTemplateUrl;
     _cv = cv;
     _blocks = parseCvMarkdown(cv.generatedMarkdown);
     if (reloadTemplates) {
@@ -124,19 +145,38 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
       _templates = const [];
       _selectedTemplate = null;
       _templatesLoadedLanguage = null;
-      if (_cv.templatePdfUrl?.isNotEmpty ?? false) {
+      if (hasTemplateUrl) {
         unawaited(_loadTemplates());
       }
     }
+  }
+
+  Future<List<CvTemplate>> _fetchTemplates(
+    CvApiService api, {
+    required String language,
+  }) async {
+    final key = AppLocale.contentLanguageOf(language);
+    final cache = _templateCache[api] ??= <String, _TemplateCacheEntry>{};
+    final now = DateTime.now();
+    final cached = cache[key];
+    if (cached != null && now.difference(cached.fetchedAt) < _templateCacheTtl) {
+      return cached.templates;
+    }
+    final templates = await api.listCvTemplates(language: language);
+    if (templates.isNotEmpty) {
+      cache[key] = _TemplateCacheEntry(templates, now);
+    }
+    return templates;
   }
 
   Future<void> _loadTemplates() async {
     final version = ++_templateLoadVersion;
     final language = _cv.language;
     try {
-      final templates = await ref
-          .read(cvApiServiceProvider)
-          .listCvTemplates(language: language);
+      final templates = await _fetchTemplates(
+        ref.read(cvApiServiceProvider),
+        language: language,
+      );
       if (!mounted || version != _templateLoadVersion) return;
       setState(() {
         _templates = templates;
@@ -154,7 +194,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
   }
 
   void _selectTemplate(CvTemplate template) {
-    if (_selectedTemplate?.slug == template.slug) return;
+    if (_isExporting || _selectedTemplate?.slug == template.slug) return;
     setState(() => _selectedTemplate = template);
   }
 
@@ -199,12 +239,12 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
   }
 
   Future<void> _downloadPdf() async {
-    if (_isDownloading) return;
+    if (_isExporting) return;
     if (!_readyOrExplain()) return;
-    if (!await _downloadAllowed() || !mounted) return;
-    final api = ref.read(cvApiServiceProvider);
-    setState(() => _isDownloading = true);
+    setState(() => _activeExport = _ActiveExport.download);
     try {
+      if (!await _downloadAllowed() || !mounted) return;
+      final api = ref.read(cvApiServiceProvider);
       String? slug;
       if (_cv.templatePdfUrl?.isNotEmpty ?? false) {
         if (_selectedTemplate != null) {
@@ -246,6 +286,20 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
           AppLocalizations.of(context).cvPdfLinkOpenFailed,
         );
       }
+    } on CvNotReadyForExportException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        AppSnackBar.warning(
+          context,
+          e.export.message(english: AppLocale.isEnglish(context)) ??
+              AppLocalizations.of(context).cvNotReadyToSend,
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        AppSnackBar.fromException(context, e);
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -255,7 +309,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isDownloading = false);
+      if (mounted) setState(() => _activeExport = null);
     }
   }
 
@@ -263,19 +317,25 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
   /// the default design". The designs are the CV language's.
   Future<({CvTemplate? template})?> _chooseTemplate() async {
     try {
-      final templates = await ref
-          .read(cvApiServiceProvider)
-          .listCvTemplates(language: _cv.language);
+      final templates = await _fetchTemplates(
+        ref.read(cvApiServiceProvider),
+        language: _cv.language,
+      );
       if (!mounted) return null;
       if (templates.isEmpty) return (template: null);
       final picked = await showGlassBottomSheet<CvTemplate>(
         context: context,
         builder: (_) => CvTemplatePicker(
           templates: templates,
-          english: AppLocale.isEnglishCode(_cv.language),
+          english: AppLocale.isEnglish(context),
         ),
       );
       return picked == null ? null : (template: picked);
+    } on ApiException catch (error) {
+      if (mounted) {
+        AppSnackBar.fromException(context, error);
+      }
+      return null;
     } catch (_) {
       if (mounted) {
         AppSnackBar.warning(
@@ -287,46 +347,107 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
     }
   }
 
-  /// Shares the CV's PDF (default design, CV language).
+  Rect _sharePositionOrigin(BuildContext context) {
+    final renderObject = _shareButtonKey.currentContext?.findRenderObject();
+    if (renderObject is RenderBox &&
+        renderObject.hasSize &&
+        renderObject.size.width > 0 &&
+        renderObject.size.height > 0) {
+      return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+    }
+    final size = MediaQuery.maybeSizeOf(context) ?? const Size(390, 844);
+    return Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
+  }
+
+  String _shareErrorMessage(ApiException? error, AppLocalizations l) {
+    if (error == null) return l.cvShareFailed;
+    return switch (error.type) {
+      ApiErrorType.network => l.sharedErrorNetworkSubtitle,
+      ApiErrorType.timeout => l.sharedErrorTimeoutSubtitle,
+      ApiErrorType.validation => error.displayMessage.trim().isNotEmpty
+          ? error.displayMessage
+          : l.cvNotReadyToSend,
+      ApiErrorType.rateLimited => l.sharedErrorTitleRateLimited,
+      ApiErrorType.auth => l.sharedErrorTitleAuth,
+      _ => l.cvShareFailed,
+    };
+  }
+
+  /// Shares the CV's PDF (active or default design, CV language).
   Future<void> _share() async {
-    if (_isSharing) return;
+    if (_isExporting) return;
     if (!_readyOrExplain()) return;
-    if (!await _downloadAllowed() || !mounted) return;
-    final l = AppLocalizations.of(context);
-    final box = context.findRenderObject() as RenderBox?;
-    final origin =
-        box == null ? null : box.localToGlobal(Offset.zero) & box.size;
-    final controller = PdfExportController(
-      apiClient: ref.read(cvApiServiceProvider).apiClient,
-      cv: _cv,
-      template: _selectedTemplate,
-      share: ref.read(pdfShareProvider),
-    );
-    setState(() => _isSharing = true);
+    setState(() => _activeExport = _ActiveExport.share);
+    var shouldPromptPremium = false;
+    PdfExportController? controller;
     try {
-      final shared = await controller.sharePdf(sharePositionOrigin: origin);
+      if (!await _downloadAllowed() || !mounted) return;
+      final l = AppLocalizations.of(context);
+      final origin = _sharePositionOrigin(context);
+      final api = ref.read(cvApiServiceProvider);
+      final slug = _selectedTemplate?.slug ?? 'default';
+      final contentVersion = Object.hashAll([
+        _cv.generatedMarkdown,
+        _cv.fullName,
+        _cv.targetJobTitle,
+        _cv.email,
+        _cv.phone,
+        _cv.linkedin,
+        _cv.location,
+        _cv.summaryInput,
+        _cv.skillsInput,
+        _cv.experienceInput,
+        _cv.educationInput,
+        _cv.certificationsInput,
+        _cv.document?.toString(),
+        SessionCache.instance.user.value?.avatarUrl,
+      ]);
+      final cacheKey =
+          '${identityHashCode(api)}:${_cv.id}:$contentVersion:$slug:${_cv.language}';
+      controller = PdfExportController(
+        apiClient: api.apiClient,
+        cv: _cv,
+        template: _selectedTemplate,
+        share: ref.read(pdfShareProvider),
+      );
+      final shared = await controller.sharePdf(
+        sharePositionOrigin: origin,
+        isStillActive: () => mounted,
+        cacheKey: cacheKey,
+      );
       if (!mounted) return;
       if (shared) {
         setState(() => _exportSparkCount++);
         return;
       }
       if (controller.state.status == ExportStatus.premiumLocked) {
-        // The server refused although the app thought it was allowed:
-        // offer Premium and share once the same account has it.
-        unawaited(PremiumPromptSheet.show(context, PremiumFeature.download)
-            .then((premium) {
-          if (premium && mounted) unawaited(_share());
-        }));
+        shouldPromptPremium = true;
         return;
       }
-      AppSnackBar.warning(context, l.cvShareFailed);
+      AppSnackBar.warning(
+        context,
+        _shareErrorMessage(controller.state.apiError, l),
+      );
     } catch (_) {
       if (mounted) {
-        AppSnackBar.warning(context, l.cvShareFailed);
+        AppSnackBar.warning(
+          context,
+          AppLocalizations.of(context).cvShareFailed,
+        );
       }
     } finally {
-      controller.dispose();
-      if (mounted) setState(() => _isSharing = false);
+      controller?.dispose();
+      if (mounted) setState(() => _activeExport = null);
+    }
+    if (shouldPromptPremium && mounted) {
+      // The server refused although the app thought it was allowed:
+      // offer Premium and share once the same account has it.
+      unawaited(
+        PremiumPromptSheet.show(context, PremiumFeature.download)
+            .then((premium) {
+          if (premium && mounted) unawaited(_share());
+        }),
+      );
     }
   }
 
@@ -416,7 +537,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
                   disabledForegroundColor: c.textSecondary,
                 ),
                 onPressed:
-                    _isDownloading ? null : () => unawaited(_downloadPdf()),
+                    _isExporting ? null : () => unawaited(_downloadPdf()),
                 icon: _isDownloading
                     ? SizedBox.square(
                         dimension: 16,
@@ -434,23 +555,26 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
             ),
             const SizedBox(height: AppSpacing.sm),
             PressScale(
-              child: OutlinedButton.icon(
-                key: GeneratedCvScreen.shareKey,
-                // The theme's grey filled capsule; no outline.
-                style: OutlinedButton.styleFrom(
-                  disabledForegroundColor: c.textSecondary,
+              child: KeyedSubtree(
+                key: _shareButtonKey,
+                child: OutlinedButton.icon(
+                  key: GeneratedCvScreen.shareKey,
+                  // The theme's grey filled capsule; no outline.
+                  style: OutlinedButton.styleFrom(
+                    disabledForegroundColor: c.textSecondary,
+                  ),
+                  onPressed: _isExporting ? null : () => unawaited(_share()),
+                  icon: _isSharing
+                      ? SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: c.textSecondary,
+                          ),
+                        )
+                      : const Icon(Icons.share_outlined, size: 20),
+                  label: _withPremiumChip(Text(l.cvHubShare)),
                 ),
-                onPressed: _isSharing ? null : () => unawaited(_share()),
-                icon: _isSharing
-                    ? SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: c.textSecondary,
-                        ),
-                      )
-                    : const Icon(Icons.share_outlined, size: 20),
-                label: _withPremiumChip(Text(l.cvHubShare)),
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
@@ -494,53 +618,57 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
           ],
         );
 
-    return Scaffold(
-      appBar: GlassAppBar(
-        title: Text(ready ? l.cvHubTitle : l.cvHubAppBar),
-        actions: [
-          const LanguageToggle(),
-          const SizedBox(width: AppSpacing.xs),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
-            child: PressScale(
-              child: GlassSurface(
-                borderRadius: AppRadius.capsuleAll,
-                variant: GlassVariant.floating,
-                elevated: false,
-                showBorder: true,
-                child: IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  tooltip: AppLocalizations.of(context).cvGeneratorEditTitle,
-                  onPressed: () => unawaited(_edit()),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Stack(
-          children: [
-            listView,
-            if (showTemplateDock)
-              Positioned(
-                left: AppSpacing.sm,
-                right: AppSpacing.sm,
-                bottom: AppSpacing.sm,
-                child: Center(
-                  child: FloatingTemplateDock(
-                    templates: _templates,
-                    selectedSlug: _selectedTemplate!.slug,
-                    onSelect: _selectTemplate,
+    return PopScope(
+      canPop: !_isExporting,
+      child: Scaffold(
+        appBar: GlassAppBar(
+          title: Text(ready ? l.cvHubTitle : l.cvHubAppBar),
+          actions: [
+            const LanguageToggle(),
+            const SizedBox(width: AppSpacing.xs),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+              child: PressScale(
+                child: GlassSurface(
+                  borderRadius: AppRadius.capsuleAll,
+                  variant: GlassVariant.floating,
+                  elevated: false,
+                  showBorder: true,
+                  child: IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: AppLocalizations.of(context).cvGeneratorEditTitle,
+                    onPressed: () => unawaited(_edit()),
                   ),
                 ),
               ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: GeometricSparkBurst(trigger: _exportSparkCount),
-              ),
             ),
           ],
+        ),
+        body: SafeArea(
+          child: Stack(
+            children: [
+              listView,
+              if (showTemplateDock)
+                Positioned(
+                  left: AppSpacing.sm,
+                  right: AppSpacing.sm,
+                  bottom: AppSpacing.sm,
+                  child: Center(
+                    child: FloatingTemplateDock(
+                      templates: _templates,
+                      selectedSlug: _selectedTemplate!.slug,
+                      enabled: !_isExporting,
+                      onSelect: _selectTemplate,
+                    ),
+                  ),
+                ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: GeometricSparkBurst(trigger: _exportSparkCount),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -553,7 +681,9 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
     final reduce = MotionSettings.reduce(context);
     final activeTemplate = _selectedTemplate;
     final slug = activeTemplate?.slug.toLowerCase();
-    final centeredHeader = slug == 'classic' || slug == 'executive';
+    final centeredHeader = slug == 'classic' ||
+        slug == 'ats-classic-professional' ||
+        slug == 'executive';
     final showTopAccentBar =
         slug == 'modern' || slug == 'technical' || slug == 'creative';
     final contact = [_cv.email, _cv.phone]

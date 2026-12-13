@@ -50,6 +50,7 @@ class MyCvsScreen extends ConsumerStatefulWidget {
 
 class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
   final _scrollVelocity = ScrollVelocityTracker();
+  bool _isDownloading = false;
 
   bool get _english => AppLocale.isEnglish(context);
 
@@ -122,64 +123,87 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
   }
 
   Future<void> _download(CvListItem item) async {
-    final english = _english;
-    // Locked for a free account: offer Premium, then carry on if bought.
-    // Live Premium overrides a stale cached canDownload=false, while a cold
-    // cache (SessionCache.user == null) still respects item.canDownload.
-    final status = currentSubscription();
-    if (!status.isPremium && (status.downloadLocked || !item.canDownload)) {
-      final premium =
-          await PremiumPromptSheet.show(context, PremiumFeature.download);
-      if (!premium || !mounted) return;
-      MobileContentService.invalidateCvRelated();
-      ref.invalidate(myCvsProvider);
-    }
-    // The PDF link opens in a browser; a CV the server refuses would land
-    // on an error page there, so explain the gap here instead.
-    final export = item.export;
-    if (export != null && !export.ready) {
-      AppSnackBar.warning(
-        context,
-        export.message(english: english) ??
-            AppLocalizations.of(context).cvNotReadyToSend,
-      );
-      return;
-    }
-    final api = ref.read(cvApiServiceProvider);
-    final String? slug;
-    // Designs are offered in the CV's language; when it can't be learned
-    // the server's default design is used.
-    final language =
-        item.offersTemplateChoice ? await _cvLanguage(api, item) : null;
-    if (!mounted) return;
-    if (language != null) {
-      final choice = await _chooseTemplate(language);
-      if (choice case _Cancelled()) return;
-      slug = (choice as _Chosen).template?.slug;
-    } else {
-      slug = null;
-    }
-    if (!mounted) return;
+    if (_isDownloading) return;
+    _isDownloading = true;
+    try {
+      final english = _english;
+      // Locked for a free account: offer Premium, then carry on if bought.
+      // Live Premium overrides a stale cached canDownload=false, while a cold
+      // cache (SessionCache.user == null) still respects item.canDownload.
+      final status = currentSubscription();
+      if (!status.isPremium && (status.downloadLocked || !item.canDownload)) {
+        final premium =
+            await PremiumPromptSheet.show(context, PremiumFeature.download);
+        if (!premium || !mounted) return;
+        MobileContentService.invalidateCvRelated();
+        ref.invalidate(myCvsProvider);
+      }
+      // The PDF link opens in a browser; a CV the server refuses would land
+      // on an error page there, so explain the gap here instead.
+      final export = item.export;
+      if (export != null && !export.ready) {
+        AppSnackBar.warning(
+          context,
+          export.message(english: english) ??
+              AppLocalizations.of(context).cvNotReadyToSend,
+        );
+        return;
+      }
+      final api = ref.read(cvApiServiceProvider);
+      final String? slug;
+      // Designs are offered in the CV's language; when it can't be learned
+      // the server's default design is used.
+      final language =
+          item.offersTemplateChoice ? await _cvLanguage(api, item) : null;
+      if (!mounted) return;
+      if (language != null) {
+        final choice = await _chooseTemplate(language);
+        if (choice case _Cancelled()) return;
+        slug = (choice as _Chosen).template?.slug;
+      } else {
+        slug = null;
+      }
+      if (!mounted) return;
 
-    AppSnackBar.info(
-      context,
-      AppLocalizations.of(context).cvOpeningPdf,
-    );
-    final url = await resolveCvDownloadUrl(api, item, templateSlug: slug);
-    if (!mounted) return;
-    if (url.isEmpty) {
-      AppSnackBar.error(
+      AppSnackBar.info(
         context,
-        AppLocalizations.of(context).cvPdfLinkNotFound,
+        AppLocalizations.of(context).cvOpeningPdf,
       );
-      return;
-    }
-    final launched = await launchSafeExternalUrl(url);
-    if (mounted && !launched) {
-      AppSnackBar.error(
-        context,
-        AppLocalizations.of(context).cvPdfOpenFailed,
-      );
+      final String url;
+      try {
+        url = await resolveCvDownloadUrl(api, item, templateSlug: slug);
+      } on CvNotReadyForExportException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        AppSnackBar.warning(
+          context,
+          e.export.message(english: english) ??
+              AppLocalizations.of(context).cvNotReadyToSend,
+        );
+        return;
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        _reportError(error, AppLocalizations.of(context).cvPdfOpenFailed);
+        return;
+      }
+      if (!mounted) return;
+      if (url.isEmpty) {
+        AppSnackBar.error(
+          context,
+          AppLocalizations.of(context).cvPdfLinkNotFound,
+        );
+        return;
+      }
+      final launched = await launchSafeExternalUrl(url);
+      if (mounted && !launched) {
+        AppSnackBar.error(
+          context,
+          AppLocalizations.of(context).cvPdfOpenFailed,
+        );
+      }
+    } finally {
+      _isDownloading = false;
     }
   }
 
@@ -197,7 +221,7 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
 
   Future<_TemplateChoice> _chooseTemplate(String language) async {
     final l10n = AppLocalizations.of(context);
-    final english = AppLocale.isEnglishCode(language);
+    final uiEnglish = AppLocale.isEnglish(context);
     try {
       final templates = await ref
           .read(cvApiServiceProvider)
@@ -208,9 +232,15 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
       final picked = await showGlassBottomSheet<CvTemplate>(
         context: context,
         builder: (_) =>
-            CvTemplatePicker(templates: templates, english: english),
+            CvTemplatePicker(templates: templates, english: uiEnglish),
       );
       return picked == null ? const _Cancelled() : _Chosen(picked);
+    } on ApiException catch (error) {
+      _reportError(
+        error,
+        l10n.cvTemplatesLoadFailed,
+      );
+      return const _Cancelled();
     } catch (error) {
       _reportError(
         error,

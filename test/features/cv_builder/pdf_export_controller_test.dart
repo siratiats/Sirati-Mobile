@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:sirati/core/network/api_client.dart';
+import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/features/cv_builder/application/pdf_export_controller.dart';
 import 'package:sirati/shared/models/cv_template.dart';
 import 'package:sirati/shared/models/generated_cv.dart';
@@ -67,8 +69,19 @@ List<int> _pdf(Random r) => [
       for (var i = 0; i < r.nextInt(400); i++) r.nextInt(256),
     ];
 
+Uint8List _sizedPdf(int totalBytes, int fillByte) {
+  final data = Uint8List(totalBytes);
+  final header = ascii.encode('%PDF-1.7\n');
+  data.setRange(0, header.length, header);
+  data.fillRange(header.length, totalBytes, fillByte);
+  return data;
+}
+
 void main() {
   final random = Random(19);
+
+  setUp(PdfExportController.clearCache);
+  tearDown(PdfExportController.clearCache);
 
   group('the shared file is the PDF the server sent', () {
     test('any PDF body is shared byte for byte as application/pdf', () async {
@@ -146,10 +159,288 @@ void main() {
           expect(controller.state.status,
               status == 402 ? ExportStatus.premiumLocked : ExportStatus.error,
               reason: '$status $body');
+          expect(controller.state.apiError?.statusCode, status,
+              reason: 'apiError.statusCode should match HTTP $status');
           expect(shared.calls, isEmpty);
           controller.dispose();
         }
       }
+    });
+  });
+
+  group('typed apiError propagation', () {
+    test('propagates network, 401, 422, 429, and 500 ApiException details',
+        () async {
+      final cases = <(int, ApiErrorType)>[
+        (401, ApiErrorType.auth),
+        (422, ApiErrorType.validation),
+        (429, ApiErrorType.rateLimited),
+        (500, ApiErrorType.server),
+      ];
+
+      for (final (status, expectedType) in cases) {
+        final controller = PdfExportController(
+          apiClient: _serving(status, utf8.encode('{"message":"err-$status"}')),
+          cv: _cv(),
+        );
+        expect(await controller.exportPdf(), isFalse);
+        expect(controller.state.status, ExportStatus.error);
+        expect(controller.state.apiError, isNotNull);
+        expect(controller.state.apiError!.statusCode, status);
+        expect(controller.state.apiError!.type, expectedType);
+        controller.dispose();
+      }
+
+      // Network failure
+      final offlineClient = ApiClient(
+        httpClient: MockClient((_) async {
+          throw http.ClientException('offline');
+        }),
+      );
+      final offlineController =
+          PdfExportController(apiClient: offlineClient, cv: _cv());
+      expect(await offlineController.exportPdf(), isFalse);
+      expect(offlineController.state.status, ExportStatus.error);
+      expect(offlineController.state.apiError?.type, ApiErrorType.network);
+      offlineController.dispose();
+    });
+
+    test('clears previous apiError on subsequent successful export', () async {
+      var attempt = 0;
+      final body = _pdf(random);
+      final client = ApiClient(
+        httpClient: MockClient((_) async {
+          attempt++;
+          if (attempt == 1) {
+            return http.Response('{"message":"rate limited"}', 429);
+          }
+          return http.Response.bytes(body, 200);
+        }),
+      );
+      final controller = PdfExportController(apiClient: client, cv: _cv());
+      expect(await controller.exportPdf(), isFalse);
+      expect(controller.state.apiError?.type, ApiErrorType.rateLimited);
+
+      expect(await controller.exportPdf(), isTrue);
+      expect(controller.state.status, ExportStatus.ready);
+      expect(controller.state.apiError, isNull);
+      controller.dispose();
+    });
+  });
+
+  group('lifecycle safety, deduplication, and isStillActive guard', () {
+    test('dispose mid-download never throws on progress or completion',
+        () async {
+      final chunks = StreamController<List<int>>();
+      final requested = Completer<void>();
+      final client =
+          ApiClient(httpClient: MockClient.streaming((request, _) async {
+        requested.complete();
+        return http.StreamedResponse(chunks.stream, 200, contentLength: 20);
+      }));
+      final shared = _Shared();
+      final controller = PdfExportController(
+        apiClient: client,
+        cv: _cv(),
+        share: shared.call,
+      );
+
+      final future = controller.sharePdf();
+      await requested.future;
+
+      controller.dispose();
+
+      // Emit progress and completion after dispose — must not throw.
+      chunks.add(ascii.encode('%PDF-1.7\n'));
+      await Future<void>.delayed(Duration.zero);
+      chunks.add(List.filled(11, 7));
+      await chunks.close();
+
+      expect(await future, isFalse);
+      expect(shared.calls, isEmpty);
+
+      // Calling after dispose is a safe no-op.
+      expect(await controller.exportPdf(), isFalse);
+      expect(await controller.sharePdf(), isFalse);
+    });
+
+    test('isStillActive returning false after download aborts without sharing',
+        () async {
+      final chunks = StreamController<List<int>>();
+      final requested = Completer<void>();
+      final client =
+          ApiClient(httpClient: MockClient.streaming((request, _) async {
+        requested.complete();
+        return http.StreamedResponse(chunks.stream, 200, contentLength: 16);
+      }));
+      final shared = _Shared();
+      final controller = PdfExportController(
+        apiClient: client,
+        cv: _cv(),
+        share: shared.call,
+      );
+
+      var active = true;
+      final future = controller.sharePdf(
+        isStillActive: () => active,
+        cacheKey: 'abort-test-key',
+      );
+      await requested.future;
+
+      // Simulate user navigating away while download is in progress
+      active = false;
+
+      chunks.add(ascii.encode('%PDF-1.7\n1234567'));
+      await chunks.close();
+
+      expect(await future, isFalse);
+      expect(shared.calls, isEmpty);
+      controller.dispose();
+    });
+
+    test('deduplicates concurrent exportPdf and sharePdf calls', () async {
+      final chunks = StreamController<List<int>>();
+      final requested = Completer<void>();
+      var requestCount = 0;
+      final client =
+          ApiClient(httpClient: MockClient.streaming((request, _) async {
+        requestCount++;
+        if (!requested.isCompleted) requested.complete();
+        return http.StreamedResponse(chunks.stream, 200, contentLength: 10);
+      }));
+      final shared = _Shared();
+      final controller = PdfExportController(
+        apiClient: client,
+        cv: _cv(),
+        share: shared.call,
+      );
+
+      final f1 = controller.sharePdf();
+      final f2 = controller.sharePdf();
+      final f3 = controller.exportPdf();
+      await requested.future;
+
+      chunks.add(ascii.encode('%PDF-1.7\n0'));
+      await chunks.close();
+
+      expect(await f1, isTrue);
+      expect(await f2, isTrue);
+      expect(await f3, isTrue);
+      expect(requestCount, 1);
+      expect(shared.calls.length, 1);
+      controller.dispose();
+    });
+  });
+
+  group('static bounded LRU cache', () {
+    test('reuses cached PDF bytes across controllers without network call',
+        () async {
+      final body = _pdf(random);
+      final requests = <Uri>[];
+      final shared = _Shared();
+      const key = '101:v1:default:ar';
+
+      final c1 = PdfExportController(
+        apiClient: _serving(200, body, requests: requests),
+        cv: _cv(),
+        share: shared.call,
+      );
+      expect(await c1.sharePdf(cacheKey: key), isTrue);
+      expect(requests.length, 1);
+      c1.dispose();
+
+      // New controller for the same CV + template hits cache immediately
+      final c2 = PdfExportController(
+        apiClient: _serving(200, body, requests: requests),
+        cv: _cv(),
+        share: shared.call,
+      );
+      expect(await c2.sharePdf(cacheKey: key), isTrue);
+      expect(requests.length, 1, reason: 'second share should be a cache hit');
+      expect(shared.calls.length, 2);
+      expect(await shared.calls[1].single.readAsBytes(), body);
+      c2.dispose();
+    });
+
+    test('evicts least-recently-used entries to stay within 20MB cap',
+        () async {
+      const eightMb = 8 * 1024 * 1024;
+      final pdfA = _sizedPdf(eightMb, 0x41);
+      final pdfB = _sizedPdf(eightMb, 0x42);
+      final pdfC = _sizedPdf(eightMb, 0x43);
+
+      var hitsA = 0;
+      var hitsB = 0;
+      var hitsC = 0;
+
+      ApiClient clientFor(Uint8List bytes, void Function() onHit) => ApiClient(
+            httpClient: MockClient((_) async {
+              onHit();
+              return http.Response.bytes(bytes, 200);
+            }),
+          );
+
+      // Insert A (8MB) and B (8MB) -> total 16MB <= 20MB
+      final cA1 = PdfExportController(
+        apiClient: clientFor(pdfA, () => hitsA++),
+        cv: _cv(),
+      );
+      expect(await cA1.exportPdf(cacheKey: 'kA'), isTrue);
+      cA1.dispose();
+
+      final cB1 = PdfExportController(
+        apiClient: clientFor(pdfB, () => hitsB++),
+        cv: _cv(),
+      );
+      expect(await cB1.exportPdf(cacheKey: 'kB'), isTrue);
+      cB1.dispose();
+
+      expect(PdfExportController.cachedBytesTotal, 2 * eightMb);
+      expect(PdfExportController.cachedEntryCount, 2);
+
+      // Touch A so A becomes MRU and B becomes LRU
+      final cA2 = PdfExportController(
+        apiClient: clientFor(pdfA, () => hitsA++),
+        cv: _cv(),
+      );
+      expect(await cA2.exportPdf(cacheKey: 'kA'), isTrue);
+      expect(hitsA, 1, reason: 'kA should be served from cache');
+      cA2.dispose();
+
+      // Insert C (8MB) -> 16MB + 8MB = 24MB > 20MB -> must evict LRU (kB), keep kA and kC
+      final cC1 = PdfExportController(
+        apiClient: clientFor(pdfC, () => hitsC++),
+        cv: _cv(),
+      );
+      expect(await cC1.exportPdf(cacheKey: 'kC'), isTrue);
+      cC1.dispose();
+
+      expect(PdfExportController.cachedBytesTotal,
+          lessThanOrEqualTo(PdfExportController.maxCacheBytes));
+      expect(PdfExportController.cachedBytesTotal, 2 * eightMb);
+      expect(PdfExportController.cachedEntryCount, 2);
+
+      // kA must still be cached (no network call)
+      final cA3 = PdfExportController(
+        apiClient: clientFor(pdfA, () => hitsA++),
+        cv: _cv(),
+      );
+      expect(await cA3.exportPdf(cacheKey: 'kA'), isTrue);
+      expect(hitsA, 1, reason: 'kA should have survived LRU eviction');
+      cA3.dispose();
+
+      // kB was evicted (must trigger network call)
+      final cB2 = PdfExportController(
+        apiClient: clientFor(pdfB, () => hitsB++),
+        cv: _cv(),
+      );
+      expect(await cB2.exportPdf(cacheKey: 'kB'), isTrue);
+      expect(hitsB, 2, reason: 'kB should have been evicted as LRU');
+      cB2.dispose();
+
+      PdfExportController.clearCache();
+      expect(PdfExportController.cachedBytesTotal, 0);
+      expect(PdfExportController.cachedEntryCount, 0);
     });
   });
 
@@ -201,6 +492,7 @@ void main() {
     expect(controller.state.status, ExportStatus.downloading);
     await tester.pump(const Duration(seconds: 2));
     expect(controller.state.status, ExportStatus.error);
+    expect(controller.state.apiError?.type, ApiErrorType.timeout);
     expect(await download, isFalse);
     await json;
     controller.dispose();

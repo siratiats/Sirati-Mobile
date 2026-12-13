@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/features/cv_builder/domain/cv_list.dart';
+import 'package:sirati/shared/models/cv_export_state.dart';
 import 'package:sirati/shared/services/cv_api_service.dart';
 import 'package:sirati/shared/services/cv_api_service_provider.dart';
 import 'package:sirati/shared/services/mobile_content_service.dart';
@@ -82,10 +84,23 @@ Future<void> refreshMyCvs(WidgetRef ref, {required bool english}) async {
   } catch (_) {}
 }
 
+/// Thrown by [resolveCvPdfUrl] when the fresh server record reports that the
+/// CV is not ready for export, so callers explain the gap in-app instead of
+/// opening an error page in an external browser.
+class CvNotReadyForExportException implements Exception {
+  const CvNotReadyForExportException(this.export);
+
+  final CvExportState export;
+}
+
 /// The PDF link to open for a saved CV in [templateSlug].
 ///
-/// Prefers a fresh link from the CV record [id] (links can expire); falls
-/// back to [storedUrl]. Empty when neither is available. Never throws.
+/// Prefers a fresh link from the CV record [id] (links can expire) and
+/// respects a fresh `export.ready == false` verdict by throwing
+/// [CvNotReadyForExportException]. Rethrows blocking [ApiException]s
+/// (offline, timeout, 401/403 auth, 402 subscription, 429 rate-limit) instead
+/// of launching a dead external URL; falls back to [storedUrl] only for
+/// malformed/unknown failures or empty fresh URLs.
 Future<String> resolveCvPdfUrl(
   CvApiService api, {
   required int? id,
@@ -95,10 +110,18 @@ Future<String> resolveCvPdfUrl(
   if (id != null && id > 0) {
     try {
       final cv = await api.getGeneratedCv(id);
+      final export = cv.export;
+      if (export != null && !export.ready) {
+        throw CvNotReadyForExportException(export);
+      }
       final url = api.pdfUrlForTemplate(cv, templateSlug);
       if (url.isNotEmpty) return url;
+    } on CvNotReadyForExportException {
+      rethrow;
+    } on ApiException {
+      rethrow;
     } catch (_) {
-      // Offline, expired session, or a malformed link: try the stored one.
+      // Malformed link or non-API error: try the stored one.
     }
   }
   return withTemplateParam(storedUrl, templateSlug);

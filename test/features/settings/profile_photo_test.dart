@@ -17,6 +17,7 @@ import 'package:sirati/shared/services/auth_api_service_provider.dart';
 import 'package:sirati/shared/services/job_titles_provider.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/profile_photo.dart';
 
 class _Auth extends AuthApiService {
   final uploads = <List<int>>[];
@@ -246,5 +247,19 @@ void main() {
     }
     expect(pick, 2);
     expect(auth.uploads, isEmpty);
+  });
+
+  testWidgets('fallback shows user icon instead of initial letter for any name',
+      (tester) async {
+    for (final name in ['أبوبكر', 'Sara', 'محمد العتيبي', '']) {
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: ProfilePhoto(url: null, name: name, size: 40),
+        ),
+      ));
+      expect(find.byIcon(Icons.person_rounded), findsOneWidget);
+      expect(find.byType(Text), findsNothing);
+    }
   });
 }

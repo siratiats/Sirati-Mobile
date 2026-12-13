@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -65,12 +66,14 @@ class PdfExportState {
   final double progress;
   final Uint8List? pdfBytes;
   final String filename;
+  final ApiException? apiError;
 
   const PdfExportState({
     required this.status,
     required this.progress,
     required this.pdfBytes,
     required this.filename,
+    this.apiError,
   });
 
   PdfExportState copyWith({
@@ -78,24 +81,82 @@ class PdfExportState {
     double? progress,
     Uint8List? pdfBytes,
     bool clearBytes = false,
+    ApiException? apiError,
+    bool clearError = false,
   }) {
     return PdfExportState(
       status: status ?? this.status,
       progress: progress ?? this.progress,
       pdfBytes: clearBytes ? null : (pdfBytes ?? this.pdfBytes),
       filename: filename,
+      apiError: clearError ? null : (apiError ?? this.apiError),
     );
   }
 }
 
 /// Downloads a generated CV's PDF in the CV's own language and shares it.
-/// Only bytes with a PDF header are ever kept or shared.
+/// Only bytes with a PDF header are ever kept, cached, or shared.
 class PdfExportController extends ChangeNotifier {
+  static const int maxCacheBytes = 20 * 1024 * 1024;
+  static final LinkedHashMap<String, Uint8List> _pdfCache =
+      LinkedHashMap<String, Uint8List>();
+  static int _cachedBytesTotal = 0;
+  static int _cacheGeneration = 0;
+
+  /// Clears all cached PDF bytes (e.g. on logout or account deletion) and
+  /// invalidates any in-flight export so late responses cannot repopulate PII.
+  static void clearCache() {
+    _cacheGeneration++;
+    _pdfCache.clear();
+    _cachedBytesTotal = 0;
+  }
+
+  @visibleForTesting
+  static int get cachedBytesTotal => _cachedBytesTotal;
+
+  @visibleForTesting
+  static int get cachedEntryCount => _pdfCache.length;
+
+  static Uint8List? _cacheGet(String key) {
+    final bytes = _pdfCache.remove(key);
+    if (bytes == null) return null;
+    if (!isPdfBytes(bytes)) {
+      _cachedBytesTotal -= bytes.length;
+      return null;
+    }
+    _pdfCache[key] = bytes;
+    return bytes;
+  }
+
+  static void _cachePut(String key, Uint8List bytes) {
+    if (!isPdfBytes(bytes) || bytes.length > maxCacheBytes) return;
+
+    final existing = _pdfCache.remove(key);
+    if (existing != null) {
+      _cachedBytesTotal -= existing.length;
+    }
+
+    while (_pdfCache.isNotEmpty &&
+        _cachedBytesTotal + bytes.length > maxCacheBytes) {
+      final oldestKey = _pdfCache.keys.first;
+      final removed = _pdfCache.remove(oldestKey);
+      if (removed != null) {
+        _cachedBytesTotal -= removed.length;
+      }
+    }
+
+    _pdfCache[key] = bytes;
+    _cachedBytesTotal += bytes.length;
+  }
+
   final ApiClient _apiClient;
   final GeneratedCv _cv;
   final CvTemplate? _template;
   final ShareFiles _share;
   late PdfExportState _state;
+  bool _disposed = false;
+  Future<bool>? _inFlightExport;
+  Future<bool>? _inFlightShare;
 
   /// A null [template] lets the server use its default design.
   PdfExportController({
@@ -121,7 +182,14 @@ class PdfExportController extends ChangeNotifier {
 
   PdfExportState get state => _state;
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   void _set(PdfExportState state) {
+    if (_disposed) return;
     _state = state;
     notifyListeners();
   }
@@ -134,11 +202,60 @@ class PdfExportController extends ChangeNotifier {
         },
       ).toString();
 
-  Future<bool> exportPdf() async {
+  Future<bool> exportPdf({
+    bool Function()? isStillActive,
+    String? cacheKey,
+  }) {
+    if (_disposed) return Future.value(false);
+    final existing = _inFlightExport;
+    if (existing != null) return existing;
+
+    if (isStillActive != null && !isStillActive()) {
+      return Future.value(false);
+    }
+
+    if (cacheKey != null) {
+      final cached = _cacheGet(cacheKey);
+      if (cached != null) {
+        _set(_state.copyWith(
+          status: ExportStatus.ready,
+          progress: 1.0,
+          pdfBytes: cached,
+          clearError: true,
+        ));
+        return Future.value(true);
+      }
+    }
+
+    late final Future<bool> future;
+    future = _runExport(
+      isStillActive: isStillActive,
+      cacheKey: cacheKey,
+    ).whenComplete(() {
+      if (identical(_inFlightExport, future)) {
+        _inFlightExport = null;
+      }
+    });
+    _inFlightExport = future;
+    return future;
+  }
+
+  Future<bool> _runExport({
+    bool Function()? isStillActive,
+    String? cacheKey,
+  }) async {
+    final gen = _cacheGeneration;
+    var requestDone = false;
+    bool isCancelledOrStale() =>
+        _disposed ||
+        gen != _cacheGeneration ||
+        (isStillActive != null && !isStillActive());
+
     _set(_state.copyWith(
       status: ExportStatus.downloading,
       progress: 0.0,
       clearBytes: true,
+      clearError: true,
     ));
 
     try {
@@ -146,40 +263,126 @@ class PdfExportController extends ChangeNotifier {
         _downloadPath,
         receiveTimeout: const Duration(seconds: 90),
         onReceiveProgress: (received, total) {
-          if (total > 0) {
+          if (total > 0 && !requestDone && !isCancelledOrStale()) {
             _set(_state.copyWith(
               progress: (received / total).clamp(0.0, 1.0),
             ));
           }
         },
       );
-      if (!isPdfBytes(bytes)) {
-        _set(_state.copyWith(status: ExportStatus.notPdf));
+      if (isCancelledOrStale()) {
+        _set(_state.copyWith(
+          status: ExportStatus.idle,
+          progress: 0.0,
+          clearBytes: true,
+          clearError: true,
+        ));
         return false;
       }
+      if (!isPdfBytes(bytes)) {
+        _set(_state.copyWith(
+          status: ExportStatus.notPdf,
+          clearError: true,
+        ));
+        return false;
+      }
+
+      final pdfBytes = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+      if (cacheKey != null && gen == _cacheGeneration) {
+        _cachePut(cacheKey, pdfBytes);
+      }
+
       _set(_state.copyWith(
         status: ExportStatus.ready,
         progress: 1.0,
-        pdfBytes: Uint8List.fromList(bytes),
+        pdfBytes: pdfBytes,
+        clearError: true,
       ));
       return true;
     } on ApiException catch (e) {
+      if (isCancelledOrStale()) {
+        _set(_state.copyWith(
+          status: ExportStatus.idle,
+          progress: 0.0,
+          clearBytes: true,
+          clearError: true,
+        ));
+        return false;
+      }
       _set(_state.copyWith(
         status: e.statusCode == 402
             ? ExportStatus.premiumLocked
             : ExportStatus.error,
+        apiError: e,
       ));
       return false;
     } catch (_) {
-      _set(_state.copyWith(status: ExportStatus.error));
+      if (isCancelledOrStale()) {
+        _set(_state.copyWith(
+          status: ExportStatus.idle,
+          progress: 0.0,
+          clearBytes: true,
+          clearError: true,
+        ));
+        return false;
+      }
+      _set(_state.copyWith(
+        status: ExportStatus.error,
+        clearError: true,
+      ));
       return false;
+    } finally {
+      requestDone = true;
     }
   }
 
   /// Downloads the PDF if needed and opens the share sheet with it.
-  /// False when there was no PDF to share ([state] says why).
-  Future<bool> sharePdf({Rect? sharePositionOrigin}) async {
-    if (_state.pdfBytes == null && !await exportPdf()) return false;
+  /// False when there was no PDF to share ([state] says why) or when
+  /// [isStillActive] returns false after download completes.
+  Future<bool> sharePdf({
+    Rect? sharePositionOrigin,
+    bool Function()? isStillActive,
+    String? cacheKey,
+  }) {
+    if (_disposed) return Future.value(false);
+    final existing = _inFlightShare;
+    if (existing != null) return existing;
+
+    late final Future<bool> future;
+    future = _runShare(
+      sharePositionOrigin: sharePositionOrigin,
+      isStillActive: isStillActive,
+      cacheKey: cacheKey,
+    ).whenComplete(() {
+      if (identical(_inFlightShare, future)) {
+        _inFlightShare = null;
+      }
+    });
+    _inFlightShare = future;
+    return future;
+  }
+
+  Future<bool> _runShare({
+    Rect? sharePositionOrigin,
+    bool Function()? isStillActive,
+    String? cacheKey,
+  }) async {
+    if (_disposed || (isStillActive != null && !isStillActive())) {
+      return false;
+    }
+
+    if (_state.pdfBytes == null &&
+        !await exportPdf(
+          isStillActive: isStillActive,
+          cacheKey: cacheKey,
+        )) {
+      return false;
+    }
+
+    if (_disposed || (isStillActive != null && !isStillActive())) {
+      return false;
+    }
+
     final bytes = _state.pdfBytes;
     if (bytes == null || !isPdfBytes(bytes)) return false;
 

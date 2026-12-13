@@ -137,10 +137,31 @@ void main() {
       expect(Uri.parse(url).queryParameters['template'], 'modern');
     });
 
-    test('falls back to the stored link on any fetch failure or empty link',
+    test('rethrows ApiException instead of opening a dead external browser URL',
+        () async {
+      for (final err in const [
+        ApiException('offline', type: ApiErrorType.network),
+        ApiException('not found', statusCode: 404, type: ApiErrorType.notFound),
+        ApiException('server', statusCode: 500, type: ApiErrorType.server),
+        ApiException('validation', statusCode: 422, type: ApiErrorType.validation),
+      ]) {
+        api
+          ..getError = err
+          ..cvJson = {};
+        await expectLater(
+          resolveCvDownloadUrl(
+            api,
+            item({'id': 1, 'template_pdf_url': 'https://x/stored.pdf'}),
+            templateSlug: 'modern',
+          ),
+          throwsA(same(err)),
+        );
+      }
+    });
+
+    test('falls back to the stored link on non-API failure or empty link',
         () async {
       for (final setup in <void Function()>[
-        () => api.getError = const ApiException('offline'),
         () => api.getError = StateError('boom'),
         () => api.cvJson = {'pdf_url': 'http://[bad'},
         () => api.cvJson = {},
