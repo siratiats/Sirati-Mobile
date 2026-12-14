@@ -267,6 +267,7 @@ class AppTheme {
     final isDark = brightness == Brightness.dark;
     return ThemeData(
       useMaterial3: true,
+      applyElevationOverlayColor: false,
       brightness: brightness,
       extensions: [c],
       colorScheme: ColorScheme(

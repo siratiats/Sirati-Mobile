@@ -8,8 +8,8 @@ import 'package:sirati/shared/models/auth_session.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
-import 'package:sirati/shared/widgets/ambient_motion.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/profile_photo.dart';
@@ -99,18 +99,19 @@ class _InlinePlanSegment extends StatelessWidget {
         if (!status.isPremium && !status.isFreeTier) {
           return const SizedBox.shrink();
         }
+        final l10n = AppLocalizations.of(context);
         final isPremium = status.isPremium;
         final label = isPremium
             ? (english ? 'Pro' : 'بريميوم')
-            : (english ? 'Upgrade' : 'ترقية');
+            : l10n.subscriptionFreePlan;
         final semanticLabel = isPremium
             ? (english
                 ? 'Premium plan — manage subscription'
                 : 'باقة بريميوم — إدارة الاشتراك')
             : (english
                 ? 'Free plan — tap to upgrade to Premium'
-                : 'النسخة المجانية — اضغط للترقية إلى بريميوم');
-        final accentInk = c.onWarningContainer;
+                : 'الخطة المجانية — اضغط للترقية إلى بريميوم');
+        final accentInk = isPremium ? c.onWarningContainer : c.textSecondary;
 
         return Row(
           mainAxisSize: MainAxisSize.min,
@@ -131,7 +132,7 @@ class _InlinePlanSegment extends StatelessWidget {
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       minHeight: AppTouchTarget.min,
-                      maxWidth: (screenWidth - 164).clamp(64.0, 140.0),
+                      maxWidth: (screenWidth - 152).clamp(64.0, 156.0),
                     ),
                     child: Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -143,16 +144,20 @@ class _InlinePlanSegment extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          AmbientMove(
-                            kind: AmbientKind.twinkle,
-                            delay: const Duration(seconds: 3),
-                            rest: const Duration(seconds: 9),
-                            child: Icon(
+                          if (isPremium)
+                            const PremiumGoldRosette(
+                              size: 20,
+                              showGlow: false,
+                              animateSheen: true,
+                              sheenDelay: Duration(seconds: 2),
+                              sheenRest: Duration(seconds: 7),
+                            )
+                          else
+                            Icon(
                               Icons.verified_rounded,
-                              size: 17,
-                              color: accentInk,
+                              size: 18,
+                              color: c.textSecondary,
                             ),
-                          ),
                           if (!iconOnly) ...[
                             const SizedBox(width: 5),
                             Flexible(
@@ -163,7 +168,9 @@ class _InlinePlanSegment extends StatelessWidget {
                                 style: TextStyle(
                                   color: accentInk,
                                   fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: isPremium
+                                      ? FontWeight.w800
+                                      : FontWeight.w700,
                                   height: 1.2,
                                 ),
                               ),

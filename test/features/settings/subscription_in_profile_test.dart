@@ -16,6 +16,7 @@ import 'package:sirati/shared/services/auth_api_service.dart';
 import 'package:sirati/shared/services/auth_api_service_provider.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/profile_photo.dart';
 
 import '../../support/contrast_probe.dart';
@@ -441,10 +442,18 @@ void main() {
 
         final badge = tester.widget<Container>(cardBadge());
         final fill = (badge.decoration! as BoxDecoration).color!;
-        final icon = tester.widget<Icon>(
-            find.descendant(of: cardBadge(), matching: find.byType(Icon)));
-        expect(AppContrast.ratio(icon.color!, fill), greaterThanOrEqualTo(3.0),
-            reason: 'badge icon vs badge ($mode)');
+        expect(
+          find.descendant(
+            of: cardBadge(),
+            matching: find.byType(PremiumGoldRosette),
+          ),
+          findsOneWidget,
+        );
+        final rosetteColor = PremiumGoldRosette.contrastReferenceColor(
+          isDark: theme.brightness == Brightness.dark,
+        );
+        expect(AppContrast.ratio(rosetteColor, fill), greaterThanOrEqualTo(3.0),
+            reason: 'badge rosette vs badge ($mode)');
         debugDefaultTargetPlatformOverride = null;
       });
     }

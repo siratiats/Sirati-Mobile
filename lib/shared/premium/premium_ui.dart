@@ -12,6 +12,7 @@ import 'package:sirati/shared/services/auth_api_service_provider.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/app_sheet.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 
 /// The signed-in account's Premium status from the session cache.
 SubscriptionStatus currentSubscription() =>
@@ -94,17 +95,11 @@ class PremiumPromptSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: c.amberLight,
-                  shape: BoxShape.circle,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Icon(Icons.workspace_premium_rounded,
-                      size: 32, color: c.onWarningContainer),
-                ),
+            const Center(
+              child: PremiumGoldRosette(
+                size: 56,
+                showGlow: true,
+                animateSheen: true,
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -156,8 +151,11 @@ class PremiumChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = context.sirati;
-    final icon = Icon(Icons.workspace_premium_rounded,
-        size: 14, color: c.onWarningContainer);
+    const icon = PremiumGoldRosette(
+      size: 16,
+      showGlow: false,
+      animateSheen: false,
+    );
     return Semantics(
       label: l.premiumFeatureLabel,
       excludeSemantics: true,

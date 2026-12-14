@@ -22,6 +22,7 @@ import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/motion/ai_specular_pass.dart';
@@ -870,11 +871,10 @@ class _Hero extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             const ExcludeSemantics(
-              child: AppIconBadge(
-                icon: Icons.workspace_premium_rounded,
-                tone: AppIconBadgeTone.teal,
-                size: 64,
-                radius: 18,
+              child: PremiumGoldRosette(
+                size: 72,
+                showGlow: true,
+                animateSheen: true,
               ),
             ),
             const SizedBox(height: AppSpacing.md),

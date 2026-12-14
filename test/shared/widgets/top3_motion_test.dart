@@ -8,6 +8,7 @@ import 'package:sirati/features/dashboard/presentation/premium_gate_screen.dart'
 import 'package:sirati/features/dashboard/presentation/premium_unlocked_mark.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/loading/ai_progress_overlay.dart';
 import 'package:sirati/shared/widgets/loading/branded_loader.dart';
 import 'package:sirati/shared/widgets/loading/cv_drafting_scene.dart';
@@ -264,7 +265,7 @@ void main() {
         }
       }
       await tester.pumpAndSettle();
-      expect(icon(Icons.workspace_premium_rounded), findsOneWidget);
+      expect(find.byType(PremiumGoldRosette), findsOneWidget);
       expect(icon(Icons.lock_rounded), findsNothing);
       expect(icon(Icons.lock_open_rounded), findsNothing);
       expect(haptics, hasLength(1));
@@ -279,14 +280,14 @@ void main() {
           body: Center(child: PremiumUnlockedMark(confirmed: false)))));
       await tester.pumpAndSettle();
       expect(icon(Icons.hourglass_top_rounded), findsOneWidget);
-      expect(icon(Icons.workspace_premium_rounded), findsNothing);
+      expect(find.byType(PremiumGoldRosette), findsNothing);
       expect(haptics, isEmpty);
 
       // Confirmed later ("Check again"): now it celebrates.
       await tester.pumpWidget(_app(const Scaffold(
           body: Center(child: PremiumUnlockedMark(confirmed: true)))));
       await tester.pumpAndSettle();
-      expect(icon(Icons.workspace_premium_rounded), findsOneWidget);
+      expect(find.byType(PremiumGoldRosette), findsOneWidget);
       expect(haptics, hasLength(1));
     });
 
@@ -322,7 +323,7 @@ void main() {
               body: Center(child: PremiumUnlockedMark(confirmed: true))),
           reduce: true));
       await tester.pump();
-      expect(icon(Icons.workspace_premium_rounded), findsOneWidget);
+      expect(find.byType(PremiumGoldRosette), findsOneWidget);
       expect(find.byKey(PremiumUnlockedMark.sparklesKey), findsNothing);
       await tester.pumpAndSettle();
       expect(haptics, hasLength(1));

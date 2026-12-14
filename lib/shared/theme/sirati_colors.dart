@@ -181,24 +181,24 @@ class SiratiColors extends ThemeExtension<SiratiColors> {
 
   /// Thin light edge that makes glass read as a raised pane.
   Color get glassEdge => onBrandSurface.withValues(
-        alpha: surface.computeLuminance() > .5 ? .7 : .1,
+        alpha: surface.computeLuminance() > .5 ? .7 : .14,
       );
 
   /// Top specular catchlight of a curved Liquid Glass rim (brightest edge).
   Color get glassSpecularTop => onBrandSurface.withValues(
-        alpha: surface.computeLuminance() > .5 ? .92 : .24,
+        alpha: surface.computeLuminance() > .5 ? .92 : .28,
       );
 
   /// Mid-body refraction along the vertical sides of a Liquid Glass rim.
   Color get glassSpecularMid => onBrandSurface.withValues(
-        alpha: surface.computeLuminance() > .5 ? .34 : .07,
+        alpha: surface.computeLuminance() > .5 ? .34 : .09,
       );
 
   /// Bottom rim refraction: a cool shadow whisper in light mode and a soft
   /// secondary bounce in dark mode so curved glass separates cleanly.
   Color get glassSpecularBottom => surface.computeLuminance() > .5
       ? const Color(0xFF000000).withValues(alpha: .08)
-      : onBrandSurface.withValues(alpha: .12);
+      : onBrandSurface.withValues(alpha: .15);
 
   /// Directional top-to-bottom stops for the Liquid Glass specular rim.
   List<Color> get glassSpecularRimColors => [
@@ -251,6 +251,12 @@ class SiratiColors extends ThemeExtension<SiratiColors> {
             offset: const Offset(0, 2),
           ),
         ];
+
+  /// Soft pearl pill fill inside brand hero cards: pure white in light mode,
+  /// glare-free pearl `#E7F2F0` in dark mode (6.9:1 with [onWhitePill]).
+  Color get heroPillFill => surface.computeLuminance() > .5
+      ? onBrandSurface
+      : const Color(0xFFE7F2F0);
 
   /// Text/icons sitting on [error] fills. Pick the ink with higher contrast.
   Color get onError {
@@ -339,62 +345,64 @@ class SiratiColors extends ThemeExtension<SiratiColors> {
     separator: Color(0xFFE5E5EA),
   );
 
-  /// Dark palette — OLED pure black pages, elevated neutral cards, WCAG AA inks.
+  /// Dark palette — calm obsidian surfaces, warm-neutral Arabic inks, refined
+  /// executive teal & strict WCAG AA contrast across resting and pressed fills.
   static const dark = SiratiColors(
     primary: Color(0xFF007F73),
-    primaryDark: Color(0xFF1A9E8F),
-    primaryLight: Color(0xFF0E3B36),
-    primaryMid: Color(0xFF3DD4C2),
+    primaryDark: Color(0xFF49C5B5),
+    primaryLight: Color(0xFF103330),
+    primaryMid: Color(0xFF49C5B5),
     primaryContainer: Color(0xFF007F73),
     onPrimary: Color(0xFFFFFFFF),
-    primaryInk: Color(0xFF32D0BE),
+    primaryInk: Color(0xFF49C5B5),
     teal: Color(0xFF007F73),
-    tealLight: Color(0xFF0E3B36),
-    tealDark: Color(0xFF1A9E8F),
-    amber: Color(0xFFE0A03A),
-    amberLight: Color(0xFF3D2E14),
+    tealLight: Color(0xFF103330),
+    tealDark: Color(0xFF49C5B5),
+    amber: Color(0xFFE4AE48),
+    amberLight: Color(0xFF2E2312),
     amberAccent: Color(0xFFF2A93D),
-    red: Color(0xFFF2726C),
-    redLight: Color(0xFF4A211F),
-    tertiary: Color(0xFFE8957A),
-    tertiaryLight: Color(0xFF3D241C),
-    error: Color(0xFFF2726C),
-    errorLight: Color(0xFF4A211F),
-    success: Color(0xFF5FBF92),
-    successLight: Color(0xFF1A3D2E),
-    warning: Color(0xFFE0A03A),
-    warningLight: Color(0xFF3D2E14),
-    info: Color(0xFF32D0BE),
-    infoLight: Color(0xFF0E3B36),
-    onSuccessContainer: Color(0xFF5FBF92),
-    onWarningContainer: Color(0xFFE0A03A),
-    onErrorContainer: Color(0xFFF2726C),
-    onInfoContainer: Color(0xFF32D0BE),
-    surface: Color(0xFF16181A),
-    background: Color(0xFF000000),
-    surfaceLow: Color(0xFF1C1F21),
-    surfaceContainer: Color(0xFF222528),
-    surfaceHigh: Color(0xFF2A2E31),
-    border: Color(0xFF2C3235),
-    borderStrong: Color(0xFF3E4549),
-    outline: Color(0xFF7D858B),
-    textPrimary: Color(0xFFF2F4F5),
-    textSecondary: Color(0xFFB0B8BE),
-    textHint: Color(0xFF919A9F),
-    brandSurface: Color(0xFF0F5C54),
-    brandSurfaceDeep: Color(0xFF0A3D38),
+    red: Color(0xFFF27B74),
+    redLight: Color(0xFF2A1A1C),
+    tertiary: Color(0xFFE89B82),
+    tertiaryLight: Color(0xFF33201A),
+    error: Color(0xFFF27B74),
+    errorLight: Color(0xFF2A1A1C),
+    success: Color(0xFF6FD3A6),
+    successLight: Color(0xFF152821),
+    warning: Color(0xFFE4AE48),
+    warningLight: Color(0xFF2E2312),
+    info: Color(0xFF49C5B5),
+    infoLight: Color(0xFF103330),
+    onSuccessContainer: Color(0xFF6FD3A6),
+    onWarningContainer: Color(0xFFE8BA5C),
+    onErrorContainer: Color(0xFFFF9A94),
+    onInfoContainer: Color(0xFF49C5B5),
+    surface: Color(0xFF1C2025),
+    background: Color(0xFF0B0D0F),
+    surfaceLow: Color(0xFF14171B),
+    surfaceContainer: Color(0xFF1F2429),
+    surfaceHigh: Color(0xFF272C33),
+    border: Color(0xFF262C33),
+    borderStrong: Color(0xFF363E47),
+    outline: Color(0xFF858E95),
+    textPrimary: Color(0xFFEDEEEC),
+    textSecondary: Color(0xFFA3A9AB),
+    textHint: Color(0xFF929A9F),
+    brandSurface: Color(0xFF0F4C46),
+    brandSurfaceDeep: Color(0xFF0A322E),
     onBrandSurface: Color(0xFFFFFFFF),
-    inkSurface: Color(0xFF1B2B40),
-    onWhitePill: Color(0xFF006A60),
+    inkSurface: Color(0xFF172538),
+    onWhitePill: Color(0xFF0F5C54),
     softShadow: [
-      BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2)),
+      BoxShadow(color: Color(0x1F000000), blurRadius: 10, offset: Offset(0, 3)),
     ],
-    // OLED pure black page surfaces with elevated #16181A / #1C1F22 cards.
-    pageBackground: Color(0xFF000000),
-    groupedBackground: Color(0xFF000000),
-    cardFill: Color(0xFF1C1F22),
-    groupedCard: Color(0xFF16181A),
-    separator: Color(0xFF262A2D),
+    // Calm obsidian page surfaces (#0B0D0F / #0E1113) with distinct tonal
+    // card elevation (#16191D / #1A1E22) and zero pure-black halation.
+    pageBackground: Color(0xFF0B0D0F),
+    groupedBackground: Color(0xFF0E1113),
+    cardFill: Color(0xFF16191D),
+    groupedCard: Color(0xFF1A1E22),
+    separator: Color(0xFF23282F),
   );
 
   @override

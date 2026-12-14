@@ -3,15 +3,16 @@
 abstract final class AnalysisLimits {
   static const jobTitleMax = 160;
   static const jobDescriptionMax = 4000;
+  static const resumeTextMax = 50000;
 
   /// Server rule `max:5120` (kilobytes).
   static const maxUploadBytes = 5 * 1024 * 1024;
-  static const allowedExtensions = ['pdf', 'txt'];
+  static const allowedExtensions = ['pdf', 'docx', 'txt'];
 }
 
 enum AnalysisFieldError { required, tooLong }
 
-enum UploadRejection { tooLarge, unsupportedType }
+enum UploadRejection { tooLarge, unsupportedType, emptyFile }
 
 abstract final class AnalysisRules {
   static AnalysisFieldError? jobTitle(String? value) {
@@ -28,6 +29,11 @@ abstract final class AnalysisRules {
           ? AnalysisFieldError.tooLong
           : null;
 
+  static AnalysisFieldError? resumeText(String? value) =>
+      (value?.length ?? 0) > AnalysisLimits.resumeTextMax
+          ? AnalysisFieldError.tooLong
+          : null;
+
   /// A picked file the server would reject, or null when acceptable.
   static UploadRejection? upload({required String name, required int size}) {
     final dot = name.lastIndexOf('.');
@@ -35,6 +41,7 @@ abstract final class AnalysisRules {
     if (!AnalysisLimits.allowedExtensions.contains(ext)) {
       return UploadRejection.unsupportedType;
     }
+    if (size == 0) return UploadRejection.emptyFile;
     return size > AnalysisLimits.maxUploadBytes || size < 0
         ? UploadRejection.tooLarge
         : null;

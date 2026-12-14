@@ -23,6 +23,7 @@ import 'package:sirati/shared/widgets/ambient_motion.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_list_tile.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
@@ -646,7 +647,7 @@ void main() {
       final proBadge = find.byKey(ProfileSummaryCard.proBadgeKey);
       expect(proBadge, findsOneWidget);
       expect(
-        find.descendant(of: proBadge, matching: find.byType(LivelyIcon)),
+        find.descendant(of: proBadge, matching: find.byType(PremiumGoldRosette)),
         findsOneWidget,
       );
       expect(find.byType(MotionReveal), findsNWidgets(6));

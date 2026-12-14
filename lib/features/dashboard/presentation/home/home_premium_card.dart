@@ -7,8 +7,8 @@ import 'package:sirati/shared/models/subscription_status.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/ambient_motion.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
-import 'package:sirati/shared/widgets/lively_icon.dart';
 
 /// The one Premium card on Home, only for free accounts the limits apply
 /// to: what Premium adds and today's free usage, so a limit never comes as
@@ -73,24 +73,12 @@ class _Card extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.amberLight,
-                shape: BoxShape.circle,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: AmbientMove(
-                  kind: AmbientKind.twinkle,
-                  delay: const Duration(seconds: 9),
-                  rest: const Duration(seconds: 10),
-                  child: LivelyIcon(
-                    Icons.workspace_premium_rounded,
-                    size: 24,
-                    color: c.onWarningContainer,
-                  ),
-                ),
-              ),
+            const PremiumGoldRosette(
+              size: 40,
+              showGlow: true,
+              animateSheen: true,
+              sheenDelay: Duration(seconds: 3),
+              sheenRest: Duration(seconds: 8),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(

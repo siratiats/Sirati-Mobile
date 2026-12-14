@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -112,6 +113,7 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
 
   @override
   void dispose() {
+    _aiRequestGen++;
     WidgetsBinding.instance.removeObserver(this);
     _resumeTextController.dispose();
     _jobTitleController.dispose();
@@ -153,16 +155,54 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
             _source == AnalysisCvSource.upload ? _uploadedFile?.size : null,
       );
 
+  bool _isPicking = false;
+
   Future<void> _pickFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: AnalysisLimits.allowedExtensions,
-      withData: true,
-    );
+    if (_isPicking || _isLoading) return;
+    _isPicking = true;
+    FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: AnalysisLimits.allowedExtensions,
+        // Stream from disk on mobile instead of buffering up to 40MB+ in RAM
+        // before size validation runs.
+        withData: kIsWeb,
+      );
+    } on PlatformException {
+      if (mounted) {
+        AppSnackBar.error(
+          context,
+          AppLocalizations.of(context).atsAnalyzeUnexpectedError,
+        );
+      }
+      return;
+    } finally {
+      _isPicking = false;
+    }
     if (!mounted || result == null || result.files.isEmpty) return;
 
     final file = result.files.single;
-    switch (AnalysisRules.upload(name: file.name, size: file.size)) {
+    final filePath = kIsWeb ? null : file.path;
+    final hasPayload = file.bytes != null ||
+        (filePath != null && filePath.trim().isNotEmpty);
+    if (!hasPayload) {
+      AppSnackBar.error(
+        context,
+        AppLocalizations.of(context).atsAnalyzeUnexpectedError,
+      );
+      return;
+    }
+
+    // Some mobile cloud document providers (Google Drive / iCloud) omit
+    // OpenableColumns.SIZE and report `file.size == 0` for valid non-empty
+    // files when `withData: false`; only reject 0-byte files when bytes are
+    // known empty (e.g. Web) or explicitly confirmed empty.
+    final effectiveSize = file.bytes != null
+        ? file.bytes!.length
+        : (file.size == 0 && filePath != null ? 1 : file.size);
+
+    switch (AnalysisRules.upload(name: file.name, size: effectiveSize)) {
       case UploadRejection.tooLarge:
         AppSnackBar.error(
           context,
@@ -173,6 +213,11 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
         AppSnackBar.error(
           context,
           AppLocalizations.of(context).atsUnsupportedFileType,
+        );
+      case UploadRejection.emptyFile:
+        AppSnackBar.error(
+          context,
+          AppLocalizations.of(context).atsInputResumeTextRequired,
         );
       case null:
         unawaited(HapticFeedback.lightImpact());
@@ -247,7 +292,8 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
 
       final poll = await api.pollAnalysis(
         analysis,
-        isCancelled: () => progress.isCancelled || requestId != _aiRequestGen,
+        isCancelled: () =>
+            !mounted || progress.isCancelled || requestId != _aiRequestGen,
         isPaused: () => _pollingPaused,
         onProgress: (value) =>
             progress.setPhase(AiProgressPhase.fromAiStatus(value.aiStatus)),
@@ -332,10 +378,30 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
       );
       // Close the overlay first so a Premium prompt opens above the form.
       await progress.dismiss();
-      if (mounted) AppSnackBar.fromException(context, exception);
+      if (!mounted) return;
+      if (exception.statusCode == 422 &&
+          exception.errors.containsKey('resume_file')) {
+        AppSnackBar.error(
+          context,
+          exception.displayMessage,
+          actionLabel: AppLocalizations.of(context).atsInputPasteText,
+          onAction: () {
+            if (!mounted) return;
+            setState(() => _source = AnalysisCvSource.paste);
+          },
+        );
+      } else {
+        AppSnackBar.fromException(
+          context,
+          exception,
+          onRetry: () => unawaited(_submit()),
+          retryLabel: AppLocalizations.of(context).retry,
+        );
+      }
     } catch (_) {
       if (progress.isCancelled || requestId != _aiRequestGen) return;
       unawaited(AnalyticsService.logAnalysisFailed(errorType: 'unknown'));
+      await progress.dismiss();
       if (mounted) {
         AppSnackBar.error(
           context,
@@ -361,6 +427,7 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
         filename: file.name,
       );
     }
+    if (kIsWeb) return null;
     final path = file.path;
     if (path != null) {
       return http.MultipartFile.fromPath(
@@ -614,11 +681,21 @@ class _CvAnalysisScreenState extends ConsumerState<CvAnalysisScreen>
                                     decoration:
                                         decoration(l.atsInputResumeTextHint),
                                     onChanged: (_) => setState(() {}),
-                                    validator: (v) =>
-                                        _source == AnalysisCvSource.paste &&
-                                                (v?.trim().isEmpty ?? true)
-                                            ? l.atsInputResumeTextRequired
-                                            : null,
+                                    validator: (v) {
+                                      if (_source != AnalysisCvSource.paste) {
+                                        return null;
+                                      }
+                                      if (v?.trim().isEmpty ?? true) {
+                                        return l.atsInputResumeTextRequired;
+                                      }
+                                      if (AnalysisRules.resumeText(v) ==
+                                          AnalysisFieldError.tooLong) {
+                                        return l.atsInputJobDescriptionTooLong(
+                                          AnalysisLimits.resumeTextMax,
+                                        );
+                                      }
+                                      return null;
+                                    },
                                   ),
                                 ],
                               ),

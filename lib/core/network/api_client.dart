@@ -270,7 +270,9 @@ class ApiClient {
     try {
       final decoded = _decodeObject(response);
       final message = decoded['message']?.toString() ??
-          RemoteL10n.current.coreApiErrorRequestFailed;
+          (response.statusCode == 413
+              ? RemoteL10n.current.atsFileTooLarge(5)
+              : RemoteL10n.current.coreApiErrorRequestFailed);
       final rawErrors = decoded['errors'];
       final errors = <String, List<String>>{};
 
@@ -296,13 +298,17 @@ class ApiClient {
     } on ApiException catch (exception) {
       if (exception.statusCode != null) rethrow;
       return ApiException(
-        RemoteL10n.current.coreApiErrorStatus(response.statusCode),
+        response.statusCode == 413
+            ? RemoteL10n.current.atsFileTooLarge(5)
+            : RemoteL10n.current.coreApiErrorStatus(response.statusCode),
         statusCode: response.statusCode,
         type: _typeFromStatus(response.statusCode),
       );
     } catch (_) {
       return ApiException(
-        RemoteL10n.current.coreApiErrorStatus(response.statusCode),
+        response.statusCode == 413
+            ? RemoteL10n.current.atsFileTooLarge(5)
+            : RemoteL10n.current.coreApiErrorStatus(response.statusCode),
         statusCode: response.statusCode,
         type: _typeFromStatus(response.statusCode),
       );
@@ -312,7 +318,7 @@ class ApiClient {
   static ApiErrorType _typeFromStatus(int status) {
     if (status == 401 || status == 403) return ApiErrorType.auth;
     if (status == 404) return ApiErrorType.notFound;
-    if (status == 422) return ApiErrorType.validation;
+    if (status == 413 || status == 422) return ApiErrorType.validation;
     if (status == 429) return ApiErrorType.rateLimited;
     if (status >= 500 && status < 600) return ApiErrorType.server;
     return ApiErrorType.unknown;

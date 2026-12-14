@@ -209,7 +209,7 @@ class HomeCareerCockpitCard extends ConsumerWidget {
                   buttonKey: createButtonKey,
                   icon: Icons.add_rounded,
                   label: createLabel,
-                  background: onSurface,
+                  background: c.heroPillFill,
                   foreground: c.onWhitePill,
                   onTap: () {
                     _haptic(context);

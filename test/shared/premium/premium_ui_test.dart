@@ -20,6 +20,7 @@ import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/ai_cv_field.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/form_fields.dart';
 import 'package:sirati/shared/widgets/loading/ai_progress_overlay.dart';
 
@@ -446,13 +447,21 @@ void main() {
         final box = tester.widget<Container>(find.descendant(
             of: find.byWidget(chip.widget),
             matching: find.byKey(PremiumChip.chipKey)));
-        final icon = tester.widget<Icon>(find.descendant(
-            of: find.byWidget(chip.widget), matching: find.byType(Icon)));
+        expect(
+          find.descendant(
+            of: find.byWidget(chip.widget),
+            matching: find.byType(PremiumGoldRosette),
+          ),
+          findsOneWidget,
+        );
+        final rosetteColor = PremiumGoldRosette.contrastReferenceColor(
+          isDark: theme.brightness == Brightness.dark,
+        );
         expect(
             AppContrast.ratio(
-                icon.color!, (box.decoration! as BoxDecoration).color!),
+                rosetteColor, (box.decoration! as BoxDecoration).color!),
             greaterThanOrEqualTo(3.0),
-            reason: 'crown vs chip ($mode)');
+            reason: 'rosette vs chip ($mode)');
       }
     });
   }

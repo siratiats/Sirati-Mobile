@@ -9,7 +9,7 @@ import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/components/liquid_glass_lens.dart';
-import 'package:sirati/shared/widgets/lively_icon.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/profile_photo.dart';
 
@@ -88,12 +88,10 @@ class ProfileSummaryCard extends StatelessWidget {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    LivelyIcon(
-                                      Icons.workspace_premium_rounded,
-                                      size: 14,
-                                      color: colors.onWarningContainer,
-                                      life: IconLife.twinkle,
-                                      plays: 2,
+                                    const PremiumGoldRosette(
+                                      size: 16,
+                                      showGlow: false,
+                                      animateSheen: false,
                                     ),
                                     const SizedBox(width: 4),
                                     Text(

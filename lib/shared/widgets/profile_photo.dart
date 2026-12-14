@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 
 /// The user's round profile photo, or a user icon on [background] while
 /// there is none or it cannot be loaded. A Premium account gets a gold ring
@@ -91,14 +92,16 @@ class ProfilePhoto extends StatelessWidget {
                 width: badge,
                 height: badge,
                 decoration: BoxDecoration(
-                  color: c.amberLight,
+                  color: c.surface,
                   shape: BoxShape.circle,
-                  border: Border.all(color: c.surface, width: 2),
+                  border: Border.all(color: c.surface, width: 1.5),
                 ),
-                child: Icon(
-                  Icons.workspace_premium_rounded,
-                  size: badge * .62,
-                  color: c.onWarningContainer,
+                child: Center(
+                  child: PremiumGoldRosette(
+                    size: badge * .86,
+                    showGlow: false,
+                    animateSheen: false,
+                  ),
                 ),
               ),
             ),

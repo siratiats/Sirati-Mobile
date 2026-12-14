@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
@@ -208,10 +209,10 @@ class PremiumUnlockedMarkState extends State<PremiumUnlockedMark>
                             child: Transform.scale(
                               // Drops from big onto the disc.
                               scale: 1.8 - .8 * stamp,
-                              child: Icon(
-                                Icons.workspace_premium_rounded,
-                                size: 48,
-                                color: c.onWarningContainer,
+                              child: const PremiumGoldRosette(
+                                size: 54,
+                                showGlow: false,
+                                animateSheen: true,
                               ),
                             ),
                           ),

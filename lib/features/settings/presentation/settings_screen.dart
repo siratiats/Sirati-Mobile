@@ -30,6 +30,7 @@ import 'package:sirati/shared/widgets/components/app_dialog.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
+import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
@@ -302,10 +303,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
       final subscriptionTile = AppListTile(
         key: SettingsScreen.subscriptionKey,
-        leading: AppIconBadge(
-          icon: Icons.workspace_premium_rounded,
-          tone: premium ? AppIconBadgeTone.amber : AppIconBadgeTone.teal,
-          size: AppListTileMetrics.groupedIcon,
+        leading: const SizedBox.square(
+          dimension: AppListTileMetrics.groupedIcon,
+          child: Center(
+            child: PremiumGoldRosette(
+              size: AppListTileMetrics.groupedIcon,
+              showGlow: false,
+              animateSheen: false,
+            ),
+          ),
         ),
         title: premium ? l10n.premiumGateAppBar : l10n.subscriptionFreePlan,
         subtitle: _subscriptionSubtitle(subscription),
@@ -430,7 +436,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ThemeMode.system =>
                                   Icons.brightness_auto_rounded,
                               },
-                              color: c.onPrimary,
                               size: 18,
                             ),
                           ),
@@ -490,7 +495,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ? Icons.auto_awesome_rounded
                             : Icons.auto_awesome_outlined,
                         key: SettingsScreen.decorativeMotionPreviewKey,
-                        color: c.onPrimary,
                         size: 18,
                         life: on ? IconLife.twinkle : IconLife.none,
                         plays: on ? 2 : 0,

@@ -24,7 +24,7 @@ void main() {
       expect(AnalysisLimits.jobTitleMax, 160);
       expect(AnalysisLimits.jobDescriptionMax, 4000);
       expect(AnalysisLimits.maxUploadBytes, 5120 * 1024);
-      expect(AnalysisLimits.allowedExtensions, ['pdf', 'txt']);
+      expect(AnalysisLimits.allowedExtensions, ['pdf', 'docx', 'txt']);
     });
 
     test('job title: required, trimmed, boundary at the max', () {
@@ -48,17 +48,20 @@ void main() {
   });
 
   group('upload', () {
-    test('only pdf/txt, any case, within 5 MB', () {
+    test('only pdf/docx/txt, any case, non-empty, within 5 MB', () {
       const max = AnalysisLimits.maxUploadBytes;
-      for (final name in ['cv.pdf', 'CV.PDF', 'a.b.txt', 'r.Txt']) {
-        for (final size in [0, 1, max]) {
+      for (final name in ['cv.pdf', 'CV.PDF', 'cv.docx', 'CV.DOCX', 'a.b.txt', 'r.Txt']) {
+        expect(AnalysisRules.upload(name: name, size: 0),
+            UploadRejection.emptyFile,
+            reason: '$name empty');
+        for (final size in [1, max]) {
           expect(AnalysisRules.upload(name: name, size: size), isNull,
               reason: '$name $size');
         }
         expect(AnalysisRules.upload(name: name, size: max + 1),
             UploadRejection.tooLarge);
       }
-      for (final name in ['cv.docx', 'cv', 'pdf', 'cv.pdf.exe', '.pdfx']) {
+      for (final name in ['cv.doc', 'cv', 'pdf', 'cv.pdf.exe', '.pdfx']) {
         expect(AnalysisRules.upload(name: name, size: 10),
             UploadRejection.unsupportedType,
             reason: name);
