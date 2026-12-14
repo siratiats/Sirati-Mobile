@@ -3,6 +3,7 @@ import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/auth_hero_page.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/submit_button.dart';
 
@@ -46,6 +47,14 @@ class WelcomeBody extends StatelessWidget {
     Icons.edit_note_rounded,
     Icons.school_outlined,
     Icons.apartment_rounded,
+  ];
+
+  static const _pointIcons3d = [
+    SiratiIcon3d.createCv,
+    SiratiIcon3d.atsScanner,
+    SiratiIcon3d.jobMatch,
+    SiratiIcon3d.educationCap,
+    SiratiIcon3d.jobsBriefcase,
   ];
 
   static const _pointTones = [
@@ -156,9 +165,18 @@ class _ValueCard extends StatelessWidget {
                         .pointIcons[i % WelcomeBody.pointIcons.length],
                     tone: WelcomeBody
                         ._pointTones[i % WelcomeBody._pointTones.length],
-                    size: 36,
+                    size: 46,
                     iconSize: 20,
-                    radius: 10,
+                    radius: 12,
+                    softFill: true,
+                    glyph: Icon3d(
+                      WelcomeBody
+                          ._pointIcons3d[i % WelcomeBody._pointIcons3d.length],
+                      size: 40,
+                      delay: Duration(milliseconds: i * 60),
+                      fallback: WelcomeBody
+                          .pointIcons[i % WelcomeBody.pointIcons.length],
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(

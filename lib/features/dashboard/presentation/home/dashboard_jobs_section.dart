@@ -16,6 +16,7 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/fresh_glint.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 
 /// "Latest jobs" on Home: the first few jobs of the unfiltered feed rendered
 /// inside a single grouped rounded card with hairline separators, company
@@ -271,9 +272,15 @@ class _JobRowBadge extends StatelessWidget {
       child: AppIconBadge(
         icon: Icons.work_outline_rounded,
         tone: AppIconBadgeTone.slate,
-        size: 40,
+        size: 48,
         iconSize: 20,
-        radius: 11,
+        radius: 12,
+        softFill: true,
+        glyph: Icon3d(
+          SiratiIcon3d.jobsBriefcase,
+          size: 40,
+          fallback: Icons.work_outline_rounded,
+        ),
       ),
     );
   }

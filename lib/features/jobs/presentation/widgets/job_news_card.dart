@@ -10,6 +10,7 @@ import 'package:sirati/shared/models/job_news.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 
 /// One posting (approved board): title, employer, then 📍 place · age on one
 /// line; the full list adds factual chips (source type, how to apply,
@@ -96,9 +97,15 @@ class JobNewsCard extends StatelessWidget {
               child: AppIconBadge(
                 icon: Icons.work_outline_rounded,
                 tone: AppIconBadgeTone.slate,
-                size: 40,
+                size: 48,
                 iconSize: 20,
-                radius: 11,
+                radius: 12,
+                softFill: true,
+                glyph: Icon3d(
+                  SiratiIcon3d.jobsBriefcase,
+                  size: 40,
+                  fallback: Icons.work_outline_rounded,
+                ),
               ),
             ),
             const SizedBox(width: 12),

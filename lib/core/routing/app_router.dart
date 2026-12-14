@@ -235,6 +235,8 @@ class AppRouter {
       case AppRoutes.notifications:
       case AppRoutes.jobMatch:
       case AppRoutes.atsScan:
+      case AppRoutes.documentVault:
+      case AppRoutes.savedCvsFolder:
       case AppRoutes.notFound:
         return ParsedRoute(name: path, queryParameters: queryParameters);
       case '/jobs':

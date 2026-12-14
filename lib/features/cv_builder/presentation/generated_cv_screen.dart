@@ -30,6 +30,7 @@ import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/app_sheet.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/language_toggle.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/motion/container_morph_route.dart';
@@ -1570,8 +1571,18 @@ class _NextStepCard extends StatelessWidget {
             AppIconBadge(
               icon: icon,
               tone: tone,
-              size: 40,
-              radius: 12,
+              size: 50,
+              radius: 14,
+              softFill: true,
+              glyph: Icon3d(
+                icon == Icons.document_scanner_outlined
+                    ? SiratiIcon3d.atsScanner
+                    : icon == Icons.track_changes_rounded
+                        ? SiratiIcon3d.jobMatch
+                        : SiratiIcon3d.createCv,
+                size: 42,
+                fallback: icon,
+              ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(

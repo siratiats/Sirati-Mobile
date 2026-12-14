@@ -12,6 +12,7 @@ import 'package:sirati/features/cv_builder/presentation/cv_builder_screen.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator_screen.dart';
 import 'package:sirati/features/cv_builder/presentation/generated_cv_loader_screen.dart';
 import 'package:sirati/features/cv_builder/presentation/generated_cv_screen.dart';
+import 'package:sirati/features/cv_builder/presentation/my_cvs_screen.dart';
 import 'package:sirati/features/dashboard/presentation/education_detail_screen.dart';
 import 'package:sirati/features/dashboard/presentation/education_screen.dart';
 import 'package:sirati/features/dashboard/presentation/gallery_screen.dart';
@@ -20,6 +21,7 @@ import 'package:sirati/features/dashboard/presentation/home_screen.dart';
 import 'package:sirati/features/dashboard/presentation/not_found_screen.dart';
 import 'package:sirati/features/dashboard/presentation/premium_gate_screen.dart';
 import 'package:sirati/features/dashboard/presentation/splash_screen.dart';
+import 'package:sirati/features/document_vault/presentation/document_vault_screen.dart';
 import 'package:sirati/features/job_match/presentation/job_match_screen.dart';
 import 'package:sirati/features/jobs/presentation/job_news_loader_screen.dart';
 import 'package:sirati/features/settings/presentation/deleted_account_cleanup_screen.dart';
@@ -143,6 +145,10 @@ Widget _widgetFor(ParsedRoute parsed) {
       return args is AtsScanArgs
           ? CvAnalysisScreen(initialCvId: args.cvId)
           : const CvAnalysisScreen();
+    case AppRoutes.documentVault:
+      return const DocumentVaultScreen();
+    case AppRoutes.savedCvsFolder:
+      return const MyCvsScreen(showFullList: true, showAppBar: true);
     case AppRoutes.notFound:
       return const NotFoundScreen();
   }

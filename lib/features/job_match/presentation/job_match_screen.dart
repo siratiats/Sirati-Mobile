@@ -23,6 +23,7 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/submit_button.dart';
@@ -192,8 +193,14 @@ class _JobMatchScreenState extends ConsumerState<JobMatchScreen> {
                       child: AppIconBadge(
                         icon: Icons.track_changes_rounded,
                         tone: AppIconBadgeTone.orange,
-                        size: 42,
-                        radius: 12,
+                        size: 54,
+                        radius: 14,
+                        softFill: true,
+                        glyph: Icon3d(
+                          SiratiIcon3d.jobMatch,
+                          size: 46,
+                          fallback: Icons.track_changes_rounded,
+                        ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),

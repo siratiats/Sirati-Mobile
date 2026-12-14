@@ -23,6 +23,7 @@ import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/motion/ai_specular_pass.dart';
@@ -922,33 +923,38 @@ class _Benefits extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final items = <(IconData, AppIconBadgeTone, String, String)>[
+    final items = <(IconData, SiratiIcon3d, AppIconBadgeTone, String, String)>[
       (
         Icons.picture_as_pdf_outlined,
+        SiratiIcon3d.createCv,
         AppIconBadgeTone.blue,
         l.premiumGateBenefitPdf,
         l.premiumGateBenefitPdfBody,
       ),
       (
         Icons.auto_awesome_outlined,
+        SiratiIcon3d.proRosette,
         AppIconBadgeTone.purple,
         l.premiumGateBenefitAi,
         l.premiumGateBenefitAiBody,
       ),
       (
         Icons.fact_check_outlined,
+        SiratiIcon3d.atsScanner,
         AppIconBadgeTone.green,
         l.premiumGateBenefitAts,
         l.premiumGateBenefitAtsBody,
       ),
       (
         Icons.work_outline_rounded,
+        SiratiIcon3d.jobMatch,
         AppIconBadgeTone.orange,
         l.premiumGateBenefitJobMatch,
         l.premiumGateBenefitJobMatchBody,
       ),
       (
         Icons.all_inclusive_rounded,
+        SiratiIcon3d.vaultCabinet,
         AppIconBadgeTone.teal,
         l.premiumGateBenefitLimits,
         l.premiumGateBenefitLimitsBody,
@@ -970,8 +976,14 @@ class _Benefits extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         AppListSection(
           children: [
-            for (final (icon, tone, title, body) in items)
-              _BenefitRow(icon: icon, tone: tone, title: title, body: body),
+            for (final (icon, icon3d, tone, title, body) in items)
+              _BenefitRow(
+                icon: icon,
+                icon3d: icon3d,
+                tone: tone,
+                title: title,
+                body: body,
+              ),
           ],
         ),
       ],
@@ -982,12 +994,14 @@ class _Benefits extends StatelessWidget {
 class _BenefitRow extends StatelessWidget {
   const _BenefitRow({
     required this.icon,
+    required this.icon3d,
     required this.tone,
     required this.title,
     required this.body,
   });
 
   final IconData icon;
+  final SiratiIcon3d icon3d;
   final AppIconBadgeTone tone;
   final String title;
   final String body;
@@ -1009,7 +1023,13 @@ class _BenefitRow extends StatelessWidget {
               child: AppIconBadge(
                 icon: icon,
                 tone: tone,
-                size: AppListTileMetrics.groupedIcon,
+                size: AppListTileMetrics.groupedIcon + 8,
+                softFill: true,
+                glyph: Icon3d(
+                  icon3d,
+                  size: AppListTileMetrics.groupedIcon + 2,
+                  fallback: icon,
+                ),
               ),
             ),
             const SizedBox(width: AppListTileMetrics.gap),

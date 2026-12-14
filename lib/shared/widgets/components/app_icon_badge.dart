@@ -25,6 +25,7 @@ class AppIconBadge extends StatelessWidget {
     this.iconSize,
     this.radius,
     this.glyph,
+    this.softFill = false,
   });
 
   final IconData icon;
@@ -36,12 +37,44 @@ class AppIconBadge extends StatelessWidget {
   /// Optional animated/custom glyph widget replacing the default [Icon].
   final Widget? glyph;
 
+  /// Uses a soft translucent tint pedestal in Light Mode (ideal for full-color
+  /// 3D ceramic icons so their own colors pop with high contrast).
+  final bool softFill;
+
   @override
   Widget build(BuildContext context) {
     final c = context.sirati;
     final (bg, fg) = _colorsFor(c);
     final effectiveRadius = radius ?? size * 0.28;
     final effectiveIconSize = iconSize ?? size * 0.56;
+
+    if (softFill) {
+      // Frameless floating 3D mode: no opaque square box or border so the 3D
+      // ceramic object levitates cleanly over the card surface.
+      return SizedBox.square(
+        dimension: size,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: ContinuousRectangleBorder(
+            borderRadius: BorderRadius.circular(effectiveRadius),
+          ),
+          child: Center(
+            child: IconTheme(
+              data: IconThemeData(
+                color: fg,
+                size: effectiveIconSize,
+              ),
+              child: glyph ??
+                  Icon(
+                    icon,
+                    size: effectiveIconSize,
+                    color: fg,
+                  ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return SizedBox.square(
       dimension: size,
@@ -119,43 +152,42 @@ class AppIconBadge extends StatelessWidget {
     }
 
     // Light mode: vibrant iOS fills tuned so white glyphs stay >= 4.5:1.
+    // When [softFill] is true (for full-color 3D ceramic icons), use a calm
+    // 12% tinted pedestal so the 3D object's own colors pop cleanly.
+    (Color, Color) lightPair(Color solid) => softFill
+        ? (Color.alphaBlend(solid.withValues(alpha: 0.12), c.cardFill), solid)
+        : (solid, c.onPrimary);
+
     switch (tone) {
       case AppIconBadgeTone.teal:
-        return (c.primary, c.onPrimary);
+        return lightPair(c.primary);
       case AppIconBadgeTone.blue:
-        return (
+        return lightPair(
           const Color(0xFF0066CC), // ignore: hardcoded_color -- iOS blue badge fill (>= 4.5:1 with white)
-          c.onPrimary,
         );
       case AppIconBadgeTone.purple:
-        return (
+        return lightPair(
           const Color(0xFF7B3FE4), // ignore: hardcoded_color -- iOS purple badge fill (>= 4.5:1 with white)
-          c.onPrimary,
         );
       case AppIconBadgeTone.orange:
-        return (
+        return lightPair(
           const Color(0xFFC25400), // ignore: hardcoded_color -- iOS orange badge fill (>= 4.5:1 with white)
-          c.onPrimary,
         );
       case AppIconBadgeTone.green:
-        return (
+        return lightPair(
           const Color(0xFF1F8238), // ignore: hardcoded_color -- iOS green badge fill (>= 4.5:1 with white)
-          c.onPrimary,
         );
       case AppIconBadgeTone.amber:
-        return (
+        return lightPair(
           const Color(0xFFA66200), // ignore: hardcoded_color -- iOS amber badge fill (>= 4.5:1 with white)
-          c.onPrimary,
         );
       case AppIconBadgeTone.red:
-        return (
+        return lightPair(
           const Color(0xFFD12F29), // ignore: hardcoded_color -- iOS red badge fill (>= 4.5:1 with white)
-          c.onPrimary,
         );
       case AppIconBadgeTone.slate:
-        return (
+        return lightPair(
           const Color(0xFF374147), // ignore: hardcoded_color -- unified dark grey badge fill (>= 9.5:1 with white)
-          c.onPrimary,
         );
       case AppIconBadgeTone.neutral:
         return (c.surfaceContainer, c.textSecondary);

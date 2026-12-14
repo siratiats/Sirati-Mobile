@@ -16,6 +16,7 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/screen_header.dart';
 
@@ -384,7 +385,13 @@ class _UpcomingFeatureRow extends StatelessWidget {
                 child: AppIconBadge(
                   icon: icon,
                   tone: tone,
-                  size: AppListTileMetrics.groupedIcon,
+                  size: AppListTileMetrics.groupedIcon + 8,
+                  softFill: true,
+                  glyph: Icon3d(
+                    SiratiIcon3d.educationCap,
+                    size: AppListTileMetrics.groupedIcon + 2,
+                    fallback: icon,
+                  ),
                 ),
               ),
               const SizedBox(width: AppListTileMetrics.gap),

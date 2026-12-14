@@ -128,6 +128,28 @@ class ApiClient {
     return _decodeObject(response);
   }
 
+  Future<Map<String, dynamic>> patchJson(
+    String path,
+    Map<String, dynamic> body, {
+    Map<String, String>? extraHeaders,
+  }) async {
+    final authorized =
+        await _authorizedHeaders(contentType: 'application/json');
+    final headers = {...authorized.headers, ...?extraHeaders};
+    final response = await _send(
+      () {
+        return _httpClient.patch(
+          ApiConfig.uri(path),
+          headers: headers,
+          body: jsonEncode(body),
+        );
+      },
+      requestToken: authorized.token,
+    );
+
+    return _decodeObject(response);
+  }
+
   Future<Map<String, dynamic>> deleteJson(String path,
       {Map<String, dynamic>? body}) async {
     final authorized = await _authorizedHeaders(

@@ -7,6 +7,7 @@ import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
 import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/rolling_number.dart';
@@ -305,6 +306,7 @@ class MyCvsToolsCard extends StatelessWidget {
         _ToolTile(
           key: createKey,
           icon: Icons.note_add_outlined,
+          icon3d: SiratiIcon3d.createCv,
           tone: AppIconBadgeTone.teal,
           title: l.myCvsToolCreateTitle,
           body: l.myCvsToolCreateBody,
@@ -316,6 +318,7 @@ class MyCvsToolsCard extends StatelessWidget {
           _ToolTile(
             key: scanKey,
             icon: Icons.document_scanner_outlined,
+            icon3d: SiratiIcon3d.atsScanner,
             tone: AppIconBadgeTone.purple,
             title: l.myCvsToolScanTitle,
             body: l.myCvsToolScanBody,
@@ -324,6 +327,7 @@ class MyCvsToolsCard extends StatelessWidget {
           _ToolTile(
             key: targetKey,
             icon: Icons.track_changes_rounded,
+            icon3d: SiratiIcon3d.jobMatch,
             tone: AppIconBadgeTone.orange,
             title: l.myCvsToolTargetTitle,
             body: l.myCvsToolTargetBody,
@@ -339,6 +343,7 @@ class _ToolTile extends StatelessWidget {
   const _ToolTile({
     super.key,
     required this.icon,
+    this.icon3d,
     required this.tone,
     required this.title,
     required this.body,
@@ -347,6 +352,7 @@ class _ToolTile extends StatelessWidget {
   });
 
   final IconData icon;
+  final SiratiIcon3d? icon3d;
   final AppIconBadgeTone tone;
   final String title;
   final String body;
@@ -366,8 +372,17 @@ class _ToolTile extends StatelessWidget {
     final iconBox = AppIconBadge(
       icon: icon,
       tone: tone,
-      size: 42,
-      radius: 12,
+      size: icon3d != null ? 62 : 48,
+      radius: 16,
+      softFill: icon3d != null,
+      glyph: icon3d != null
+          ? Icon3d(
+              icon3d!,
+              size: 54,
+              ambientGlow: c.primary,
+              fallback: icon,
+            )
+          : null,
     );
     final titleText = Text(
       title,
@@ -435,6 +450,105 @@ class _ToolTile extends StatelessWidget {
                         bodyText,
                       ],
                     ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Prominent "Document Vault" entry card on the shortened My CVs tab.
+class MyCvsVaultCard extends StatelessWidget {
+  const MyCvsVaultCard({
+    super.key,
+    required this.onTap,
+    this.cvCount = 0,
+  });
+
+  static const cardKey = ValueKey('my-cvs-vault-entry');
+
+  final VoidCallback onTap;
+  final int cvCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sirati;
+    final english = Localizations.localeOf(context).languageCode == 'en';
+    const radius = BorderRadius.all(Radius.circular(AppRadius.card));
+
+    return PressScale(
+      child: Semantics(
+        button: true,
+        child: Material(
+          key: cardKey,
+          color: c.cardFill,
+          shape: const RoundedRectangleBorder(borderRadius: radius),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              if (!MotionSettings.reduce(context)) {
+                unawaited(HapticFeedback.selectionClick());
+              }
+              onTap();
+            },
+            highlightColor: c.pressOverlay(c.cardFill),
+            splashFactory: NoSplash.splashFactory,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                children: [
+                  AppIconBadge(
+                    icon: Icons.inventory_2_outlined,
+                    tone: AppIconBadgeTone.teal,
+                    size: 64,
+                    radius: 17,
+                    softFill: true,
+                    glyph: Icon3d(
+                      SiratiIcon3d.vaultCabinet,
+                      size: 56,
+                      ambientGlow: c.primary,
+                      fallback: Icons.inventory_2_outlined,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          english ? 'Document Vault' : 'مخزن الملفات',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.of(
+                            context,
+                            AppTypography.titleSm,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          english
+                              ? 'Store your CVs, certificates, and career files here.'
+                              : 'خزن جميع ملفاتك وسيرك الذاتية المهمة هنا.',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.of(
+                            context,
+                            AppTypography.bodySm,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textSecondary,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

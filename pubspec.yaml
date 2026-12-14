@@ -60,6 +60,8 @@ dependencies:
   # Profile photo from the gallery or camera (official flutter.dev plugin;
   # file_picker has no camera). Cropping is done in-app with dart:ui.
   image_picker: ^1.2.4
+  # Pure-Dart PDF generator for bundling scanned document pages on-device.
+  pdf: ^3.11.1
   purchases_flutter: ^11.0.0
 
 dev_dependencies:
@@ -76,6 +78,9 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+
+  assets:
+    - assets/icons_3d/
 
   fonts:
     - family: IBM Plex Sans Arabic

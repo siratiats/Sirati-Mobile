@@ -39,7 +39,20 @@ import 'package:sirati/shared/widgets/sirati_refresh_indicator.dart';
 /// "My CVs" tab (design/cv-tab): tools to create, scan, upload or target a
 /// job, then saved CVs with open, edit, download (per template) and delete.
 class MyCvsScreen extends ConsumerStatefulWidget {
-  const MyCvsScreen({super.key});
+  const MyCvsScreen({
+    super.key,
+    this.showFullList = true,
+    this.showAppBar = false,
+  });
+
+  /// When `false` (Tab 2 hub in HomeScreen), shows the 3 tools + the prominent
+  /// Document Vault card. When `true`, shows the full saved CVs list with
+  /// edit/download/delete actions.
+  final bool showFullList;
+
+  /// When `true` (opened as a standalone route from the pinned «سيرتي الذاتية»
+  /// folder inside Document Vault), wraps the list in a Scaffold with AppBar.
+  final bool showAppBar;
 
   /// Frosted glass card key for the living empty state (0 saved CVs).
   static const emptyGlassKey = MyCvsEmptyCard.glassKey;
@@ -276,6 +289,13 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
     }());
   }
 
+  void _openDocumentVault() {
+    unawaited(() async {
+      await Navigator.of(context).pushNamed(AppRoutes.documentVault);
+      if (mounted) await _refresh();
+    }());
+  }
+
   /// Opens the CV. With [card] (the tapped card's context) the page morphs
   /// out of that card and carries recent vertical scroll velocity.
   void _open(CvListItem item, {BuildContext? card}) {
@@ -306,7 +326,7 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
     final cvs = ref.watch(myCvsProvider(english));
 
     // The header and the bar pad themselves below the status bar.
-    return SafeArea(
+    final body = SafeArea(
       top: false,
       bottom: false,
       child: LayoutBuilder(
@@ -350,18 +370,31 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
                         shell: shell),
                   ),
                 ),
-                PositionedDirectional(
-                  top: 0,
-                  start: 0,
-                  end: 0,
-                  child: _slimHeader(context, data),
-                ),
+                if (!widget.showAppBar)
+                  PositionedDirectional(
+                    top: 0,
+                    start: 0,
+                    end: 0,
+                    child: _slimHeader(context, data),
+                  ),
               ],
             ),
           );
         },
       ),
     );
+
+    if (widget.showAppBar) {
+      return Scaffold(
+        backgroundColor: context.sirati.pageBackground,
+        appBar: AppBar(
+          title: Text(english ? 'My CVs' : 'سيرتي الذاتية'),
+          centerTitle: true,
+        ),
+        body: body,
+      );
+    }
+    return body;
   }
 
   /// Whether the large title's top row has scrolled out, so the slim header
@@ -447,6 +480,52 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
   }) {
     final items = data.items;
     final gutter = EdgeInsets.symmetric(horizontal: horizontalPadding);
+
+    // Shortened Tab 2 Hub (Mockup 4): 3 Tools + prominent «مخزن الملفات» card.
+    if (!widget.showFullList) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(bottom: dashboardScrollEnd(context)),
+        children: [
+          MyCvsHeader(
+            title: _title(context, data),
+            unreadCount: SessionCache.instance.unreadCount,
+            onNotifications: () =>
+                Navigator.of(context).pushNamed(AppRoutes.notifications),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          shell(Padding(
+            padding: gutter,
+            child: MotionReveal(
+              order: 0,
+              child: MyCvsToolsCard(
+                onCreate: _openGenerator,
+                onScan: _openScan,
+                onTarget: _openJobMatch,
+              ),
+            ),
+          )),
+          const SizedBox(height: AppSpacing.md),
+          shell(Padding(
+            padding: gutter,
+            child: MotionReveal(
+              order: 1,
+              child: MyCvsVaultCard(
+                cvCount: data.total,
+                onTap: _openDocumentVault,
+              ),
+            ),
+          )),
+          if (data.offline)
+            shell(Padding(
+              padding: gutter.copyWith(top: AppSpacing.md),
+              child: OfflineCacheBanner(english: english, surface: 'cvs'),
+            )),
+        ],
+      );
+    }
+
+    // Full saved CVs folder view (opened from pinned «سيرتي الذاتية» folder).
     // Header block, then the empty state or every card (+ pagination loader).
     final itemCount =
         items.isEmpty ? 2 : items.length + 1 + (data.hasMore ? 1 : 0);
@@ -457,6 +536,22 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
       itemCount: itemCount,
       itemBuilder: (context, index) {
         if (index == 0) {
+          if (widget.showAppBar) {
+            return shell(Padding(
+              padding: gutter.copyWith(top: AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (data.offline) ...[
+                    OfflineCacheBanner(english: english, surface: 'cvs'),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  MyCvsListHeading(count: data.total),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+              ),
+            ));
+          }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

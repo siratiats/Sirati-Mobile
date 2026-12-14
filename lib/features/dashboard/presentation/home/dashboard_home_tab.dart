@@ -30,6 +30,7 @@ import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/app_icon_badge.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/loading/app_async_body.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/loading/async_value_snapshot.dart';
@@ -368,12 +369,19 @@ class _EducationSoonStrip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            const AppIconBadge(
+            AppIconBadge(
               icon: Icons.school_outlined,
               tone: AppIconBadgeTone.neutral,
-              size: 38,
+              size: 46,
               iconSize: 20,
-              radius: 10,
+              radius: 12,
+              softFill: true,
+              glyph: Icon3d(
+                SiratiIcon3d.educationCap,
+                size: 38,
+                ambientGlow: c.primary,
+                fallback: Icons.school_outlined,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
