@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -13,6 +12,7 @@ import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/document_vault/application/document_scanner_service.dart';
 import 'package:sirati/features/document_vault/data/vault_api_service.dart';
 import 'package:sirati/features/document_vault/domain/vault_models.dart';
+import 'package:sirati/features/document_vault/domain/vault_share_name.dart';
 import 'package:sirati/features/document_vault/presentation/create_folder_sheet.dart';
 import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
@@ -24,6 +24,30 @@ import 'package:sirati/shared/widgets/components/app_sheet.dart';
 import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/sirati_refresh_indicator.dart';
+
+/// Injectable OS share-sheet launcher for Document Vault files (overridden in
+/// widget tests to assert filename/bytes/gate invariants without native channels).
+typedef VaultShareFiles = Future<void> Function(
+  List<XFile> files, {
+  required List<String> fileNameOverrides,
+  String? subject,
+  Rect? sharePositionOrigin,
+});
+
+Future<void> _systemVaultShare(
+  List<XFile> files, {
+  required List<String> fileNameOverrides,
+  String? subject,
+  Rect? sharePositionOrigin,
+}) =>
+    Share.shareXFiles(
+      files,
+      fileNameOverrides: fileNameOverrides,
+      subject: subject,
+      sharePositionOrigin: sharePositionOrigin,
+    );
+
+final vaultShareProvider = Provider<VaultShareFiles>((_) => _systemVaultShare);
 
 /// Inside a custom Document Vault folder:
 /// list files, add via camera document scanner (PDF) or device picker,
@@ -258,7 +282,26 @@ class _VaultFolderScreenState extends ConsumerState<VaultFolderScreen> {
     }
   }
 
-  Future<void> _downloadAndShare(VaultFile file) async {
+  Rect _anchorRectFor(BuildContext anchorContext) {
+    final renderObject = anchorContext.findRenderObject();
+    if (renderObject is RenderBox &&
+        renderObject.hasSize &&
+        !renderObject.size.isEmpty) {
+      return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+    }
+    final size = MediaQuery.sizeOf(context);
+    return Rect.fromCenter(
+      center: Offset(size.width / 2, size.height / 2),
+      width: 1,
+      height: 1,
+    );
+  }
+
+  Future<void> _downloadAndShare(
+    VaultFile file, {
+    required BuildContext anchorContext,
+  }) async {
+    if (_busy) return;
     if (!_accessPolicy.canDownload) {
       final unlocked =
           await PremiumPromptSheet.show(context, PremiumFeature.download);
@@ -266,29 +309,39 @@ class _VaultFolderScreenState extends ConsumerState<VaultFolderScreen> {
       return;
     }
 
-    final english = AppLocale.isEnglish(context);
+    // Capture the tapped row's rect BEFORE any async gap so iPadOS popovers
+    // point accurately to the tapped row.
+    final origin = _anchorRectFor(anchorContext);
+
     setState(() => _busy = true);
     try {
       final bytes =
           await ref.read(vaultApiServiceProvider).downloadFileBytes(file.id);
       if (!mounted) return;
-      if (kIsWeb) {
-        AppSnackBar.info(
+      if (!isValidVaultDownloadBytes(bytes, extension: file.extension)) {
+        final english = AppLocale.isEnglish(context);
+        AppSnackBar.error(
           context,
-          english ? 'Downloaded ${file.displayName}' : 'تم تنزيل ${file.displayName}',
+          english
+              ? 'Could not open this file. Please try again.'
+              : 'تعذّر فتح هذا الملف، حاول مرة أخرى.',
         );
         return;
       }
-      final tempDir = Directory.systemTemp;
-      final safeBase = file.displayName
-          .replaceAll(RegExp(r'[^\w\u0600-\u06FF\-\s]'), '_')
-          .trim();
-      final filename =
-          '${safeBase.isEmpty ? 'document_${file.id}' : safeBase}.${file.extension}';
-      final outFile = File('${tempDir.path}/$filename');
-      await outFile.writeAsBytes(bytes, flush: true);
-      if (!mounted) return;
-      await Share.shareXFiles([XFile(outFile.path)], text: file.displayName);
+
+      final filename = vaultShareFilename(file);
+      await ref.read(vaultShareProvider)(
+        [
+          XFile.fromData(
+            bytes,
+            mimeType: file.mimeType,
+            name: filename,
+          ),
+        ],
+        fileNameOverrides: [filename],
+        subject: file.displayName,
+        sharePositionOrigin: origin,
+      );
     } catch (error) {
       if (!mounted) return;
       if (PremiumPromptSheet.handle(context, error, onUnlocked: _loadFiles)) {
@@ -616,13 +669,17 @@ class _VaultFolderScreenState extends ConsumerState<VaultFolderScreen> {
                   )
                 else
                   for (final file in _files) ...[
-                    _VaultFileRow(
-                      file: file,
-                      english: english,
-                      accessPolicy: _accessPolicy,
-                      onTap: () => unawaited(_downloadAndShare(file)),
-                      onRename: () => unawaited(_renameFile(file)),
-                      onDelete: () => unawaited(_deleteFile(file)),
+                    Builder(
+                      builder: (rowContext) => _VaultFileRow(
+                        file: file,
+                        english: english,
+                        accessPolicy: _accessPolicy,
+                        onTap: () => unawaited(
+                          _downloadAndShare(file, anchorContext: rowContext),
+                        ),
+                        onRename: () => unawaited(_renameFile(file)),
+                        onDelete: () => unawaited(_deleteFile(file)),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                   ],

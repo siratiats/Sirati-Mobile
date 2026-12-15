@@ -1,0 +1,150 @@
+name: iOS TestFlight Release (Mac M3 Runner)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Optional iOS build number (leave empty for auto: run_number + 140)"
+        required: false
+        default: ""
+      run_tests:
+        description: "Run Flutter tests on Mac M3 (-j 2 for 8GB RAM)"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-release-mac-m3
+  cancel-in-progress: false
+
+jobs:
+  build-and-upload-ios:
+    runs-on: [self-hosted, macOS, ARM64, mac-m3-ios]
+    timeout-minutes: 45
+    env:
+      SIRATI_API_BASE_URL: "https://siratie.com/api"
+      APPLE_TEAM_ID: "2P83799SYD"
+      LANG: "en_US.UTF-8"
+      LC_ALL: "en_US.UTF-8"
+
+    steps:
+      - name: Configure Mac PATH
+        run: |
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify release secrets & files
+        env:
+          REVENUECAT_IOS_KEY: ${{ secrets.REVENUECAT_IOS_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: |
+          case "$REVENUECAT_IOS_KEY" in
+            appl_*) ;;
+            *) echo "Missing or invalid REVENUECAT_IOS_KEY secret (expected appl_...)"; exit 1 ;;
+          esac
+          for var in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY_BASE64; do
+            if [ -z "${!var:-}" ]; then
+              echo "Missing required secret: $var"
+              exit 1
+            fi
+          done
+          if [ ! -f ios/Runner/GoogleService-Info.plist ]; then
+            echo "ios/Runner/GoogleService-Info.plist is missing"
+            exit 1
+          fi
+          plutil -lint ios/Runner/PrivacyInfo.xcprivacy
+
+      - name: Get Flutter packages & l10n
+        run: |
+          flutter --version
+          flutter pub get
+          flutter gen-l10n
+
+      - name: Install CocoaPods
+        run: |
+          cd ios
+          pod install --deployment
+
+      - name: Analyze Dart code
+        run: flutter analyze
+
+      - name: Run Flutter tests (optional, 8GB RAM safe)
+        if: ${{ inputs.run_tests }}
+        run: flutter test -j 2 --exclude-tags golden
+
+      - name: Prepare App Store Connect API key & ExportOptions
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          chmod 700 "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+
+          cat <<EOF > "$RUNNER_TEMP/ExportOptions.plist"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>uploadSymbols</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Build iOS IPA (Release)
+        env:
+          REVENUECAT_IOS_KEY: ${{ secrets.REVENUECAT_IOS_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          if [ -n "${{ inputs.build_number }}" ]; then
+            BUILD_NUM="${{ inputs.build_number }}"
+          else
+            BUILD_NUM=$(( GITHUB_RUN_NUMBER + 140 ))
+          fi
+          APP_VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          echo "Building Siratie v${APP_VERSION} (${BUILD_NUM})"
+
+          flutter build ipa --release \
+            --export-options-plist="$RUNNER_TEMP/ExportOptions.plist" \
+            --build-number="$BUILD_NUM" \
+            --dart-define=FLAVOR=prod \
+            --dart-define=SIRATI_API_BASE_URL="$SIRATI_API_BASE_URL" \
+            --dart-define=SIRATI_APP_VERSION="$APP_VERSION" \
+            --dart-define=REVENUECAT_IOS_KEY="$REVENUECAT_IOS_KEY" \
+            --dart-define=SIRATI_GOOGLE_SIGN_IN=true \
+            --dart-define=SIRATI_APPLE_SIGN_IN=true \
+            --dart-define=SENTRY_DSN="${SENTRY_DSN:-}" \
+            --dart-define=SENTRY_ENVIRONMENT=production \
+            --dart-define=SENTRY_RELEASE="sirati@${APP_VERSION}+${BUILD_NUM}"
+
+      - name: Upload IPA to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          IPA_PATH=$(ls build/ios/ipa/*.ipa | head -n 1)
+          echo "Uploading $IPA_PATH to App Store Connect..."
+          xcrun altool --upload-app \
+            -f "$IPA_PATH" \
+            -t ios \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID" \
+            --apiKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Clean up temporary API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/ExportOptions.plist"

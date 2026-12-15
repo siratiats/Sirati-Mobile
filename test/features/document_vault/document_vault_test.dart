@@ -9,19 +9,38 @@ import 'package:sirati/core/routing/app_router.dart';
 import 'package:sirati/core/routing/app_routes.dart';
 import 'package:sirati/features/document_vault/data/vault_api_service.dart';
 import 'package:sirati/features/document_vault/domain/vault_models.dart';
+import 'package:sirati/features/document_vault/domain/vault_share_name.dart';
 import 'package:sirati/features/document_vault/presentation/document_vault_screen.dart';
+import 'package:sirati/features/document_vault/presentation/vault_folder_screen.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/theme/vault_folder_palette.dart';
 import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 
 class _FakeVaultApiService extends VaultApiService {
-  _FakeVaultApiService(this._overview) : super(apiClient: ApiClient());
+  _FakeVaultApiService(
+    this._overview, {
+    this.files = const [],
+    this.downloadBytes,
+  }) : super(apiClient: ApiClient());
 
   final VaultOverview _overview;
+  final List<VaultFile> files;
+  final Uint8List? downloadBytes;
 
   @override
   Future<VaultOverview> getOverview() async => _overview;
+
+  @override
+  Future<({List<VaultFile> files, bool canUseVault})> listFiles(
+    int folderId, {
+    String sort = 'newest',
+  }) async =>
+      (files: files, canUseVault: _overview.accessPolicy == VaultAccessPolicy.pro);
+
+  @override
+  Future<Uint8List> downloadFileBytes(int fileId) async =>
+      downloadBytes ?? Uint8List(0);
 }
 
 double _contrastRatio(Color a, Color b) {
@@ -167,5 +186,189 @@ void main() {
       final data = await rootBundle.load(mapped.assetPath);
       expect(data.lengthInBytes, greaterThan(100));
     }
+  });
+
+  test('vaultShareFilename satisfies cross-platform safety & idempotency invariants', () {
+    final samples = <String>[
+      '',
+      '   ',
+      '...',
+      '../etc/passwd',
+      'شهادة القيادة 2026',
+      'Résumé_Été_İstanbul',
+      'file\x00with\ncontrol\tchars:?"<>|/*',
+      'A' * 400,
+      'شهادة' * 60,
+      '///___///',
+    ];
+    final exts = <String>['pdf', '.PDF', '', 'a/b', 'DOCX', 'verylongextension'];
+
+    for (var i = 0; i < samples.length; i++) {
+      for (final ext in exts) {
+        final file = VaultFile(
+          id: i + 1,
+          folderId: 1,
+          displayName: samples[i],
+          originalFilename: 'orig.pdf',
+          mimeType: 'application/pdf',
+          extension: ext,
+          sizeBytes: 1024,
+          source: 'upload',
+        );
+        final out = vaultShareFilename(file);
+        expect(out.length, lessThanOrEqualTo(90), reason: 'too long: $out');
+        expect(out, isNot(startsWith('.')), reason: 'leading dot: $out');
+        expect(RegExp(r'[\x00-\x1F\x7F/\\:*?"<>|]').hasMatch(out), isFalse,
+            reason: 'unsafe char in: $out');
+        expect(RegExp(r'^[^.].*\.[a-z0-9]{1,8}$').hasMatch(out), isTrue,
+            reason: 'bad format: $out');
+
+        // Idempotent when fed back in as displayName
+        final roundTrip = vaultShareFilename(VaultFile(
+          id: file.id,
+          folderId: file.folderId,
+          displayName: out,
+          originalFilename: file.originalFilename,
+          mimeType: file.mimeType,
+          extension: ext,
+          sizeBytes: file.sizeBytes,
+          source: file.source,
+        ));
+        expect(roundTrip, out, reason: 'not idempotent for: $out');
+      }
+    }
+
+    // Pure Arabic and ASCII names are preserved verbatim
+    final arabicPdf = VaultFile(
+      id: 7,
+      folderId: 1,
+      displayName: 'شهادة التحول الرقمي',
+      originalFilename: 'x.pdf',
+      mimeType: 'application/pdf',
+      extension: 'pdf',
+      sizeBytes: 100,
+      source: 'upload',
+    );
+    expect(vaultShareFilename(arabicPdf), 'شهادة التحول الرقمي.pdf');
+  });
+
+  testWidgets('VaultFolderScreen blocks empty/non-PDF bytes and shares valid PDF with matching override',
+      (tester) async {
+    const folder = VaultFolder(
+      id: 1,
+      isSystem: false,
+      systemKey: null,
+      name: 'الشهادات',
+      nameAr: null,
+      nameEn: null,
+      icon: 'certificate',
+      color: 'green',
+      filesCount: 1,
+      sortOrder: 0,
+    );
+    const pdfFile = VaultFile(
+      id: 11,
+      folderId: 1,
+      displayName: 'شهادة القيادة',
+      originalFilename: 'lead.pdf',
+      mimeType: 'application/pdf',
+      extension: 'pdf',
+      sizeBytes: 1200,
+      source: 'upload',
+    );
+    final proOverview = VaultOverview(
+      accessPolicy: VaultAccessPolicy.pro,
+      usedBytes: 1200,
+      quotaBytes: 150 * 1024 * 1024,
+      maxFileBytes: 10 * 1024 * 1024,
+      filesCount: 1,
+      maxFiles: 100,
+      foldersCount: 1,
+      maxFolders: 20,
+      retentionDays: 365,
+      systemFolder: folder,
+      folders: const [folder],
+    );
+
+    // 1. Empty bytes must NEVER invoke OS share sheet.
+    var shareCalls = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          vaultApiServiceProvider.overrideWithValue(
+            _FakeVaultApiService(
+              proOverview,
+              files: const [pdfFile],
+              downloadBytes: Uint8List(0),
+            ),
+          ),
+          vaultShareProvider.overrideWithValue(
+            (files, {required fileNameOverrides, subject, sharePositionOrigin}) async {
+              shareCalls++;
+            },
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.light,
+          home: const VaultFolderScreen(
+            folder: folder,
+            accessPolicy: VaultAccessPolicy.pro,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شهادة القيادة'));
+    await tester.pumpAndSettle();
+    expect(shareCalls, 0);
+
+    // 2. Valid %PDF- bytes invoke share with matching override & payload bytes.
+    Uint8List? sharedBytes;
+    String? sharedOverride;
+    Rect? sharedOrigin;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          vaultApiServiceProvider.overrideWithValue(
+            _FakeVaultApiService(
+              proOverview,
+              files: const [pdfFile],
+              downloadBytes: Uint8List.fromList('%PDF-1.4\n%%EOF'.codeUnits),
+            ),
+          ),
+          vaultShareProvider.overrideWithValue(
+            (files, {required fileNameOverrides, subject, sharePositionOrigin}) async {
+              shareCalls++;
+              sharedBytes = await files.single.readAsBytes();
+              sharedOverride = fileNameOverrides.single;
+              sharedOrigin = sharePositionOrigin;
+            },
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.light,
+          home: const VaultFolderScreen(
+            folder: folder,
+            accessPolicy: VaultAccessPolicy.pro,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شهادة القيادة'));
+    await tester.pumpAndSettle();
+
+    expect(shareCalls, 1);
+    expect(sharedOverride, 'شهادة القيادة.pdf');
+    expect(isValidVaultDownloadBytes(sharedBytes!, extension: 'pdf'), isTrue);
+    expect(sharedOrigin, isNotNull);
+    expect(sharedOrigin!.isEmpty, isFalse);
   });
 }
