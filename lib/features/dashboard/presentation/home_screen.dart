@@ -296,7 +296,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   : switch (tab) {
                                       DashboardTab.home =>
                                         DashboardHomeTab(onNavigate: _setTab),
-                                      DashboardTab.myCvs => const MyCvsScreen(),
+                                      DashboardTab.myCvs =>
+                                        const MyCvsScreen(showFullList: false),
                                       _ => const SizedBox.shrink(),
                                     },
                         )
