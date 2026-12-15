@@ -411,6 +411,7 @@ class AppTheme {
         backgroundColor: c.cardFill,
         disabledColor: c.cardFill,
         selectedColor: c.primaryLight,
+        surfaceTintColor: Colors.transparent,
         checkmarkColor: c.primaryInk,
         showCheckmark: true,
         labelStyle: AppTypography.labelMd.resolve(arabic: arabic).copyWith(
@@ -531,6 +532,11 @@ class AppTheme {
     final fill = PageSurface.fillColor(c, PageSurfaceKind.grouped);
     final secondary = secondaryButtonStyle(c, fill);
     return base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        surface: fill,
+        surfaceContainerLow: fill,
+      ),
+      canvasColor: fill,
       scaffoldBackgroundColor: page,
       appBarTheme: base.appBarTheme.copyWith(backgroundColor: barColor(c, page)),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
@@ -546,6 +552,10 @@ class AppTheme {
       chipTheme: base.chipTheme.copyWith(
         backgroundColor: fill,
         disabledColor: fill,
+        color: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return c.primaryLight;
+          return fill;
+        }),
       ),
       cardTheme: base.cardTheme.copyWith(color: fill),
     );
