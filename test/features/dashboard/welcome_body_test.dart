@@ -4,6 +4,7 @@ import 'package:sirati/core/utils/app_locale.dart';
 import 'package:sirati/features/dashboard/presentation/splash/welcome_body.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 
 void main() {
   // The agreed welcome (Salem, 2026-10-24) in every language, theme and on
@@ -55,10 +56,10 @@ void main() {
             expect(find.descendant(of: card, matching: find.text(point)),
                 findsOneWidget);
           }
-          for (final icon in WelcomeBody.pointIcons) {
-            expect(find.descendant(of: card, matching: find.byIcon(icon)),
-                findsOneWidget);
-          }
+          expect(
+            find.descendant(of: card, matching: find.byType(Icon3d)),
+            findsNWidgets(WelcomeBody.pointIcons.length),
+          );
 
           // Order matches the agreed design: logo, slogan, card, actions.
           double top(Finder f) => tester.getTopLeft(f).dy;

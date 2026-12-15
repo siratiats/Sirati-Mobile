@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- OLED pure black surface, matching SiratiColors.dark.background, so night
+    <!-- Hybrid Executive Dark surface, matching SiratiColors.dark.background, so night
          launch does not flash before Flutter paints. -->
-    <color name="splash_background">#000000</color>
+    <color name="splash_background">#0B0D0F</color>
 </resources>

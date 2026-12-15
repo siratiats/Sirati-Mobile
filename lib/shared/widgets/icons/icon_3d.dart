@@ -236,39 +236,18 @@ class _Icon3dState extends State<Icon3d> with TickerProviderStateMixin {
               alignment: Alignment.center,
               clipBehavior: Clip.none,
               children: [
-                if (glowColor != null)
+                if (glowColor != null || widget.showShadow)
                   Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            glowColor.withValues(alpha: isDark ? 0.22 : 0.14),
-                            glowColor.withValues(alpha: 0.0),
-                          ],
-                          stops: const [0.15, 0.85],
+                    child: CustomPaint(
+                      painter: _Icon3dBackdropPainter(
+                        glowColor: glowColor?.withValues(
+                          alpha: isDark ? 0.22 : 0.14,
                         ),
-                      ),
-                    ),
-                  ),
-                if (widget.showShadow)
-                  Positioned(
-                    bottom: 0,
-                    child: Transform.scale(
-                      scaleX: shadowScale,
-                      scaleY: 1.0,
-                      child: Container(
-                        width: widget.size * 0.64,
-                        height: math.max(5.0, widget.size * 0.12),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          gradient: RadialGradient(
-                            colors: [
-                              shadowInk.withValues(alpha: shadowOpacity),
-                              shadowInk.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
+                        shadowColor: widget.showShadow
+                            ? shadowInk.withValues(alpha: shadowOpacity)
+                            : null,
+                        shadowScale: shadowScale,
+                        iconSize: widget.size,
                       ),
                     ),
                   ),
@@ -288,4 +267,52 @@ class _Icon3dState extends State<Icon3d> with TickerProviderStateMixin {
       ),
     );
   }
+}
+
+class _Icon3dBackdropPainter extends CustomPainter {
+  const _Icon3dBackdropPainter({
+    required this.glowColor,
+    required this.shadowColor,
+    required this.shadowScale,
+    required this.iconSize,
+  });
+
+  final Color? glowColor;
+  final Color? shadowColor;
+  final double shadowScale;
+  final double iconSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    if (glowColor != null) {
+      final glowPaint = Paint()
+        ..color = glowColor!
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, iconSize * 0.28);
+      canvas.drawCircle(center, iconSize * 0.34, glowPaint);
+    }
+    if (shadowColor != null) {
+      final shadowW = iconSize * 0.56 * shadowScale;
+      final shadowH = math.max(4.0, iconSize * 0.10);
+      final rect = Rect.fromCenter(
+        center: Offset(center.dx, size.height - shadowH * 0.65),
+        width: shadowW,
+        height: shadowH,
+      );
+      final shadowPaint = Paint()
+        ..color = shadowColor!
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          math.max(3.5, iconSize * 0.08),
+        );
+      canvas.drawOval(rect, shadowPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Icon3dBackdropPainter old) =>
+      old.glowColor != glowColor ||
+      old.shadowColor != shadowColor ||
+      old.shadowScale != shadowScale ||
+      old.iconSize != iconSize;
 }
