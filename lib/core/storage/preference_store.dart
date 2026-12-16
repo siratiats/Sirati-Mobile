@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sirati/core/l10n/remote_l10n_models.dart';
+import 'package:sirati/shared/models/auth_session.dart';
 
 /// Lightweight secure preferences (language, notification opt-in, CV draft).
 ///
@@ -18,6 +19,7 @@ class PreferenceStore {
   static const reviewRequestedKey = 'sirati_review_requested';
   static const cvGenerationCountKey = 'sirati_cv_generation_count';
   static const educationInterestKey = 'sirati_education_interest';
+  static const cachedUserKey = 'sirati_cached_user';
 
   /// Bump when the draft JSON shape changes incompatibly.
   static const cvDraftSchemaVersion = 1;
@@ -124,4 +126,30 @@ class PreferenceStore {
     await saveCvGenerationCount(next);
     return next;
   }
+
+  /// Last-known authenticated user profile (without token) so cold launches
+  /// show the cached name, subscription badge, and profile photo immediately.
+  Future<AuthUser?> readCachedUser() async {
+    try {
+      final raw = await _storage.read(key: cachedUserKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final user = AuthUser.fromJson(Map<String, dynamic>.from(decoded));
+      return user.id > 0 ? user : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCachedUser(AuthUser user) async {
+    try {
+      await _storage.write(
+        key: cachedUserKey,
+        value: jsonEncode(user.toJson()),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> clearCachedUser() => _storage.delete(key: cachedUserKey);
 }

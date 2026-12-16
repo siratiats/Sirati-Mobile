@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/network/api_exception.dart';
 import 'package:sirati/core/storage/auth_token_store.dart';
 import 'package:sirati/core/storage/preference_store.dart';
 import 'package:sirati/shared/models/auth_session.dart';
 import 'package:sirati/shared/services/auth_api_service_provider.dart';
+import 'package:sirati/shared/services/avatar_cache.dart';
+import 'package:sirati/shared/services/session_cache.dart';
 
 /// Where the app should go after the splash.
 sealed class LaunchDestination {
@@ -38,11 +42,15 @@ class SessionBootstrap {
     required this.readToken,
     required this.fetchUser,
     required this.onboardingCompleted,
+    this.readCachedUser,
+    this.warmAvatar,
   });
 
   final Future<String?> Function() readToken;
   final Future<AuthUser?> Function() fetchUser;
   final Future<bool> Function() onboardingCompleted;
+  final Future<AuthUser?> Function()? readCachedUser;
+  final Future<void> Function(String? avatarUrl)? warmAvatar;
 
   Future<LaunchDestination> resolve() async {
     if (await hasToken()) {
@@ -68,10 +76,20 @@ class SessionBootstrap {
   /// and every API call is re-authorised server-side, so offline users keep
   /// their cached content.
   Future<LaunchDestination?> authenticated() async {
+    // Hydrate the last-known user and pre-warm the profile photo from disk
+    // while `/auth/me` is in flight so Home paints the avatar on frame 0.
+    await _hydrateCachedUser();
     try {
       final user = await fetchUser();
-      if (user != null && !user.emailVerified) {
-        return LaunchVerifyEmail(user.email);
+      if (user != null) {
+        final avatarUrl = user.avatarUrl;
+        if (avatarUrl != null && avatarUrl.trim().isNotEmpty) {
+          final warm = warmAvatar;
+          if (warm != null) unawaited(warm(avatarUrl));
+        }
+        if (!user.emailVerified) {
+          return LaunchVerifyEmail(user.email);
+        }
       }
     } on ApiException catch (e) {
       // The 401 handler clears the session; land on the signed-out flow
@@ -81,6 +99,28 @@ class SessionBootstrap {
       // Offline or unexpected: continue to Home.
     }
     return const LaunchHome();
+  }
+
+  Future<void> _hydrateCachedUser() async {
+    final reader = readCachedUser;
+    if (reader == null) return;
+    final startGen = SessionCache.instance.generation;
+    try {
+      final cached = await reader();
+      if (cached == null || SessionCache.instance.generation != startGen) {
+        return;
+      }
+      if (SessionCache.instance.user.value == null) {
+        SessionCache.instance.setUser(cached);
+      }
+      final avatarUrl = cached.avatarUrl;
+      if (avatarUrl != null && avatarUrl.trim().isNotEmpty) {
+        final warm = warmAvatar;
+        if (warm != null) unawaited(warm(avatarUrl));
+      }
+    } catch (_) {
+      // Corrupt or unreadable cache never blocks launch.
+    }
   }
 
   /// Onboarding until it's been completed once; unreadable prefs show it.
@@ -101,5 +141,7 @@ final sessionBootstrapProvider = Provider<SessionBootstrap>((ref) {
     readToken: tokens.readToken,
     fetchUser: auth.me,
     onboardingCompleted: prefs.readOnboardingCompleted,
+    readCachedUser: prefs.readCachedUser,
+    warmAvatar: AvatarCache.instance.warm,
   );
 });

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:sirati/core/network/analytics_service.dart';
 import 'package:sirati/core/storage/user_scoped_storage.dart';
+import 'package:sirati/shared/services/avatar_cache.dart';
 import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/services/notification_service.dart';
 import 'package:sirati/shared/services/pdf_bytes_cache.dart';
@@ -53,6 +54,7 @@ class LocalSessionCleanup {
             run: clearCaches ??
                 () async {
                   PdfBytesCache.clear();
+                  await AvatarCache.instance.clear();
                   await MobileContentService.clearAllCaches();
                 },
           ),

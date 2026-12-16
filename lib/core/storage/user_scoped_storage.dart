@@ -22,6 +22,7 @@ abstract final class UserScopedKeys {
     PreferenceStore.cvDraftKey,
     PreferenceStore.educationInterestKey,
     PreferenceStore.notificationsKey,
+    PreferenceStore.cachedUserKey,
   ];
 
   static bool isUserScopedPreference(String key) =>

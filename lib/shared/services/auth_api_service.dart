@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:sirati/core/network/analytics_service.dart';
 import 'package:sirati/core/network/api_client.dart';
 import 'package:sirati/core/storage/auth_token_store.dart';
+import 'package:sirati/core/storage/preference_store.dart';
 import 'package:sirati/shared/models/auth_session.dart';
+import 'package:sirati/shared/services/avatar_cache.dart';
 import 'package:sirati/shared/services/local_session_cleanup.dart';
 import 'package:sirati/shared/services/notification_service.dart';
 import 'package:sirati/shared/services/session_cache.dart';
@@ -14,8 +17,10 @@ class AuthApiService {
     ApiClient? apiClient,
     ApiClient? publicApiClient,
     AuthTokenStore tokenStore = const AuthTokenStore(),
+    PreferenceStore preferenceStore = const PreferenceStore(),
     LocalSessionCleanup? localSessionCleanup,
   })  : _tokenStore = tokenStore,
+        _preferenceStore = preferenceStore,
         _localSessionCleanup = localSessionCleanup ??
             LocalSessionCleanup(clearToken: tokenStore.clearToken),
         _apiClient =
@@ -25,6 +30,7 @@ class AuthApiService {
   final ApiClient _apiClient;
   final ApiClient _publicClient;
   final AuthTokenStore _tokenStore;
+  final PreferenceStore _preferenceStore;
   final LocalSessionCleanup _localSessionCleanup;
 
   Future<AuthSession> login(
@@ -104,8 +110,14 @@ class AuthApiService {
   }
 
   Future<void> _saveSession(AuthSession session) async {
+    final previousUrl = SessionCache.instance.user.value?.avatarUrl;
     await _tokenStore.saveToken(session.token);
     SessionCache.instance.setUser(session.user);
+    _syncUserArtifacts(
+      session.user,
+      previousAvatarUrl: previousUrl,
+      expectedGeneration: SessionCache.instance.generation,
+    );
     await _bindAnalyticsUser(session.user);
   }
 
@@ -124,7 +136,13 @@ class AuthApiService {
     final user = AuthUser.fromJson(
       data is Map<String, dynamic> ? data : const {},
     );
+    final previousUrl = SessionCache.instance.user.value?.avatarUrl;
     SessionCache.instance.setUser(user);
+    _syncUserArtifacts(
+      user,
+      previousAvatarUrl: previousUrl,
+      expectedGeneration: SessionCache.instance.generation,
+    );
     await _bindAnalyticsUser(user);
     return user;
   }
@@ -196,7 +214,13 @@ class AuthApiService {
     if (data is! Map<String, dynamic>) return null;
     final user = AuthUser.fromJson(data);
     if (SessionCache.instance.generation != generation) return user;
+    final previousUrl = SessionCache.instance.user.value?.avatarUrl;
     SessionCache.instance.setUser(user);
+    _syncUserArtifacts(
+      user,
+      previousAvatarUrl: previousUrl,
+      expectedGeneration: SessionCache.instance.generation,
+    );
     await _bindAnalyticsUser(user);
     return user;
   }
@@ -288,8 +312,10 @@ class AuthApiService {
   }
 
   /// Uploads a square PNG profile photo (see `AvatarCropScreen`).
-  Future<AuthUser> uploadAvatar(List<int> pngBytes) async =>
-      _userFrom(await _apiClient.postMultipart(
+  Future<AuthUser> uploadAvatar(List<int> pngBytes) async {
+    final previousUrl = SessionCache.instance.user.value?.avatarUrl;
+    final user = _userFrom(
+      await _apiClient.postMultipart(
         '/auth/avatar',
         fields: const {},
         // The server checks the image by its content, not the declared type.
@@ -298,18 +324,62 @@ class AuthApiService {
           pngBytes,
           filename: 'avatar.png',
         ),
-      ));
+      ),
+      seededAvatarBytes: Uint8List.fromList(pngBytes),
+      previousAvatarUrl: previousUrl,
+    );
+    return user;
+  }
 
-  Future<AuthUser> deleteAvatar() async =>
-      _userFrom(await _apiClient.deleteJson('/auth/avatar'));
+  Future<AuthUser> deleteAvatar() async {
+    final previousUrl = SessionCache.instance.user.value?.avatarUrl;
+    return _userFrom(
+      await _apiClient.deleteJson('/auth/avatar'),
+      previousAvatarUrl: previousUrl,
+    );
+  }
 
   /// The `data` user of a profile response, also made the cached session user.
-  AuthUser _userFrom(Map<String, dynamic> response) {
+  AuthUser _userFrom(
+    Map<String, dynamic> response, {
+    Uint8List? seededAvatarBytes,
+    String? previousAvatarUrl,
+  }) {
+    final prevUrl =
+        previousAvatarUrl ?? SessionCache.instance.user.value?.avatarUrl;
     final data = response['data'];
     final user = AuthUser.fromJson(
       data is Map<String, dynamic> ? data : const {},
     );
     SessionCache.instance.setUser(user);
+    _syncUserArtifacts(
+      user,
+      previousAvatarUrl: prevUrl,
+      seededAvatarBytes: seededAvatarBytes,
+      expectedGeneration: SessionCache.instance.generation,
+    );
     return user;
+  }
+
+  void _syncUserArtifacts(
+    AuthUser user, {
+    String? previousAvatarUrl,
+    Uint8List? seededAvatarBytes,
+    required int expectedGeneration,
+  }) {
+    if (SessionCache.instance.generation != expectedGeneration) return;
+    unawaited(_preferenceStore.saveCachedUser(user));
+    final prev = previousAvatarUrl?.trim();
+    final next = user.avatarUrl?.trim();
+    if (prev != null && prev.isNotEmpty && prev != next) {
+      unawaited(AvatarCache.instance.evict(prev));
+    }
+    if (next != null && next.isNotEmpty) {
+      if (seededAvatarBytes != null && seededAvatarBytes.isNotEmpty) {
+        unawaited(AvatarCache.instance.seed(next, seededAvatarBytes));
+      } else {
+        unawaited(AvatarCache.instance.warm(next));
+      }
+    }
   }
 }

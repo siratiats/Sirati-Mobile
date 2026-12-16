@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sirati/l10n/generated/app_localizations.dart';
+import 'package:sirati/shared/services/avatar_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 
@@ -51,15 +52,16 @@ class ProfilePhoto extends StatelessWidget {
       child: link == null || link.isEmpty
           ? fallback
           : ClipOval(
-              child: Image.network(
-                link,
+              child: Image(
+                image: AvatarCache.instance.providerFor(link),
                 key: imageKey,
                 fit: BoxFit.cover,
                 width: size,
                 height: size,
+                gaplessPlayback: true,
                 errorBuilder: (_, __, ___) => fallback,
-                loadingBuilder: (context, child, progress) =>
-                    progress == null ? child : fallback,
+                frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
+                    wasSynchronouslyLoaded || frame != null ? child : fallback,
               ),
             ),
     );

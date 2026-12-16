@@ -104,6 +104,24 @@ class AuthUser {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'email': email,
+        if (phone != null) 'phone': phone,
+        if (location != null) 'location': location,
+        if (cityCode != null) 'city_code': cityCode,
+        if (city != null) 'city': city!.toJson(),
+        if (avatarUrl != null) 'avatar_url': avatarUrl,
+        if (jobTitleId != null) 'job_title_id': jobTitleId,
+        if (jobTitleOther != null) 'job_title_other': jobTitleOther,
+        if (jobTitle != null) 'job_title': jobTitle,
+        'email_verified': emailVerified,
+        if (subscription != null) 'subscription': subscription,
+        'has_password': hasPassword,
+        'social_providers': socialProviders,
+      };
+
   AuthUser copyWith({
     String? name,
     String? phone,
