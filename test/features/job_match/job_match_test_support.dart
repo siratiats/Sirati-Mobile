@@ -281,6 +281,7 @@ Future<void> pumpJobMatch(
   String language = 'en',
   ThemeData? theme,
   FakeGeneratorRoute? routes,
+  bool disableAnimations = false,
   List<Duration>? schedule = const [
     Duration(milliseconds: 100),
     Duration(milliseconds: 100),
@@ -296,7 +297,14 @@ Future<void> pumpJobMatch(
         jobMatchPollScheduleProvider.overrideWithValue(schedule),
     ],
     child: MaterialApp(
-      builder: (_, child) => RepaintBoundary(key: phonePaintKey, child: child!),
+      builder: (context, child) {
+        final content = RepaintBoundary(key: phonePaintKey, child: child!);
+        if (!disableAnimations) return content;
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: content,
+        );
+      },
       theme: theme ?? AppTheme.lightFor(arabic: arabic),
       locale: Locale(language),
       supportedLocales: AppLocalizations.supportedLocales,

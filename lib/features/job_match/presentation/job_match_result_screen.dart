@@ -63,6 +63,7 @@ class _JobMatchResultScreenState extends ConsumerState<JobMatchResultScreen> {
     final effectiveMode = (projection?.hasPreview ?? false)
         ? _previewMode
         : JobMatchPreviewMode.before;
+    final reduceMotion = MotionSettings.reduce(context);
 
     return Scaffold(
       appBar: GlassAppBar(title: Text(l.jobMatchResultTitle)),
@@ -85,23 +86,35 @@ class _JobMatchResultScreenState extends ConsumerState<JobMatchResultScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _KeywordsCard(
+                  key: const ValueKey('jm-keywords-card'),
                   match: match,
                   projection: projection,
                   mode: effectiveMode,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                ConstrainedBox(
-                  key: const ValueKey('jm-suggestions-region'),
-                  constraints: const BoxConstraints(minHeight: 420),
-                  child: Column(
+                if (reduceMotion)
+                  Column(
+                    key: const ValueKey('jm-suggestions-region'),
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       ..._suggestions(context, ref, state, match),
                       ..._statusBanner(context, ref, state, match),
                     ],
+                  )
+                else
+                  AnimatedSize(
+                    key: const ValueKey('jm-suggestions-region'),
+                    duration: MotionDurations.medium,
+                    curve: MotionCurves.enter,
+                    alignment: AlignmentDirectional.topCenter,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ..._suggestions(context, ref, state, match),
+                        ..._statusBanner(context, ref, state, match),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
                 ..._insights(context, match),
                 if (match.appliedGeneratedCvId != null) ...[
                   const SizedBox(height: AppSpacing.md),
@@ -186,6 +199,7 @@ class _JobMatchResultScreenState extends ConsumerState<JobMatchResultScreen> {
     return [
       if (summary.isNotEmpty) ...[
         JobMatchSection(
+          key: const ValueKey('jm-insights-summary'),
           title: l.jobMatchSummary,
           child: JobMatchContentText(summary),
         ),
@@ -193,6 +207,7 @@ class _JobMatchResultScreenState extends ConsumerState<JobMatchResultScreen> {
       ],
       if (strengths.isNotEmpty) ...[
         JobMatchSection(
+          key: const ValueKey('jm-insights-strengths'),
           title: l.jobMatchStrengths,
           child: JobMatchBulletList(items: strengths),
         ),
@@ -200,6 +215,7 @@ class _JobMatchResultScreenState extends ConsumerState<JobMatchResultScreen> {
       ],
       if (gaps.isNotEmpty) ...[
         JobMatchSection(
+          key: const ValueKey('jm-insights-gaps'),
           title: l.jobMatchGaps,
           child: JobMatchBulletList(items: gaps),
         ),
@@ -248,6 +264,7 @@ class _JobMatchResultScreenState extends ConsumerState<JobMatchResultScreen> {
             ),
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
       ];
     }
     if (match.feedback == null) return const [];
@@ -257,6 +274,7 @@ class _JobMatchResultScreenState extends ConsumerState<JobMatchResultScreen> {
       MotionReveal(
         order: 0,
         child: JobMatchSection(
+          key: const ValueKey('jm-suggestions-header'),
           title: l.jobMatchSuggestionsTitle,
           child: Text(
             suggestions.isEmpty
@@ -289,12 +307,14 @@ class _JobMatchResultScreenState extends ConsumerState<JobMatchResultScreen> {
           ),
         ),
       ],
+      const SizedBox(height: AppSpacing.md),
     ];
   }
 }
 
 class _KeywordsCard extends StatelessWidget {
   const _KeywordsCard({
+    super.key,
     required this.match,
     required this.projection,
     required this.mode,

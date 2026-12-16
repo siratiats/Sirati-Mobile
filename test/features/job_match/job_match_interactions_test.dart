@@ -304,11 +304,9 @@ void main() {
         final matched = tester.getRect(
           find.byKey(const ValueKey('jm-keywords-matched')),
         );
-        final regionRect =
-            tester.getRect(find.byKey(const ValueKey('jm-suggestions-region')));
-        final region = tester.getSize(
-          find.byKey(const ValueKey('jm-suggestions-region')),
-        );
+        final regionTop = tester
+            .getRect(find.byKey(const ValueKey('jm-suggestions-region')))
+            .top;
         expect(
           tester
               .widget<ElevatedButton>(find.byKey(const ValueKey('jm-apply')))
@@ -321,18 +319,33 @@ void main() {
           find.byKey(const ValueKey('jm-suggestions-skeleton')),
           findsNothing,
         );
-        expect(
-          tester.getRect(find.byKey(const ValueKey('jm-keywords-matched'))),
-          matched,
-        );
-        expect(
-          tester.getSize(find.byKey(const ValueKey('jm-suggestions-region'))),
-          region,
-        );
-        expect(
-            tester.getRect(find.byKey(const ValueKey('jm-suggestions-region'))),
-            regionRect);
+        // Anchors above the region never shift on any frame of the transition.
+        for (var i = 0; i < 20; i++) {
+          expect(
+            tester.getRect(find.byKey(const ValueKey('jm-keywords-matched'))),
+            matched,
+          );
+          expect(
+            tester
+                .getRect(find.byKey(const ValueKey('jm-suggestions-region')))
+                .top,
+            regionTop,
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
         expect(find.text(l10n(tester).jobMatchNoSuggestions), findsOneWidget);
+        final regionAfter = tester.getRect(
+          find.byKey(const ValueKey('jm-suggestions-region')),
+        );
+        final headerAfter = tester.getRect(
+          find.byKey(const ValueKey('jm-suggestions-header')),
+        );
+        final summaryAfter = tester.getRect(
+          find.byKey(const ValueKey('jm-insights-summary')),
+        );
+        // No dead space: region hugs its content + one AppSpacing.md gap.
+        expect(regionAfter.bottom - headerAfter.bottom, closeTo(16.0, 0.5));
+        expect(summaryAfter.top, closeTo(regionAfter.bottom, 0.5));
       },
     );
   }
