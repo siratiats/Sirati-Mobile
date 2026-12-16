@@ -2006,7 +2006,7 @@
   "@cvExportSubscriptionRequired": {
     "description": "Notice when the export template needs a subscription"
   },
-  "cvExportUpgrade": "الترقية الآن إلى باقة المحترفين",
+  "cvExportUpgrade": "الترقية الآن إلى بريميوم",
   "@cvExportUpgrade": {
     "description": "Button that opens the upgrade flow from the export dialog"
   },

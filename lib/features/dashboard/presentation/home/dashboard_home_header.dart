@@ -102,7 +102,7 @@ class _InlinePlanSegment extends StatelessWidget {
         final l10n = AppLocalizations.of(context);
         final isPremium = status.isPremium;
         final label = isPremium
-            ? (english ? 'Pro' : 'بريميوم')
+            ? (english ? 'Premium' : 'بريميوم')
             : l10n.subscriptionFreePlan;
         final semanticLabel = isPremium
             ? (english
@@ -151,15 +151,9 @@ class _InlinePlanSegment extends StatelessWidget {
                               animateSheen: true,
                               sheenDelay: Duration(seconds: 2),
                               sheenRest: Duration(seconds: 7),
-                            )
-                          else
-                            Icon(
-                              Icons.verified_rounded,
-                              size: 18,
-                              color: c.textSecondary,
                             ),
-                          if (!iconOnly) ...[
-                            const SizedBox(width: 5),
+                          if (!isPremium || !iconOnly) ...[
+                            if (isPremium) const SizedBox(width: 5),
                             Flexible(
                               child: Text(
                                 label,

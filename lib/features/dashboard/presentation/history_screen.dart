@@ -19,6 +19,7 @@ import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/app_segmented_control.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/loading/app_async_body.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/loading/async_value_snapshot.dart';
@@ -46,6 +47,8 @@ class HistoryScreen extends ConsumerWidget {
           appBar: GlassAppBar(
             title: Text(l10n.dashboardHistory),
             automaticallyImplyLeading: Navigator.of(context).canPop(),
+            notificationPredicate: (n) =>
+                n.depth == 1 && n.metrics.axis == Axis.vertical,
             actions: [
               IconButton(
                 icon: const Icon(Icons.refresh_rounded),
@@ -259,6 +262,12 @@ class _AnalysesTab extends ConsumerWidget {
       ),
       empty: AppEmptyState(
         icon: Icons.analytics_outlined,
+        illustration: Icon3d(
+          SiratiIcon3d.emblemDocument,
+          size: 52,
+          tintColor: context.sirati.primary,
+          fallback: Icons.analytics_outlined,
+        ),
         title: l10n.analysisCount(0),
         subtitle: l10n.dashboardHistoryAnalysesEmptySubtitle,
         actionLabel: l10n.dashboardHistoryAnalyzeCv,
@@ -273,7 +282,7 @@ class _AnalysesTab extends ConsumerWidget {
       ),
       itemBuilder: (context, analysis, index) => MotionReveal(
         key: ValueKey('history-analysis-${analysis.id}'),
-        order: index.clamp(0, MotionReveal.maxStaggerIndex),
+        order: index,
         child: Builder(
           builder: (cardContext) => AnalysisHistoryCard(
             analysis: analysis,
@@ -304,6 +313,12 @@ class _GeneratedCvsTab extends ConsumerWidget {
       ),
       empty: AppEmptyState(
         icon: Icons.description_outlined,
+        illustration: Icon3d(
+          SiratiIcon3d.emblemDocument,
+          size: 52,
+          tintColor: context.sirati.primary,
+          fallback: Icons.description_outlined,
+        ),
         title: l10n.dashboardHistoryCvsEmptyTitle,
         subtitle: l10n.dashboardHistoryCvsEmptySubtitle,
         actionLabel: l10n.dashboardCreateCv,
@@ -314,7 +329,7 @@ class _GeneratedCvsTab extends ConsumerWidget {
       dateOf: (cv) => cv.createdAt,
       itemBuilder: (context, cv, index) => MotionReveal(
         key: ValueKey('history-cv-${cv.id}'),
-        order: index.clamp(0, MotionReveal.maxStaggerIndex),
+        order: index,
         child: Builder(
           builder: (cardContext) => GeneratedCvHistoryCard(
             cv: cv,

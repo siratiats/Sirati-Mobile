@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:sirati/l10n/generated/app_localizations.dart';
 import 'package:sirati/shared/services/avatar_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
-import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 
 /// The user's round profile photo, or a user icon on [background] while
-/// there is none or it cannot be loaded. A Premium account gets a gold ring
-/// and a badge at the top end corner.
+/// there is none or it cannot be loaded. A Premium account gets a subtle gold
+/// ring without overlaying a checkmark badge on the photo.
 class ProfilePhoto extends StatelessWidget {
   const ProfilePhoto({
     super.key,
@@ -24,11 +22,11 @@ class ProfilePhoto extends StatelessWidget {
   final Color? background;
   final Color? foreground;
 
-  /// Shows the Premium ring and badge.
+  /// Shows the Premium gold ring around the avatar.
   final bool premium;
 
   static const imageKey = ValueKey('profile-photo-image');
-  static const premiumBadgeKey = ValueKey('profile-photo-premium-badge');
+  static const premiumRingKey = ValueKey('profile-photo-premium-ring');
 
   @override
   Widget build(BuildContext context) {
@@ -68,47 +66,16 @@ class ProfilePhoto extends StatelessWidget {
     if (!premium) return photo;
 
     final ring = (size * .04).clamp(2.0, 4.0);
-    final badge = (size * .38).clamp(18.0, 32.0);
     return SizedBox.square(
       dimension: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: c.amberAccent, width: ring),
-              ),
-              child: photo,
-            ),
-          ),
-          PositionedDirectional(
-            top: -badge * .15,
-            end: -badge * .15,
-            child: Semantics(
-              label: AppLocalizations.of(context).premiumBadgeLabel,
-              child: Container(
-                key: premiumBadgeKey,
-                width: badge,
-                height: badge,
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: c.surface, width: 1.5),
-                ),
-                child: Center(
-                  child: PremiumGoldRosette(
-                    size: badge * .86,
-                    showGlow: false,
-                    animateSheen: false,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+      child: DecoratedBox(
+        key: premiumRingKey,
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: c.amberAccent, width: ring),
+        ),
+        child: photo,
       ),
     );
   }

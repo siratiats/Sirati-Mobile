@@ -26,7 +26,10 @@ class AvatarCache {
 
   final Map<String, Uint8List> _memory = {};
   final Map<String, Future<Uint8List?>> _inFlight = {};
+  final Map<String, int> _urlVersions = {};
   final Set<String> _knownUrls = {};
+  Future<void> _diskWriteChain = Future<void>.value();
+  int _pendingDiskWrites = 0;
   int _generation = 0;
 
   /// Monotonically incremented on [clear] so late reads/fetches never
@@ -57,6 +60,7 @@ class AvatarCache {
     _generation++;
     _memory.clear();
     _inFlight.clear();
+    _urlVersions.clear();
     for (final url in _knownUrls) {
       _evictFlutterImageCacheEntry(url, prevGen);
     }
@@ -97,10 +101,17 @@ class AvatarCache {
     final normalized = _normalize(url);
     if (normalized == null || bytes.isEmpty || bytes.length > _maxBytes) return;
     final startGen = _generation;
+    final version = _bumpUrlVersion(normalized);
+    _inFlight.removeWhere((k, _) => k.endsWith(':$normalized'));
     _storeMemory(normalized, bytes);
     _evictFlutterImageCacheEntry(normalized, startGen);
-    await _disk.write(_diskKey(normalized), bytes);
-    if (_generation != startGen) return;
+    await _enqueueDiskWrite(
+      normalized,
+      bytes,
+      expectedGen: startGen,
+      expectedVersion: version,
+    );
+    if (_isStale(normalized, startGen, version)) return;
     _warmFlutterImageCache(normalized, startGen);
   }
 
@@ -108,6 +119,7 @@ class AvatarCache {
   Future<void> evict(String? url) async {
     final normalized = _normalize(url);
     if (normalized == null) return;
+    _bumpUrlVersion(normalized);
     _memory.remove(normalized);
     _inFlight.removeWhere((k, _) => k.endsWith(':$normalized'));
     _evictFlutterImageCacheEntry(normalized, _generation);
@@ -120,10 +132,14 @@ class AvatarCache {
     _generation++;
     _memory.clear();
     _inFlight.clear();
+    _urlVersions.clear();
     for (final url in _knownUrls) {
       _evictFlutterImageCacheEntry(url, prevGen);
     }
     _knownUrls.clear();
+    if (_pendingDiskWrites > 0) {
+      await _diskWriteChain;
+    }
     await _disk.clearAll();
   }
 
@@ -139,16 +155,23 @@ class AvatarCache {
       }
     }
 
-    final inflightKey = '$_generation:$forceNetwork:$normalized';
+    final expectedGen = _generation;
+    final expectedVersion = _urlVersions[normalized] ?? 0;
+    final inflightKey =
+        '$expectedGen:$expectedVersion:$forceNetwork:$normalized';
     final existing = _inFlight[inflightKey];
     if (existing != null) return existing;
 
-    final future = _resolveInternal(
+    late final Future<Uint8List?> future;
+    future = _resolveInternal(
       normalized,
-      expectedGen: _generation,
+      expectedGen: expectedGen,
+      expectedVersion: expectedVersion,
       forceNetwork: forceNetwork,
     ).whenComplete(() {
-      _inFlight.remove(inflightKey);
+      if (identical(_inFlight[inflightKey], future)) {
+        _inFlight.remove(inflightKey);
+      }
     });
     _inFlight[inflightKey] = future;
     return future;
@@ -157,12 +180,13 @@ class AvatarCache {
   Future<Uint8List?> _resolveInternal(
     String url, {
     required int expectedGen,
+    required int expectedVersion,
     required bool forceNetwork,
   }) async {
     final key = _diskKey(url);
     if (!forceNetwork) {
       final diskBytes = await _disk.read(key);
-      if (_generation != expectedGen) return null;
+      if (_isStale(url, expectedGen, expectedVersion)) return null;
       if (diskBytes != null && diskBytes.isNotEmpty) {
         _storeMemory(url, diskBytes);
         return diskBytes;
@@ -178,7 +202,7 @@ class AvatarCache {
       return null;
     }
 
-    if (_generation != expectedGen) return null;
+    if (_isStale(url, expectedGen, expectedVersion)) return null;
     if (networkBytes == null ||
         networkBytes.isEmpty ||
         networkBytes.length > _maxBytes) {
@@ -186,8 +210,44 @@ class AvatarCache {
     }
 
     _storeMemory(url, networkBytes);
-    unawaited(_disk.write(key, networkBytes));
+    unawaited(
+      _enqueueDiskWrite(
+        url,
+        networkBytes,
+        expectedGen: expectedGen,
+        expectedVersion: expectedVersion,
+      ),
+    );
     return networkBytes;
+  }
+
+  int _bumpUrlVersion(String url) {
+    final next = (_urlVersions[url] ?? 0) + 1;
+    _urlVersions[url] = next;
+    return next;
+  }
+
+  bool _isStale(String url, int expectedGen, int expectedVersion) =>
+      _generation != expectedGen || (_urlVersions[url] ?? 0) != expectedVersion;
+
+  Future<void> _enqueueDiskWrite(
+    String url,
+    Uint8List bytes, {
+    required int expectedGen,
+    required int expectedVersion,
+  }) {
+    _pendingDiskWrites++;
+    final next = _diskWriteChain
+        .then((_) async {
+          if (_isStale(url, expectedGen, expectedVersion)) return;
+          await _disk.write(_diskKey(url), bytes);
+        })
+        .catchError((Object _) {})
+        .whenComplete(() {
+          _pendingDiskWrites--;
+        });
+    _diskWriteChain = next;
+    return next;
   }
 
   void _storeMemory(String url, Uint8List bytes) {
@@ -273,7 +333,13 @@ class AvatarImageProvider extends ImageProvider<AvatarImageProvider> {
     AvatarImageProvider key,
     ImageDecoderCallback decode,
   ) async {
+    if (key.generation != key.cache.generation) {
+      throw StateError('Stale avatar generation: ${key.url}');
+    }
     final bytes = await key.cache.resolveBytes(key.url);
+    if (key.generation != key.cache.generation) {
+      throw StateError('Stale avatar generation: ${key.url}');
+    }
     if (bytes == null || bytes.isEmpty) {
       throw StateError('Avatar image unavailable: ${key.url}');
     }
@@ -281,10 +347,20 @@ class AvatarImageProvider extends ImageProvider<AvatarImageProvider> {
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       return await decode(buffer);
     } catch (_) {
+      if (key.generation != key.cache.generation) {
+        throw StateError('Stale avatar generation: ${key.url}');
+      }
       // Corrupt or truncated cached bytes: evict and re-fetch once from HTTP.
       await key.cache.evict(key.url);
+      if (key.generation != key.cache.generation) {
+        throw StateError('Stale avatar generation: ${key.url}');
+      }
       final fresh = await key.cache.resolveBytes(key.url, forceNetwork: true);
-      if (fresh == null || fresh.isEmpty) rethrow;
+      if (key.generation != key.cache.generation ||
+          fresh == null ||
+          fresh.isEmpty) {
+        rethrow;
+      }
       final buffer = await ui.ImmutableBuffer.fromUint8List(fresh);
       return await decode(buffer);
     }

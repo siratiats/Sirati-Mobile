@@ -650,6 +650,10 @@ void main() {
         find.descendant(of: proBadge, matching: find.byType(PremiumGoldRosette)),
         findsOneWidget,
       );
+      expect(
+        find.descendant(of: proBadge, matching: find.text('Premium')),
+        findsOneWidget,
+      );
       expect(find.byType(MotionReveal), findsNWidgets(6));
     });
 

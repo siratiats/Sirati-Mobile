@@ -13,6 +13,7 @@ import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/services/cv_api_service_provider.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/score_ring.dart';
@@ -59,7 +60,7 @@ class HomeLatestCvSection extends ConsumerWidget {
         child:
             Text(l.savedCvsLoading, style: TextStyle(color: c.textSecondary)),
       );
-    } else if (state.hasError && !state.hasValue) {
+    } else if (state.hasError && cv == null) {
       body = _Frame(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,17 +70,14 @@ class HomeLatestCvSection extends ConsumerWidget {
               style: TextStyle(color: c.textSecondary),
             ),
             TextButton(
-              onPressed: () {
-                ref.invalidate(myCvsProvider(english));
-                ref.invalidate(latestDashboardCvProvider(english));
-              },
+              onPressed: () => _invalidateHomeCvProviders(ref, english),
               child: Text(l.retry),
             ),
           ],
         ),
       );
     } else if (cv == null) {
-      body = const _EmptyCv();
+      body = _EmptyCv(english: english);
     } else {
       body = _CvCard(cv: cv, english: english);
     }
@@ -285,9 +283,8 @@ class _CvCard extends ConsumerWidget {
                               CvGeneratorScreen(initialCv: cv)),
                         );
                         // Saved changes show on Home at once.
-                        if (updated != null) {
-                          ref.invalidate(myCvsProvider(english));
-                          ref.invalidate(latestDashboardCvProvider(english));
+                        if (updated != null && context.mounted) {
+                          _invalidateHomeCvProviders(ref, english);
                         }
                       },
                       icon: const Icon(Icons.edit_outlined, size: 18),
@@ -318,31 +315,24 @@ class _CvCard extends ConsumerWidget {
   }
 }
 
-class _EmptyCv extends StatelessWidget {
-  const _EmptyCv();
+class _EmptyCv extends ConsumerWidget {
+  const _EmptyCv({required this.english});
+
+  final bool english;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final c = context.sirati;
     return _Frame(
       child: Column(
         children: [
           ExcludeSemantics(
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: c.primaryLight,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: LivelyIcon(
-                Icons.post_add_rounded,
-                color: c.primaryInk,
-                size: 30,
-                life: IconLife.float,
-                plays: 3,
-              ),
+            child: Icon3d(
+              SiratiIcon3d.createCv,
+              size: 56,
+              ambientGlow: c.primary,
+              fallback: Icons.post_add_rounded,
             ),
           ),
           const SizedBox(height: 12),
@@ -369,8 +359,12 @@ class _EmptyCv extends StatelessWidget {
                 minimumSize: const Size(0, 48),
                 shape: const StadiumBorder(),
               ),
-              onPressed: () =>
-                  unawaited(Navigator.pushNamed(context, AppRoutes.createCv)),
+              onPressed: () async {
+                await Navigator.pushNamed(context, AppRoutes.createCv);
+                if (context.mounted) {
+                  _invalidateHomeCvProviders(ref, english);
+                }
+              },
               icon: const Icon(Icons.note_add_outlined, size: 18),
               label: Text(l.homeHeroCreateYourCv),
             ),
@@ -379,4 +373,9 @@ class _EmptyCv extends StatelessWidget {
       ),
     );
   }
+}
+
+void _invalidateHomeCvProviders(WidgetRef ref, bool english) {
+  ref.invalidate(myCvsProvider(english));
+  ref.invalidate(latestDashboardCvProvider(english));
 }

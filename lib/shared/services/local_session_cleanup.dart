@@ -54,8 +54,23 @@ class LocalSessionCleanup {
             run: clearCaches ??
                 () async {
                   PdfBytesCache.clear();
-                  await AvatarCache.instance.clear();
-                  await MobileContentService.clearAllCaches();
+                  Object? firstError;
+                  StackTrace? firstStack;
+                  try {
+                    await AvatarCache.instance.clear();
+                  } catch (error, stackTrace) {
+                    firstError = error;
+                    firstStack = stackTrace;
+                  }
+                  try {
+                    await MobileContentService.clearAllCaches();
+                  } catch (error, stackTrace) {
+                    firstError ??= error;
+                    firstStack ??= stackTrace;
+                  }
+                  if (firstError != null) {
+                    Error.throwWithStackTrace(firstError, firstStack!);
+                  }
                 },
           ),
           (step: 'storage', run: wipeStorage ?? wipeUserScopedStorage),

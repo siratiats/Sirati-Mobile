@@ -162,7 +162,11 @@ class EducationScreen extends ConsumerWidget {
                                   order: 1,
                                   child: _UpcomingFeatureRow(
                                     icon: Icons.auto_stories_rounded,
+                                    icon3d: SiratiIcon3d.educationCourses,
                                     tone: AppIconBadgeTone.blue,
+                                    motionDelay:
+                                        const Duration(milliseconds: 120),
+                                    motionTrigger: notified,
                                     title: l10n.dashboardEducationCoursesTitle,
                                     description:
                                         l10n.dashboardEducationCoursesBody,
@@ -172,7 +176,11 @@ class EducationScreen extends ConsumerWidget {
                                   order: 2,
                                   child: _UpcomingFeatureRow(
                                     icon: Icons.record_voice_over_rounded,
+                                    icon3d: SiratiIcon3d.educationInterview,
                                     tone: AppIconBadgeTone.purple,
+                                    motionDelay:
+                                        const Duration(milliseconds: 240),
+                                    motionTrigger: notified,
                                     title:
                                         l10n.dashboardEducationInterviewTitle,
                                     description:
@@ -183,7 +191,11 @@ class EducationScreen extends ConsumerWidget {
                                   order: 3,
                                   child: _UpcomingFeatureRow(
                                     icon: Icons.verified_rounded,
+                                    icon3d: SiratiIcon3d.educationAtsGuide,
                                     tone: AppIconBadgeTone.orange,
+                                    motionDelay:
+                                        const Duration(milliseconds: 360),
+                                    motionTrigger: notified,
                                     title:
                                         l10n.dashboardEducationAtsGuidesTitle,
                                     description:
@@ -250,20 +262,16 @@ class _ComingSoonHero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: context.sirati.primary,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.school_rounded,
-              color: context.sirati.onPrimary,
-              size: 32,
+          ExcludeSemantics(
+            child: Icon3d(
+              SiratiIcon3d.educationCap,
+              size: 76,
+              ambientGlow: context.sirati.primary,
+              motionTrigger: notified,
+              fallback: Icons.school_rounded,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
@@ -309,6 +317,7 @@ class _ComingSoonHero extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           PressScale(
+            enabled: !notified,
             child: ElevatedButton.icon(
               onPressed: notified ? null : onNotify,
               style: ElevatedButton.styleFrom(
@@ -356,13 +365,19 @@ class _ComingSoonHero extends StatelessWidget {
 /// full description (never truncated; it is the only copy).
 class _UpcomingFeatureRow extends StatelessWidget {
   final IconData icon;
+  final SiratiIcon3d icon3d;
   final AppIconBadgeTone tone;
+  final Duration motionDelay;
+  final Object? motionTrigger;
   final String title;
   final String description;
 
   const _UpcomingFeatureRow({
     required this.icon,
+    required this.icon3d,
     required this.tone,
+    this.motionDelay = Duration.zero,
+    this.motionTrigger,
     required this.title,
     required this.description,
   });
@@ -371,53 +386,55 @@ class _UpcomingFeatureRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.sirati;
 
-    return PressScale(
-      child: MergeSemantics(
-        child: Padding(
-          padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: AppListSection.rowPadding,
-            vertical: 12,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ExcludeSemantics(
-                child: AppIconBadge(
-                  icon: icon,
-                  tone: tone,
-                  size: AppListTileMetrics.groupedIcon + 8,
-                  softFill: true,
-                  glyph: Icon3d(
-                    SiratiIcon3d.educationCap,
-                    size: AppListTileMetrics.groupedIcon + 2,
-                    fallback: icon,
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: AppListSection.rowPadding,
+          vertical: 12,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: AppIconBadge(
+                icon: icon,
+                tone: tone,
+                size: 48,
+                iconSize: 22,
+                radius: 12,
+                softFill: true,
+                glyph: Icon3d(
+                  icon3d,
+                  size: 40,
+                  delay: motionDelay,
+                  motionTrigger: motionTrigger,
+                  fallback: icon,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppListTileMetrics.gap),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    textAlign: TextAlign.start,
+                    style: AppTextStyles.titleSm(c),
                   ),
-                ),
-              ),
-              const SizedBox(width: AppListTileMetrics.gap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      textAlign: TextAlign.start,
-                      style: AppTextStyles.titleSm(c),
+                  const SizedBox(height: 2),
+                  Text(
+                    description,
+                    textAlign: TextAlign.start,
+                    style: AppTextStyles.bodySm(c).copyWith(
+                      color: c.textSecondary,
+                      height: 1.45,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      description,
-                      textAlign: TextAlign.start,
-                      style: AppTextStyles.bodySm(c).copyWith(
-                        color: c.textSecondary,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

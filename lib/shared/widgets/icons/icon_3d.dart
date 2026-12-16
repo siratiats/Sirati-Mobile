@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
+import 'package:sirati/shared/widgets/ambient_motion.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
@@ -23,6 +24,9 @@ enum SiratiIcon3d {
   proRosette('pro_rosette'),
   jobsBriefcase('jobs_briefcase'),
   educationCap('education_cap'),
+  educationCourses('education_courses'),
+  educationInterview('education_interview'),
+  educationAtsGuide('education_ats_guide'),
 
   // Neutral pearl-ceramic emblems (tintable via BlendMode.modulate)
   emblemFolder('emblem_folder'),
@@ -94,15 +98,32 @@ class Icon3d extends StatefulWidget {
   final Object? motionTrigger;
 
   @override
-  State<Icon3d> createState() => _Icon3dState();
+  State<Icon3d> createState() => Icon3dState();
 }
 
-class _Icon3dState extends State<Icon3d> with TickerProviderStateMixin {
+@visibleForTesting
+class Icon3dState extends State<Icon3d> with TickerProviderStateMixin {
   late final AnimationController _floatCtrl;
   late final AnimationController _pressCtrl;
+  late final CurvedAnimation _pressCurve;
   ValueListenable<bool>? _pressListenable;
   Timer? _delayTimer;
-  bool _mountPlayed = false;
+  bool _pending = true;
+  bool _tickersOn = true;
+  int? _visit;
+
+  /// Whether the mount/trigger levitation wave is currently running.
+  @visibleForTesting
+  bool get isFloating => _floatCtrl.isAnimating;
+
+  /// Whether the tactile press controller is currently animating.
+  @visibleForTesting
+  bool get isPressing => _pressCtrl.isAnimating;
+
+  /// Whether this icon is waiting on its stagger delay or a [MotionTurns] slot.
+  @visibleForTesting
+  bool get isWaiting =>
+      _pending || _delayTimer != null || MotionTurns.isWaiting(this);
 
   @override
   void initState() {
@@ -113,58 +134,156 @@ class _Icon3dState extends State<Icon3d> with TickerProviderStateMixin {
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) {
           _floatCtrl.value = 0;
+          MotionTurns.release(this);
         }
       });
 
     _pressCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 180),
+      reverseDuration: const Duration(milliseconds: 420),
+    );
+    _pressCurve = CurvedAnimation(
+      parent: _pressCtrl,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.elasticOut.flipped,
     );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final reduce = MotionSettings.reduce(context);
+    final on = TickerMode.valuesOf(context).enabled;
+
     final nextPress = IconPressScope.maybeOf(context);
     if (nextPress != _pressListenable) {
       _pressListenable?.removeListener(_onPressChanged);
       _pressListenable = nextPress;
       _pressListenable?.addListener(_onPressChanged);
+      if (nextPress == null || !on || reduce) {
+        _pressCtrl.value = 0;
+      } else if (nextPress.value) {
+        _pressCtrl.forward();
+      } else if (_pressCtrl.value != 0) {
+        _pressCtrl.reverse();
+      }
     }
-    if (!_mountPlayed && widget.animate && !MotionSettings.reduce(context)) {
-      _mountPlayed = true;
-      _scheduleFloat(widget.delay);
+
+    if (reduce) {
+      _pending = false;
+      _cancelPendingFloat();
+      _pressCtrl.value = 0;
     }
+
+    if (on != _tickersOn) {
+      _tickersOn = on;
+      // Hidden in an inactive tab: stop/cancel any in-flight wave, release
+      // the turn for visible icons, and replay when shown again.
+      if (!on) {
+        _pressCtrl.value = 0;
+        final hadPendingOrActive = _delayTimer != null ||
+            _floatCtrl.isAnimating ||
+            MotionTurns.isWaiting(this);
+        _cancelPendingFloat();
+        if (hadPendingOrActive && widget.animate && !reduce) {
+          _pending = true;
+        }
+      }
+    }
+
+    final visit = TabVisitScope.maybeOf(context);
+    final revisit = _visit != null && visit != _visit;
+    _visit = visit;
+    if (revisit && widget.animate && !reduce) {
+      _cancelPendingFloat();
+      _pending = true;
+    }
+
+    _tryStart(widget.delay);
   }
 
   @override
   void didUpdateWidget(covariant Icon3d oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.motionTrigger != oldWidget.motionTrigger &&
-        widget.animate &&
-        !MotionSettings.reduce(context)) {
-      _scheduleFloat(Duration.zero);
+    if (!widget.animate) {
+      if (oldWidget.animate ||
+          widget.motionTrigger != oldWidget.motionTrigger) {
+        _pending = false;
+        _cancelPendingFloat();
+      }
+    } else if (widget.motionTrigger != oldWidget.motionTrigger) {
+      _cancelPendingFloat();
+      _pending = true;
+      _tryStart(Duration.zero);
+    } else if (!oldWidget.animate) {
+      _pending = true;
+      _tryStart(widget.delay);
     }
   }
 
+  void _tryStart(Duration delay) {
+    if (!widget.animate || MotionSettings.reduce(context)) {
+      _pending = false;
+      _cancelPendingFloat();
+      return;
+    }
+    if (!_pending || !_tickersOn) return;
+    _pending = false;
+    _scheduleFloat(delay);
+  }
+
   void _scheduleFloat(Duration delay) {
-    _delayTimer?.cancel();
+    _cancelPendingFloat();
     if (delay == Duration.zero) {
-      _floatCtrl.forward(from: 0);
+      if (MotionTurns.request(this, _beginFloat)) _beginFloat();
     } else {
       _delayTimer = Timer(delay, () {
-        if (mounted) _floatCtrl.forward(from: 0);
+        _delayTimer = null;
+        if (!mounted ||
+            !_tickersOn ||
+            !widget.animate ||
+            MotionSettings.reduce(context)) {
+          return;
+        }
+        if (MotionTurns.request(this, _beginFloat)) _beginFloat();
       });
     }
   }
 
+  void _beginFloat() {
+    if (!mounted) {
+      MotionTurns.release(this);
+      return;
+    }
+    if (!_tickersOn || !widget.animate || MotionSettings.reduce(context)) {
+      MotionTurns.release(this);
+      if (!_tickersOn && widget.animate && !MotionSettings.reduce(context)) {
+        _pending = true;
+      }
+      return;
+    }
+    _floatCtrl.forward(from: 0);
+  }
+
+  void _cancelPendingFloat() {
+    _delayTimer?.cancel();
+    _delayTimer = null;
+    _floatCtrl.value = 0;
+    MotionTurns.release(this);
+  }
+
   void _onPressChanged() {
     if (!mounted || MotionSettings.reduce(context)) return;
+    if (!_tickersOn) {
+      _pressCtrl.value = 0;
+      return;
+    }
     final pressed = _pressListenable?.value ?? false;
     if (pressed) {
-      _pressCtrl.animateTo(1, curve: Curves.easeOutCubic);
+      _pressCtrl.forward();
     } else {
-      _pressCtrl.animateBack(0, curve: Curves.elasticOut);
+      _pressCtrl.reverse();
     }
   }
 
@@ -172,6 +291,8 @@ class _Icon3dState extends State<Icon3d> with TickerProviderStateMixin {
   void dispose() {
     _delayTimer?.cancel();
     _pressListenable?.removeListener(_onPressChanged);
+    MotionTurns.release(this);
+    _pressCurve.dispose();
     _floatCtrl.dispose();
     _pressCtrl.dispose();
     super.dispose();
@@ -208,14 +329,15 @@ class _Icon3dState extends State<Icon3d> with TickerProviderStateMixin {
       ),
     );
 
-    final glowColor = widget.ambientGlow ?? widget.tintColor;
+    final rawGlow = widget.ambientGlow ?? widget.tintColor;
+    final glowColor = (rawGlow != null && rawGlow.a > 0) ? rawGlow : null;
 
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: Listenable.merge([_floatCtrl, _pressCtrl]),
         builder: (context, child) {
           final t = reduce ? 0.0 : _floatCtrl.value;
-          final p = reduce ? 0.0 : _pressCtrl.value;
+          final p = reduce ? 0.0 : _pressCurve.value;
 
           // Smooth single-wave levitation (0 -> peak -> 0) + subtle 3D rock
           final wave = math.sin(t * math.pi);
@@ -241,7 +363,7 @@ class _Icon3dState extends State<Icon3d> with TickerProviderStateMixin {
                     child: CustomPaint(
                       painter: _Icon3dBackdropPainter(
                         glowColor: glowColor?.withValues(
-                          alpha: isDark ? 0.22 : 0.14,
+                          alpha: glowColor.a * (isDark ? 0.22 : 0.14),
                         ),
                         shadowColor: widget.showShadow
                             ? shadowInk.withValues(alpha: shadowOpacity)
@@ -253,10 +375,17 @@ class _Icon3dState extends State<Icon3d> with TickerProviderStateMixin {
                   ),
                 Transform(
                   alignment: Alignment.center,
-                  transform: Matrix4.identity()
-                    ..translateByDouble(0.0, liftY, 0.0, 1.0)
-                    ..rotateZ(tiltZ)
-                    ..scaleByDouble(scale, scale, 1.0, 1.0),
+                  transform: () {
+                    final m = Matrix4.identity();
+                    if (p != 0) {
+                      m.setEntry(3, 2, 0.0015);
+                    }
+                    return m
+                      ..translateByDouble(0.0, liftY, 0.0, 1.0)
+                      ..rotateX(p * 0.08)
+                      ..rotateZ(tiltZ)
+                      ..scaleByDouble(scale, scale, 1.0, 1.0);
+                  }(),
                   child: child,
                 ),
               ],

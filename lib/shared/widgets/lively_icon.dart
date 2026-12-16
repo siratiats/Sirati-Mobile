@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 
 /// Tells the [LivelyIcon]s inside a card, row or button that it is being
@@ -69,10 +68,10 @@ class LivelyIcon extends StatefulWidget {
 
   /// Clears the shared turns, so tests do not depend on each other's order.
   @visibleForTesting
-  static void debugResetTurns() => _LifeBudget.reset();
+  static void debugResetTurns() => MotionTurns.reset();
 
   /// How long a queued move may wait for its turn before it is dropped.
-  static const maxWait = _LifeBudget.maxWait;
+  static const maxWait = MotionTurns.maxWait;
 
   /// How small the icon gets while pressed.
   static const pressedScale = .82;
@@ -111,7 +110,7 @@ class LivelyIconState extends State<LivelyIcon> with TickerProviderStateMixin {
 
   /// Whether this icon is waiting for its turn to move.
   @visibleForTesting
-  bool get isWaiting => _pending || _LifeBudget.isWaiting(this);
+  bool get isWaiting => _pending || MotionTurns.isWaiting(this);
 
   bool get _reduce => MotionSettings.reduce(context);
 
@@ -127,19 +126,39 @@ class LivelyIconState extends State<LivelyIcon> with TickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final reduce = _reduce;
+    final on = TickerMode.valuesOf(context).enabled;
+
     final scope = IconPressScope.maybeOf(context);
     if (scope != _scope) {
       _scope?.removeListener(_onPress);
       _scope = scope?..addListener(_onPress);
+      if (scope == null || !on || reduce) {
+        _press.value = 0;
+      } else if (scope.value || _press.value != 0) {
+        _onPress();
+      }
     }
-    final on = TickerMode.valuesOf(context).enabled;
+
+    if (reduce) {
+      _pending = false;
+      _life.value = 0;
+      _press.value = 0;
+      MotionTurns.release(this);
+    }
+
     if (on != _tickersOn) {
       _tickersOn = on;
-      // Hidden mid-move: stop, free the turn and play again when shown.
-      if (!on && _life.isAnimating) {
-        _life.value = 0;
-        _LifeBudget.release(this);
-        _pending = true;
+      // Hidden mid-move or queued: stop, free the turn and play again when shown.
+      if (!on) {
+        _press.value = 0;
+        if (_life.isAnimating || MotionTurns.isWaiting(this)) {
+          _life.value = 0;
+          MotionTurns.release(this);
+          if (!reduce && widget.life != IconLife.none && widget.plays > 0) {
+            _pending = true;
+          }
+        }
       }
     }
     _tryStart();
@@ -152,7 +171,7 @@ class LivelyIconState extends State<LivelyIcon> with TickerProviderStateMixin {
         oldWidget.life != widget.life ||
         oldWidget.plays != widget.plays) {
       _life.value = 0;
-      _LifeBudget.release(this);
+      MotionTurns.release(this);
       _pending = true;
       _tryStart();
     }
@@ -162,25 +181,25 @@ class LivelyIconState extends State<LivelyIcon> with TickerProviderStateMixin {
   /// turn: only a couple of icons move at once, so a screen full of them
   /// takes turns instead of all moving together.
   void _tryStart() {
-    if (!_pending || !_tickersOn) return;
     if (widget.life == IconLife.none || widget.plays <= 0 || _reduce) {
       _pending = false;
       return;
     }
+    if (!_pending || !_tickersOn) return;
     _pending = false;
     _played = 0;
-    if (_LifeBudget.request(this)) _begin();
+    if (MotionTurns.request(this, _begin)) _begin();
   }
 
-  /// Called by [_LifeBudget] when this icon's turn comes.
+  /// Called by [MotionTurns] when this icon's turn comes.
   void _begin() {
     if (!mounted) {
-      _LifeBudget.release(this);
+      MotionTurns.release(this);
       return;
     }
     if (!_tickersOn) {
       // Hidden before its turn came: give the turn back, play when shown.
-      _LifeBudget.release(this);
+      MotionTurns.release(this);
       _pending = true;
       return;
     }
@@ -194,7 +213,7 @@ class LivelyIconState extends State<LivelyIcon> with TickerProviderStateMixin {
       _life.forward(from: 0);
     } else {
       _life.value = 0;
-      _LifeBudget.release(this);
+      MotionTurns.release(this);
     }
   }
 
@@ -216,8 +235,12 @@ class LivelyIconState extends State<LivelyIcon> with TickerProviderStateMixin {
   static const _springTolerance = Tolerance(distance: .01, velocity: .5);
 
   void _onPress() {
-    if (_reduce) return;
-    if (_scope!.value) {
+    if (!mounted || _reduce) return;
+    if (!_tickersOn) {
+      _press.value = 0;
+      return;
+    }
+    if (_scope?.value ?? false) {
       // Quick enough that even a fast tap squishes most of the way.
       _press.animateTo(
         1,
@@ -242,7 +265,7 @@ class LivelyIconState extends State<LivelyIcon> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _LifeBudget.release(this);
+    MotionTurns.release(this);
     _scope?.removeListener(_onPress);
     _press.dispose();
     _life.dispose();
@@ -363,52 +386,5 @@ class _IconPressListenerState extends State<IconPressListener> {
       onPointerCancel: (_) => _pressed.value = false,
       child: IconPressScope(pressed: _pressed, child: widget.child),
     );
-  }
-}
-
-/// Turns for [LivelyIcon] moves: at most [max] icons move at once; the rest
-/// wait in order and start as others finish.
-/// Turns for [LivelyIcon] moves: at most [max] icons move at once; the rest
-/// wait in order and start as others finish. A move that has waited longer
-/// than [maxWait] is dropped: starting long after the page appeared would
-/// look random.
-abstract final class _LifeBudget {
-  static const max = 2;
-  static const maxWait = Duration(seconds: 3);
-  static final _active = <LivelyIconState>{};
-  static final _waiting = <LivelyIconState, Duration>{};
-
-  static Duration get _now => SchedulerBinding.instance.currentFrameTimeStamp;
-
-  static bool isWaiting(LivelyIconState icon) => _waiting.containsKey(icon);
-
-  /// True when [icon] may move now; otherwise it is queued.
-  static bool request(LivelyIconState icon) {
-    if (_active.contains(icon)) return true;
-    if (_active.length < max) {
-      _active.add(icon);
-      return true;
-    }
-    _waiting.putIfAbsent(icon, () => _now);
-    return false;
-  }
-
-  static void release(LivelyIconState icon) {
-    _waiting.remove(icon);
-    if (!_active.remove(icon)) return;
-    while (_active.length < max && _waiting.isNotEmpty) {
-      final next = _waiting.keys.first;
-      final queuedAt = _waiting.remove(next)!;
-      if (!next.mounted || _now - queuedAt > maxWait) continue;
-      _active.add(next);
-      // Release can happen mid-build (a tab hiding, an icon disposing):
-      // start the next one just after this frame, never during it.
-      SchedulerBinding.instance.addPostFrameCallback((_) => next._begin());
-    }
-  }
-
-  static void reset() {
-    _active.clear();
-    _waiting.clear();
   }
 }

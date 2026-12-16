@@ -163,6 +163,75 @@ abstract final class MotionSessionCache {
   }
 }
 
+/// Coordinates concurrent mount-wave icon animations across [LivelyIcon] and
+/// [Icon3d]: at most [max] icons move at once; the rest wait in order and
+/// start as others finish. A move that has waited longer than [maxWait] is
+/// dropped so it never plays awkwardly late after the screen appeared.
+abstract final class MotionTurns {
+  static const max = 2;
+  static const maxWait = Duration(seconds: 3);
+
+  static final _active = <Object, int>{};
+  static final _waiting = <Object, (Duration queuedAt, VoidCallback begin)>{};
+  static int _nextGen = 0;
+
+  // `currentSystemFrameTimeStamp` (unlike `currentFrameTimeStamp`) is safe to
+  // read outside active frame callbacks, e.g. from `Icon3d` stagger `Timer`s.
+  static Duration get _now =>
+      SchedulerBinding.instance.currentSystemFrameTimeStamp;
+
+  /// Whether [owner] is currently queued waiting for a turn.
+  static bool isWaiting(Object owner) => _waiting.containsKey(owner);
+
+  /// Returns `true` when [owner] may start moving now; otherwise queues
+  /// [begin] to run when a slot opens.
+  static bool request(Object owner, VoidCallback begin) {
+    if (_active.containsKey(owner)) return true;
+    if (_active.length < max) {
+      _active[owner] = ++_nextGen;
+      return true;
+    }
+    _waiting.putIfAbsent(owner, () => (_now, begin));
+    return false;
+  }
+
+  /// Releases [owner]'s active slot or removes it from the wait queue, and
+  /// schedules the next valid waiting owner if a slot is free.
+  static void release(Object owner) {
+    _waiting.remove(owner);
+    if (_active.remove(owner) == null) return;
+    while (_active.length < max && _waiting.isNotEmpty) {
+      final next = _waiting.keys.first;
+      final (queuedAt, begin) = _waiting.remove(next)!;
+      if (_now - queuedAt > maxWait) continue;
+      if (next is State && !next.mounted) continue;
+      final gen = ++_nextGen;
+      _active[next] = gen;
+      final binding = SchedulerBinding.instance;
+      if (binding.schedulerPhase == SchedulerPhase.idle) {
+        // Outside any frame callback: safe to start synchronously, avoiding
+        // stalls when no frame is scheduled.
+        begin();
+      } else {
+        // Release can happen mid-build (a tab hiding, an icon disposing):
+        // start the next one just after this frame, never during it.
+        binding.addPostFrameCallback((_) {
+          if (_active[next] != gen) return;
+          begin();
+        });
+        binding.scheduleFrame();
+      }
+    }
+  }
+
+  /// Clears all active and queued turns, for tests.
+  static void reset() {
+    _active.clear();
+    _waiting.clear();
+    _nextGen = 0;
+  }
+}
+
 /// Haptic rules (sound-free feedback), so the phone's feel is predictable:
 ///
 /// - `selectionClick`: a choice (tab, chip, plan, step dot, band crossing,
@@ -562,7 +631,7 @@ class MotionStepSwitcher extends StatelessWidget {
         ],
       ),
       transitionBuilder: (child, animation) {
-        final isIncoming = child.key == keyed.key;
+        final isIncoming = identical(child, keyed);
         final offsetX = (isIncoming ? 1.0 : -1.0) * end * dir * slide;
         return FadeTransition(
           opacity: animation,

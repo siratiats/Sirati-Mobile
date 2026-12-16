@@ -232,9 +232,13 @@ void main() {
     Finder inTile(Key key, String text) => find.descendant(
         of: find.byKey(key), matching: find.textContaining(text));
 
-    Finder cardBadge() => find.descendant(
+    Finder cardRing() => find.descendant(
         of: find.byType(ProfileSummaryCard),
-        matching: find.byKey(ProfilePhoto.premiumBadgeKey));
+        matching: find.byKey(ProfilePhoto.premiumRingKey));
+
+    Finder photoCheckmark() => find.descendant(
+        of: find.byType(ProfilePhoto),
+        matching: find.byType(PremiumGoldRosette));
 
     final expiry = DateTime.utc(2027, 3, 14, 12);
     final cases =
@@ -320,7 +324,8 @@ void main() {
 
             final supportsManage = platform == TargetPlatform.iOS ||
                 platform == TargetPlatform.android;
-            expect(cardBadge(), premium ? findsOneWidget : findsNothing);
+            expect(cardRing(), premium ? findsOneWidget : findsNothing);
+            expect(photoCheckmark(), findsNothing);
             expect(find.byKey(SettingsScreen.manageSubscriptionKey),
                 premium && supportsManage ? findsOneWidget : findsNothing);
             debugDefaultTargetPlatformOverride = null;
@@ -418,7 +423,8 @@ void main() {
           .pop();
       await tester.pumpAndSettle();
       expect(auth.meCalls, greaterThan(before));
-      expect(cardBadge(), findsOneWidget);
+      expect(cardRing(), findsOneWidget);
+      expect(photoCheckmark(), findsNothing);
     });
 
     for (final (mode, theme) in [
@@ -440,11 +446,14 @@ void main() {
                 theme: theme));
         expectAllTextAa('premium settings $mode');
 
-        final badge = tester.widget<Container>(cardBadge());
+        expect(photoCheckmark(), findsNothing);
+        final badge = tester.widget<Container>(
+          find.byKey(ProfileSummaryCard.proBadgeKey),
+        );
         final fill = (badge.decoration! as BoxDecoration).color!;
         expect(
           find.descendant(
-            of: cardBadge(),
+            of: find.byKey(ProfileSummaryCard.proBadgeKey),
             matching: find.byType(PremiumGoldRosette),
           ),
           findsOneWidget,
@@ -483,9 +492,22 @@ void main() {
           ),
         ));
         await tester.pump();
-        expect(find.byKey(ProfilePhoto.premiumBadgeKey),
+        expect(find.byKey(ProfilePhoto.premiumRingKey),
             premium ? findsOneWidget : findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(ProfilePhoto),
+            matching: find.byType(PremiumGoldRosette),
+          ),
+          findsNothing,
+        );
         expect(find.byKey(ProfilePhoto.imageKey), findsOneWidget);
+        if (premium) {
+          expect(find.text('Premium'), findsOneWidget);
+          expect(find.text('Pro'), findsNothing);
+        } else {
+          expect(find.byIcon(Icons.verified_rounded), findsNothing);
+        }
       });
     }
   });

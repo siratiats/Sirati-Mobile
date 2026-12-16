@@ -19,6 +19,7 @@ import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_list_section.dart';
 import 'package:sirati/shared/widgets/components/glass_app_bar.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/motion.dart';
 import 'package:sirati/shared/widgets/screen_header.dart';
 
@@ -298,6 +299,46 @@ void main() {
         });
       }
     }
+    testWidgets(
+        'hero and upcoming rows render distinct, proportionally sized 3D icons with staggered motion',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+          app(_Store(), _Remote(), AppTheme.lightFor(arabic: false)));
+      await tester.pumpAndSettle();
+
+      final icons = tester.widgetList<Icon3d>(find.byType(Icon3d)).toList();
+      expect(icons, hasLength(4));
+      final assets = icons.map((w) => w.icon).toList();
+      expect(assets.toSet(), hasLength(4),
+          reason: 'hero and all 3 upcoming rows must use distinct 3D icons');
+      expect(assets, [
+        SiratiIcon3d.educationCap,
+        SiratiIcon3d.educationCourses,
+        SiratiIcon3d.educationInterview,
+        SiratiIcon3d.educationAtsGuide,
+      ]);
+      // Hero icon is prominent with ambientGlow; list row icons match Home 46x48 proportions (40dp) without ambientGlow.
+      expect(icons.first.size, greaterThanOrEqualTo(72));
+      expect(icons.first.ambientGlow, isNotNull);
+      for (var i = 1; i < icons.length; i++) {
+        expect(icons[i].size, 40);
+        expect(icons[i].ambientGlow, isNull);
+        expect(icons[i].delay, greaterThan(icons[i - 1].delay));
+        expect(icons[i].motionTrigger, isFalse);
+      }
+
+      // Registering interest coordinates motionTrigger across hero and all 3 rows.
+      await tester.tap(find.text('Register interest'));
+      await tester.pumpAndSettle();
+      final updatedIcons =
+          tester.widgetList<Icon3d>(find.byType(Icon3d)).toList();
+      for (final icon in updatedIcons) {
+        expect(icon.motionTrigger, isTrue);
+      }
+    });
   });
 
   group('Education on the grouped page (iOS 26)', () {
@@ -653,8 +694,8 @@ void main() {
     ).join('\n\n');
 
     testWidgets(
-        'EducationScreen has staggered MotionReveal, PressScale, and '
-        'reading-time pills; snaps under reduced motion', (tester) async {
+        'EducationScreen has staggered MotionReveal, PressScale on buttons only, '
+        'and snaps under reduced motion', (tester) async {
       tester.view.physicalSize = const Size(412, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -683,7 +724,15 @@ void main() {
           .map((r) => r.order)
           .toList();
       expect(reveals, orderedEquals([0, 1, 2, 3, 4]));
-      expect(find.byType(PressScale), findsAtLeastNWidgets(5));
+      expect(find.byType(PressScale), findsNWidgets(3));
+      expect(
+        find.descendant(
+          of: find.byKey(EducationScreen.upcomingKey),
+          matching: find.byType(PressScale),
+        ),
+        findsNothing,
+        reason: 'non-tappable upcoming feature rows must not wrap PressScale',
+      );
       for (var i = 0; i < 3; i++) {
         expect(find.byKey(EducationScreen.readingTimeKeyFor(i)), findsNothing);
       }

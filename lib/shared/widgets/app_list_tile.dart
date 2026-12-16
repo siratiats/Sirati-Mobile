@@ -15,7 +15,7 @@ import 'package:sirati/shared/widgets/motion.dart';
 /// it is a flat row of the section's card: no border or fill of its own, a
 /// smaller icon box, and a pressed fill instead of the press scale (a row
 /// shrinking inside a shared card would open gaps).
-class AppListTile extends StatelessWidget {
+class AppListTile extends StatefulWidget {
   final Widget? leading;
   final IconData? leadingIcon;
   final Color? leadingBackground;
@@ -53,16 +53,31 @@ class AppListTile extends StatelessWidget {
   });
 
   @override
+  State<AppListTile> createState() => _AppListTileState();
+}
+
+class _AppListTileState extends State<AppListTile> {
+  bool _pressed = false;
+
+  @override
+  void didUpdateWidget(covariant AppListTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && _pressed) {
+      _pressed = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.sirati;
     final grouped = AppListSection.contains(context);
-    final resolvedLeading = leading ??
-        (leadingIcon == null
+    final resolvedLeading = widget.leading ??
+        (widget.leadingIcon == null
             ? null
             : AppListIcon(
-                leadingIcon!,
-                background: leadingBackground,
-                color: leadingIconColor,
+                widget.leadingIcon!,
+                background: widget.leadingBackground,
+                color: widget.leadingIconColor,
               ));
 
     final row = Row(
@@ -76,20 +91,21 @@ class AppListTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                title,
+                widget.title,
                 textAlign: TextAlign.start,
-                textDirection: titleDirection,
+                textDirection: widget.titleDirection,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: (grouped
                         ? AppTypography.of(context, AppTypography.bodyXl)
                         : AppTextStyles.titleMd(c))
-                    .copyWith(color: titleColor ?? c.textPrimary),
+                    .copyWith(color: widget.titleColor ?? c.textPrimary),
               ),
-              if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
+              if (widget.subtitle != null &&
+                  widget.subtitle!.trim().isNotEmpty) ...[
                 SizedBox(height: grouped ? 2 : 5),
                 Text(
-                  subtitle!,
+                  widget.subtitle!,
                   textAlign: TextAlign.start,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -102,10 +118,10 @@ class AppListTile extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) ...[
+        if (widget.trailing != null) ...[
           const SizedBox(width: 8),
-          trailing!,
-        ] else if (showChevron) ...[
+          widget.trailing!,
+        ] else if (widget.showChevron) ...[
           const SizedBox(width: 8),
           // Decorative; whole row is the control when [onTap] is set.
           ExcludeSemantics(
@@ -119,10 +135,11 @@ class AppListTile extends StatelessWidget {
       ],
     );
 
+    final standaloneCard = !grouped && widget.onTap != null;
     final content = grouped
         ? Container(
             constraints: const BoxConstraints(minHeight: AppTouchTarget.min),
-            padding: padding ??
+            padding: widget.padding ??
                 const EdgeInsetsDirectional.symmetric(
                   horizontal: AppListSection.rowPadding,
                   vertical: 11,
@@ -131,31 +148,41 @@ class AppListTile extends StatelessWidget {
           )
         : Container(
             constraints: const BoxConstraints(minHeight: AppTouchTarget.min),
-            padding: padding ??
+            padding: widget.padding ??
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: c.border),
-            ),
+            decoration: standaloneCard
+                ? null
+                : BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: c.border),
+                  ),
             child: row,
           );
 
-    if (onTap == null) {
+    if (widget.onTap == null) {
       return MergeSemantics(
-        child: Semantics(selected: selected ? true : null, child: content),
+        child: Semantics(
+          selected: widget.selected ? true : null,
+          child: content,
+        ),
       );
     }
+
+    final reduce = MotionSettings.reduce(context);
 
     // One merged node: the button role + the InkWell tap action + the
     // title/subtitle label.
     final control = MergeSemantics(
       child: Semantics(
         button: true,
-        selected: selected ? true : null,
+        selected: widget.selected ? true : null,
         child: grouped
             ? InkWell(
-                onTap: onTap,
+                onTap: widget.onTap,
+                onHighlightChanged: (v) {
+                  if (_pressed != v) setState(() => _pressed = v);
+                },
                 splashFactory: NoSplash.splashFactory,
                 // The overlay AppContrast checks every ink against.
                 overlayColor: WidgetStateProperty.resolveWith(
@@ -163,10 +190,13 @@ class AppListTile extends StatelessWidget {
                       ? c.pressed(c.groupedCard)
                       : null,
                 ),
-                child: content,
+                child: IconPressHost(
+                  pressed: _pressed && !reduce,
+                  child: content,
+                ),
               )
             : InkWell(
-                onTap: onTap,
+                onTap: widget.onTap,
                 borderRadius: BorderRadius.circular(16),
                 child: content,
               ),
@@ -175,7 +205,15 @@ class AppListTile extends StatelessWidget {
 
     if (grouped) return control;
     return PressScale(
-      child: Material(type: MaterialType.transparency, child: control),
+      child: Material(
+        color: c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: control,
+      ),
     );
   }
 }

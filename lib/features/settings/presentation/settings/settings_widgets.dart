@@ -94,12 +94,16 @@ class ProfileSummaryCard extends StatelessWidget {
                                       animateSheen: false,
                                     ),
                                     const SizedBox(width: 4),
-                                    Text(
-                                      english ? 'Pro' : 'برو',
-                                      style: AppTypography.of(
-                                        context,
-                                        AppTypography.labelSm,
-                                        color: colors.onWarningContainer,
+                                    Flexible(
+                                      child: Text(
+                                        english ? 'Premium' : 'بريميوم',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.of(
+                                          context,
+                                          AppTypography.labelSm,
+                                          color: colors.onWarningContainer,
+                                        ),
                                       ),
                                     ),
                                   ],

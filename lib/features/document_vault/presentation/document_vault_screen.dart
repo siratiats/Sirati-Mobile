@@ -523,7 +523,7 @@ class _VaultHeroBanner extends StatelessWidget {
                   Expanded(
                     child: Text(
                       english
-                          ? 'Pro feature: 150 MB private storage & document scanner'
+                          ? 'Premium feature: 150 MB private storage & document scanner'
                           : 'ميزة سيرتي المميز: تخزين 150 MB وماسح مستندات',
                       style: AppTypography.of(
                         context,
@@ -597,7 +597,7 @@ class _FrozenRetentionBanner extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '$daysText ${english ? "Renew Pro to download or upload files." : "جدّد الاشتراك للتحميل أو إضافة ملفات جديدة."}',
+            '$daysText ${english ? "Renew Premium to download or upload files." : "جدّد الاشتراك للتحميل أو إضافة ملفات جديدة."}',
             style: AppTypography.of(
               context,
               AppTypography.bodySm,
@@ -616,7 +616,7 @@ class _FrozenRetentionBanner extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                 shape: const StadiumBorder(),
               ),
-              child: Text(english ? 'Renew Pro' : 'جدّد الاشتراك'),
+              child: Text(english ? 'Renew Premium' : 'جدّد الاشتراك'),
             ),
           ),
         ],

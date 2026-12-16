@@ -1080,7 +1080,7 @@
   "cvExportLatinFilename": "Use Latin filename",
   "cvExportPremiumWatermark": "This is a premium template. Previews will display a watermark until upgraded.",
   "cvExportSubscriptionRequired": "Exporting this template requires a subscription",
-  "cvExportUpgrade": "Upgrade to Pro",
+  "cvExportUpgrade": "Upgrade to Premium",
   "cvExportPreparing": "Preparing and exporting PDF...",
   "cvExportDownload": "Download",
   "cvExportSuccess": "PDF exported successfully",

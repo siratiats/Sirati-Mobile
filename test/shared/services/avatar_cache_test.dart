@@ -291,4 +291,43 @@ void main() {
     expect(await prefs.readCachedUser(), isNull);
     expect(AvatarCache.instance.getMemory(user.avatarUrl), isNull);
   });
+
+  test('seed invalidates an older in-flight HTTP fetch for the same URL',
+      () async {
+    final oldBytes = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x01]);
+    final newBytes = _validPngBytes;
+    final gate = Completer<Uint8List?>();
+    AvatarCache.instance.configureForTest(
+      diskDirectoryPath: tempDir.path,
+      httpFetcher: (_) => gate.future,
+    );
+
+    const url = 'https://siratie.com/storage/avatars/race.webp';
+    final inFlight = AvatarCache.instance.resolveBytes(url);
+    await pumpEventQueue();
+
+    // User uploads a new photo while the older GET is still pending.
+    await AvatarCache.instance.seed(url, newBytes);
+    gate.complete(oldBytes);
+
+    expect(await inFlight, isNull);
+    expect(AvatarCache.instance.getMemory(url), equals(newBytes));
+  });
+
+  test('clear waits for queued disk writes so old files cannot resurrect',
+      () async {
+    AvatarCache.instance.configureForTest(
+      diskDirectoryPath: tempDir.path,
+      httpFetcher: (_) async => _validPngBytes,
+    );
+
+    const url = 'https://siratie.com/storage/avatars/resurrect.webp';
+    await AvatarCache.instance.resolveBytes(url);
+    // Immediately clear while the fire-and-forget disk write is queued.
+    await AvatarCache.instance.clear();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(tempDir.existsSync(), isFalse);
+    expect(AvatarCache.instance.getMemory(url), isNull);
+  });
 }

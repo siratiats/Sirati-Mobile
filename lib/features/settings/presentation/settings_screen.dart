@@ -33,6 +33,7 @@ import 'package:sirati/shared/widgets/components/glass_surface.dart';
 import 'package:sirati/shared/widgets/components/premium_gold_rosette.dart';
 import 'package:sirati/shared/widgets/directional_icon.dart';
 import 'package:sirati/shared/widgets/empty_state.dart';
+import 'package:sirati/shared/widgets/icons/icon_3d.dart';
 import 'package:sirati/shared/widgets/lively_icon.dart';
 import 'package:sirati/shared/widgets/loading/app_skeleton.dart';
 import 'package:sirati/shared/widgets/motion.dart';
@@ -156,7 +157,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final uri = Uri(
       scheme: 'mailto',
       path: ApiConfig.supportEmail,
-      queryParameters: {'subject': l10n.contactUsEmailSubject},
+      query: 'subject=${Uri.encodeComponent(l10n.contactUsEmailSubject)}',
     );
     var launched = false;
     try {
@@ -303,16 +304,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
       final subscriptionTile = AppListTile(
         key: SettingsScreen.subscriptionKey,
-        leading: const SizedBox.square(
-          dimension: AppListTileMetrics.groupedIcon,
-          child: Center(
-            child: PremiumGoldRosette(
-              size: AppListTileMetrics.groupedIcon,
-              showGlow: false,
-              animateSheen: false,
-            ),
-          ),
-        ),
+        leading: !premium
+            ? Icon3d(
+                SiratiIcon3d.proRosette,
+                size: 48,
+                ambientGlow: c.amberAccent,
+                fallback: Icons.workspace_premium_rounded,
+              )
+            : const SizedBox.square(
+                dimension: AppListTileMetrics.groupedIcon,
+                child: Center(
+                  child: PremiumGoldRosette(
+                    size: AppListTileMetrics.groupedIcon,
+                    showGlow: false,
+                    animateSheen: false,
+                  ),
+                ),
+              ),
         title: premium ? l10n.premiumGateAppBar : l10n.subscriptionFreePlan,
         subtitle: _subscriptionSubtitle(subscription),
         trailing: premium
