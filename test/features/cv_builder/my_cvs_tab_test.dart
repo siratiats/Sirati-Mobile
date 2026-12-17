@@ -142,14 +142,16 @@ void main() {
 
         expect(find.byKey(const ValueKey('my-cvs-tool-upload')), findsNothing);
 
+        await tapAndReturn(tester, find.byKey(MyCvsToolsCard.improveCvKey));
         await tapAndReturn(tester, find.byKey(MyCvsToolsCard.scanKey));
         await tapAndReturn(tester, find.byKey(MyCvsToolsCard.targetKey));
 
         expect(pushed.map((s) => s.name), [
+          AppRoutes.improveCv,
           AppRoutes.atsScan,
           AppRoutes.jobMatch,
         ]);
-        final scan = pushed[0].arguments as AtsScanArgs;
+        final scan = pushed[1].arguments as AtsScanArgs;
         expect((scan.upload, scan.cvId), (false, null));
       });
     }

@@ -191,15 +191,17 @@ void main() {
           dark: dark,
           child: MyCvsToolsCard(
             onCreate: () {},
+            onImproveCv: () {},
             onScan: () {},
             onTarget: () {},
           ),
         ));
         final c = tester.element(find.byType(MyCvsToolsCard)).sirati;
         for (final key in [
+          MyCvsToolsCard.createKey,
+          MyCvsToolsCard.improveCvKey,
           MyCvsToolsCard.scanKey,
           MyCvsToolsCard.targetKey,
-          MyCvsToolsCard.createKey,
         ]) {
           final material = tester.widget<Material>(find
               .descendant(of: find.byKey(key), matching: find.byType(Material))
@@ -225,25 +227,35 @@ void main() {
             .toList();
         expect(badges, [
           AppIconBadgeTone.teal,
+          AppIconBadgeTone.green,
           AppIconBadgeTone.purple,
           AppIconBadgeTone.orange,
         ]);
         final createRect =
             tester.getRect(find.byKey(MyCvsToolsCard.createKey));
+        final improveRect =
+            tester.getRect(find.byKey(MyCvsToolsCard.improveCvKey));
         final scanRect = tester.getRect(find.byKey(MyCvsToolsCard.scanKey));
         final targetRect =
             tester.getRect(find.byKey(MyCvsToolsCard.targetKey));
-        final pairLeft =
+        final row1Left = createRect.left < improveRect.left
+            ? createRect.left
+            : improveRect.left;
+        final row1Right = createRect.right > improveRect.right
+            ? createRect.right
+            : improveRect.right;
+        final row2Left =
             scanRect.left < targetRect.left ? scanRect.left : targetRect.left;
-        final pairRight = scanRect.right > targetRect.right
+        final row2Right = scanRect.right > targetRect.right
             ? scanRect.right
             : targetRect.right;
-        expect(createRect.width, greaterThan(scanRect.width));
-        expect(createRect.width, greaterThan(targetRect.width));
-        expect(createRect.left, closeTo(pairLeft, 0.5));
-        expect(createRect.right, closeTo(pairRight, 0.5));
+        expect(createRect.top, closeTo(improveRect.top, 0.5));
+        expect(createRect.height, closeTo(improveRect.height, 0.5));
+        expect(createRect.width, closeTo(improveRect.width, 0.5));
+        expect(row1Left, closeTo(row2Left, 0.5));
+        expect(row1Right, closeTo(row2Right, 0.5));
         expect(createRect.bottom, lessThanOrEqualTo(scanRect.top));
-        expect(createRect.bottom, lessThanOrEqualTo(targetRect.top));
+        expect(improveRect.bottom, lessThanOrEqualTo(targetRect.top));
         expect(scanRect.top, closeTo(targetRect.top, 0.5));
         expect(scanRect.height, closeTo(targetRect.height, 0.5));
         for (final box in tester.widgetList<Container>(find.descendant(

@@ -261,20 +261,23 @@ class _HeaderBell extends StatelessWidget {
   }
 }
 
-/// "Tools" card: create (the hero tile), scan and target a job.
+/// "Tools" card: 2x2 grid of create, improve CV, scan, and target a job.
 class MyCvsToolsCard extends StatelessWidget {
   const MyCvsToolsCard({
     super.key,
     required this.onCreate,
+    required this.onImproveCv,
     required this.onScan,
     required this.onTarget,
   });
 
   static const createKey = ValueKey('my-cvs-tool-create');
+  static const improveCvKey = ValueKey('my-cvs-tool-improve-cv');
   static const scanKey = ValueKey('my-cvs-tool-scan');
   static const targetKey = ValueKey('my-cvs-tool-target');
 
   final VoidCallback onCreate;
+  final VoidCallback onImproveCv;
   final VoidCallback onScan;
   final VoidCallback onTarget;
 
@@ -303,15 +306,25 @@ class MyCvsToolsCard extends StatelessWidget {
           style: AppTypography.of(context, AppTypography.titleMd),
         ),
         const SizedBox(height: AppSpacing.md),
-        _ToolTile(
-          key: createKey,
-          icon: Icons.note_add_outlined,
-          icon3d: SiratiIcon3d.createCv,
-          tone: AppIconBadgeTone.teal,
-          title: l.myCvsToolCreateTitle,
-          body: l.myCvsToolCreateBody,
-          wide: true,
-          onTap: onCreate,
+        pair(
+          _ToolTile(
+            key: createKey,
+            icon: Icons.note_add_outlined,
+            icon3d: SiratiIcon3d.createCv,
+            tone: AppIconBadgeTone.teal,
+            title: l.myCvsToolCreateTitle,
+            body: l.myCvsToolCreateBody,
+            onTap: onCreate,
+          ),
+          _ToolTile(
+            key: improveCvKey,
+            icon: Icons.auto_fix_high_rounded,
+            icon3d: SiratiIcon3d.improveCv,
+            tone: AppIconBadgeTone.green,
+            title: l.improveCvTitle,
+            body: l.improveCvHomeSubtitle,
+            onTap: onImproveCv,
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
         pair(
@@ -348,7 +361,6 @@ class _ToolTile extends StatelessWidget {
     required this.title,
     required this.body,
     required this.onTap,
-    this.wide = false,
   });
 
   final IconData icon;
@@ -357,9 +369,6 @@ class _ToolTile extends StatelessWidget {
   final String title;
   final String body;
   final VoidCallback onTap;
-
-  /// Full-width horizontal hero layout.
-  final bool wide;
 
   @override
   Widget build(BuildContext context) {
@@ -423,33 +432,16 @@ class _ToolTile extends StatelessWidget {
             splashFactory: NoSplash.splashFactory,
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.md - 2),
-              child: wide
-                  ? Row(
-                      children: [
-                        iconBox,
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              titleText,
-                              const SizedBox(height: 2),
-                              bodyText,
-                            ],
-                          ),
-                        ),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        iconBox,
-                        const SizedBox(height: AppSpacing.md),
-                        titleText,
-                        const SizedBox(height: 4),
-                        bodyText,
-                      ],
-                    ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  iconBox,
+                  const SizedBox(height: AppSpacing.md),
+                  titleText,
+                  const SizedBox(height: 4),
+                  bodyText,
+                ],
+              ),
             ),
           ),
         ),

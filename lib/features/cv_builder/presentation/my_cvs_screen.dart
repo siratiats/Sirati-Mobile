@@ -282,6 +282,13 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
     }());
   }
 
+  void _openImproveCv() {
+    unawaited(() async {
+      await Navigator.of(context).pushNamed(AppRoutes.improveCv);
+      if (mounted) await _refresh();
+    }());
+  }
+
   void _openJobMatch() {
     unawaited(() async {
       await Navigator.of(context).pushNamed(AppRoutes.jobMatch);
@@ -481,7 +488,7 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
     final items = data.items;
     final gutter = EdgeInsets.symmetric(horizontal: horizontalPadding);
 
-    // Shortened Tab 2 Hub (Mockup 4): 3 Tools + prominent «مخزن الملفات» card.
+    // Shortened Tab 2 Hub (Mockup 4): 4 Tools + prominent «مخزن الملفات» card.
     if (!widget.showFullList) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -500,6 +507,7 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
               order: 0,
               child: MyCvsToolsCard(
                 onCreate: _openGenerator,
+                onImproveCv: _openImproveCv,
                 onScan: _openScan,
                 onTarget: _openJobMatch,
               ),
@@ -568,6 +576,7 @@ class _MyCvsScreenState extends ConsumerState<MyCvsScreen> {
                   order: 0,
                   child: MyCvsToolsCard(
                     onCreate: _openGenerator,
+                    onImproveCv: _openImproveCv,
                     onScan: _openScan,
                     onTarget: _openJobMatch,
                   ),
