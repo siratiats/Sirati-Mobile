@@ -18,6 +18,7 @@ enum SiratiIcon3d {
   // Full-color feature & destination icons
   vaultCabinet('vault_cabinet'),
   createCv('create_cv'),
+  improveCv('improve_cv'),
   atsScanner('ats_scanner'),
   jobMatch('job_match'),
   myCvsFolder('my_cvs_folder'),

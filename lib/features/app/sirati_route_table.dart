@@ -22,6 +22,7 @@ import 'package:sirati/features/dashboard/presentation/not_found_screen.dart';
 import 'package:sirati/features/dashboard/presentation/premium_gate_screen.dart';
 import 'package:sirati/features/dashboard/presentation/splash_screen.dart';
 import 'package:sirati/features/document_vault/presentation/document_vault_screen.dart';
+import 'package:sirati/features/improve_cv/presentation/improve_cv_screen.dart';
 import 'package:sirati/features/job_match/presentation/job_match_screen.dart';
 import 'package:sirati/features/jobs/presentation/job_news_loader_screen.dart';
 import 'package:sirati/features/settings/presentation/deleted_account_cleanup_screen.dart';
@@ -34,10 +35,14 @@ import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/navigation/dashboard_tab.dart';
 import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/services/local_session_cleanup.dart';
+import 'package:sirati/shared/services/session_cache.dart';
 
 /// Composition root: maps route names onto feature screens.
 void registerSiratiRouteWidgets() {
   AppRouter.registerWidgets(_guardedWidgetFor);
+  AppRouter.canHandleIncomingRoute = (parsed) =>
+      routeOpenToGuests(parsed) ||
+      (SessionCache.instance.user.value?.emailVerified ?? false);
   GeneratedCvHubLinks.atsCheck = openCvHubAtsCheck;
 }
 
@@ -140,6 +145,8 @@ Widget _widgetFor(ParsedRoute parsed) {
     case AppRoutes.jobMatch:
       final cvId = parsed.arguments;
       return JobMatchScreen(initialCvId: cvId is int ? cvId : null);
+    case AppRoutes.improveCv:
+      return const ImproveCvScreen();
     case AppRoutes.atsScan:
       final args = parsed.arguments;
       return args is AtsScanArgs

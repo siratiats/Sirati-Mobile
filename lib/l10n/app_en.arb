@@ -1867,5 +1867,74 @@
   "cvMoveUp": "Move up",
   "cvMoveDown": "Move down",
   "cvGenerationTimeoutBanner": "Still generating in the background. Open this CV in My CVs shortly.",
-  "cvJobDescriptionEnhancedUndo": "Job description enhanced."
+  "cvJobDescriptionEnhancedUndo": "Job description enhanced.",
+  "improveCvTitle": "Improve Your CV",
+  "improveCvSubtitle": "Upload your current CV for tailored ATS upgrades and instant preview in Sirati templates",
+  "improveCvHomeCta": "Improve your CV",
+  "improveCvHomeSubtitle": "Upload PDF or Word for upgraded bullets and a clean template",
+  "improveCvStepUpload": "Upload",
+  "improveCvStepReview": "Review edits",
+  "improveCvStepTemplate": "Pick template",
+  "improveCvUploadTitle": "Upload your CV",
+  "improveCvUploadHint": "DOCX, PDF, or TXT files up to 5 MB",
+  "improveCvDocxNote": "We recommend Word (DOCX) for the highest Arabic text accuracy.",
+  "improveCvPickFile": "Choose file",
+  "improveCvChangeFile": "Change file",
+  "improveCvTargetRoleLabel": "Target job title (optional)",
+  "improveCvTargetRoleHint": "e.g. Software Engineer, Data Analyst, Accountant",
+  "improveCvStartAudit": "Audit & suggest upgrades",
+  "improveCvAuditing": "Auditing your CV and preparing upgrades...",
+  "improveCvScoreCurrent": "Current",
+  "improveCvScoreProjected": "Projected",
+  "improveCvScoreDelta": "+{delta} pts",
+  "@improveCvScoreDelta": {
+    "placeholders": {
+      "delta": {
+        "type": "int"
+      }
+    }
+  },
+  "improveCvSuggestionsHeading": "Suggested upgrades",
+  "improveCvSuggestionsHint": "Select the edits you want to apply before converting to a Sirati template.",
+  "improveCvBeforeLabel": "Before",
+  "improveCvAfterLabel": "After",
+  "improveCvWhyLabel": "Why",
+  "improveCvGainBadge": "+{points} pts",
+  "@improveCvGainBadge": {
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "improveCvFactConfirmLabel": "I confirm this fact is true",
+  "improveCvFactConfirmHint": "We never add unverified details to your CV without your confirmation.",
+  "improveCvLockedTitle": "{count} more upgrades available in Premium",
+  "@improveCvLockedTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "improveCvLockedSubtitle": "Unlock every suggested upgrade and clean watermark-free PDF export",
+  "improveCvLockedCta": "Unlock all upgrades",
+  "improveCvConvertCta": "Convert to Sirati template ({count})",
+  "@improveCvConvertCta": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "improveCvConvertNoEditsCta": "Convert to Sirati template",
+  "improveCvConverting": "Building your upgraded CV...",
+  "improveCvScannedPdfError": "This PDF looks scanned as an image and its text could not be read. Try uploading a Word (DOCX) or text-based PDF.",
+  "improveCvNotResumeError": "This file does not look like a CV. Please upload your resume.",
+  "improveCvGenericError": "Could not process your CV right now. Please try again.",
+  "improveCvSectionSummary": "Professional Summary",
+  "improveCvSectionExperience": "Work Experience",
+  "improveCvSectionSkills": "Skills",
+  "improveCvSectionContact": "Contact Details",
+  "improveCvSectionStructure": "Formatting & Structure"
 }

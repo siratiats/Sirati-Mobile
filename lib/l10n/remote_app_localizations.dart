@@ -7239,6 +7239,207 @@ class RemoteAppLocalizations extends AppLocalizations {
       remote.text('cvJobDescriptionEnhancedUndo') ??
       _base.cvJobDescriptionEnhancedUndo;
 
+  @override
+  String get improveCvTitle =>
+      remote.text('improveCvTitle') ?? _base.improveCvTitle;
+
+  @override
+  String get improveCvSubtitle =>
+      remote.text('improveCvSubtitle') ?? _base.improveCvSubtitle;
+
+  @override
+  String get improveCvHomeCta =>
+      remote.text('improveCvHomeCta') ?? _base.improveCvHomeCta;
+
+  @override
+  String get improveCvHomeSubtitle =>
+      remote.text('improveCvHomeSubtitle') ?? _base.improveCvHomeSubtitle;
+
+  @override
+  String get improveCvStepUpload =>
+      remote.text('improveCvStepUpload') ?? _base.improveCvStepUpload;
+
+  @override
+  String get improveCvStepReview =>
+      remote.text('improveCvStepReview') ?? _base.improveCvStepReview;
+
+  @override
+  String get improveCvStepTemplate =>
+      remote.text('improveCvStepTemplate') ?? _base.improveCvStepTemplate;
+
+  @override
+  String get improveCvUploadTitle =>
+      remote.text('improveCvUploadTitle') ?? _base.improveCvUploadTitle;
+
+  @override
+  String get improveCvUploadHint =>
+      remote.text('improveCvUploadHint') ?? _base.improveCvUploadHint;
+
+  @override
+  String get improveCvDocxNote =>
+      remote.text('improveCvDocxNote') ?? _base.improveCvDocxNote;
+
+  @override
+  String get improveCvPickFile =>
+      remote.text('improveCvPickFile') ?? _base.improveCvPickFile;
+
+  @override
+  String get improveCvChangeFile =>
+      remote.text('improveCvChangeFile') ?? _base.improveCvChangeFile;
+
+  @override
+  String get improveCvTargetRoleLabel =>
+      remote.text('improveCvTargetRoleLabel') ?? _base.improveCvTargetRoleLabel;
+
+  @override
+  String get improveCvTargetRoleHint =>
+      remote.text('improveCvTargetRoleHint') ?? _base.improveCvTargetRoleHint;
+
+  @override
+  String get improveCvStartAudit =>
+      remote.text('improveCvStartAudit') ?? _base.improveCvStartAudit;
+
+  @override
+  String get improveCvAuditing =>
+      remote.text('improveCvAuditing') ?? _base.improveCvAuditing;
+
+  @override
+  String get improveCvScoreCurrent =>
+      remote.text('improveCvScoreCurrent') ?? _base.improveCvScoreCurrent;
+
+  @override
+  String get improveCvScoreProjected =>
+      remote.text('improveCvScoreProjected') ?? _base.improveCvScoreProjected;
+
+  @override
+  String improveCvScoreDelta(int delta) =>
+      remote.format(
+        'improveCvScoreDelta',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'delta': delta},
+        ),
+      ) ??
+      _base.improveCvScoreDelta(delta);
+
+  @override
+  String get improveCvSuggestionsHeading =>
+      remote.text('improveCvSuggestionsHeading') ??
+      _base.improveCvSuggestionsHeading;
+
+  @override
+  String get improveCvSuggestionsHint =>
+      remote.text('improveCvSuggestionsHint') ?? _base.improveCvSuggestionsHint;
+
+  @override
+  String get improveCvBeforeLabel =>
+      remote.text('improveCvBeforeLabel') ?? _base.improveCvBeforeLabel;
+
+  @override
+  String get improveCvAfterLabel =>
+      remote.text('improveCvAfterLabel') ?? _base.improveCvAfterLabel;
+
+  @override
+  String get improveCvWhyLabel =>
+      remote.text('improveCvWhyLabel') ?? _base.improveCvWhyLabel;
+
+  @override
+  String improveCvGainBadge(int points) =>
+      remote.format(
+        'improveCvGainBadge',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'points': points},
+        ),
+      ) ??
+      _base.improveCvGainBadge(points);
+
+  @override
+  String get improveCvFactConfirmLabel =>
+      remote.text('improveCvFactConfirmLabel') ??
+      _base.improveCvFactConfirmLabel;
+
+  @override
+  String get improveCvFactConfirmHint =>
+      remote.text('improveCvFactConfirmHint') ?? _base.improveCvFactConfirmHint;
+
+  @override
+  String improveCvLockedTitle(int count) =>
+      remote.format(
+        'improveCvLockedTitle',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'count': count},
+        ),
+      ) ??
+      _base.improveCvLockedTitle(count);
+
+  @override
+  String get improveCvLockedSubtitle =>
+      remote.text('improveCvLockedSubtitle') ?? _base.improveCvLockedSubtitle;
+
+  @override
+  String get improveCvLockedCta =>
+      remote.text('improveCvLockedCta') ?? _base.improveCvLockedCta;
+
+  @override
+  String improveCvConvertCta(int count) =>
+      remote.format(
+        'improveCvConvertCta',
+        (icuMessage, icuLocale) => IcuLite.format(
+          icuMessage,
+          locale: icuLocale,
+          args: {'count': count},
+        ),
+      ) ??
+      _base.improveCvConvertCta(count);
+
+  @override
+  String get improveCvConvertNoEditsCta =>
+      remote.text('improveCvConvertNoEditsCta') ??
+      _base.improveCvConvertNoEditsCta;
+
+  @override
+  String get improveCvConverting =>
+      remote.text('improveCvConverting') ?? _base.improveCvConverting;
+
+  @override
+  String get improveCvScannedPdfError =>
+      remote.text('improveCvScannedPdfError') ?? _base.improveCvScannedPdfError;
+
+  @override
+  String get improveCvNotResumeError =>
+      remote.text('improveCvNotResumeError') ?? _base.improveCvNotResumeError;
+
+  @override
+  String get improveCvGenericError =>
+      remote.text('improveCvGenericError') ?? _base.improveCvGenericError;
+
+  @override
+  String get improveCvSectionSummary =>
+      remote.text('improveCvSectionSummary') ?? _base.improveCvSectionSummary;
+
+  @override
+  String get improveCvSectionExperience =>
+      remote.text('improveCvSectionExperience') ??
+      _base.improveCvSectionExperience;
+
+  @override
+  String get improveCvSectionSkills =>
+      remote.text('improveCvSectionSkills') ?? _base.improveCvSectionSkills;
+
+  @override
+  String get improveCvSectionContact =>
+      remote.text('improveCvSectionContact') ?? _base.improveCvSectionContact;
+
+  @override
+  String get improveCvSectionStructure =>
+      remote.text('improveCvSectionStructure') ??
+      _base.improveCvSectionStructure;
+
   /// Placeholder Dart types of every label, in parameter order.
   @visibleForTesting
   static const debugPlaceholderTypes = <String, List<String>>{
@@ -8686,6 +8887,47 @@ class RemoteAppLocalizations extends AppLocalizations {
     'cvMoveDown': [],
     'cvGenerationTimeoutBanner': [],
     'cvJobDescriptionEnhancedUndo': [],
+    'improveCvTitle': [],
+    'improveCvSubtitle': [],
+    'improveCvHomeCta': [],
+    'improveCvHomeSubtitle': [],
+    'improveCvStepUpload': [],
+    'improveCvStepReview': [],
+    'improveCvStepTemplate': [],
+    'improveCvUploadTitle': [],
+    'improveCvUploadHint': [],
+    'improveCvDocxNote': [],
+    'improveCvPickFile': [],
+    'improveCvChangeFile': [],
+    'improveCvTargetRoleLabel': [],
+    'improveCvTargetRoleHint': [],
+    'improveCvStartAudit': [],
+    'improveCvAuditing': [],
+    'improveCvScoreCurrent': [],
+    'improveCvScoreProjected': [],
+    'improveCvScoreDelta': ['int'],
+    'improveCvSuggestionsHeading': [],
+    'improveCvSuggestionsHint': [],
+    'improveCvBeforeLabel': [],
+    'improveCvAfterLabel': [],
+    'improveCvWhyLabel': [],
+    'improveCvGainBadge': ['int'],
+    'improveCvFactConfirmLabel': [],
+    'improveCvFactConfirmHint': [],
+    'improveCvLockedTitle': ['int'],
+    'improveCvLockedSubtitle': [],
+    'improveCvLockedCta': [],
+    'improveCvConvertCta': ['int'],
+    'improveCvConvertNoEditsCta': [],
+    'improveCvConverting': [],
+    'improveCvScannedPdfError': [],
+    'improveCvNotResumeError': [],
+    'improveCvGenericError': [],
+    'improveCvSectionSummary': [],
+    'improveCvSectionExperience': [],
+    'improveCvSectionSkills': [],
+    'improveCvSectionContact': [],
+    'improveCvSectionStructure': [],
   };
 
   /// Calls label [key] on [l] with positional args [a].
@@ -10255,6 +10497,47 @@ class RemoteAppLocalizations extends AppLocalizations {
         'cvMoveDown' => l.cvMoveDown,
         'cvGenerationTimeoutBanner' => l.cvGenerationTimeoutBanner,
         'cvJobDescriptionEnhancedUndo' => l.cvJobDescriptionEnhancedUndo,
+        'improveCvTitle' => l.improveCvTitle,
+        'improveCvSubtitle' => l.improveCvSubtitle,
+        'improveCvHomeCta' => l.improveCvHomeCta,
+        'improveCvHomeSubtitle' => l.improveCvHomeSubtitle,
+        'improveCvStepUpload' => l.improveCvStepUpload,
+        'improveCvStepReview' => l.improveCvStepReview,
+        'improveCvStepTemplate' => l.improveCvStepTemplate,
+        'improveCvUploadTitle' => l.improveCvUploadTitle,
+        'improveCvUploadHint' => l.improveCvUploadHint,
+        'improveCvDocxNote' => l.improveCvDocxNote,
+        'improveCvPickFile' => l.improveCvPickFile,
+        'improveCvChangeFile' => l.improveCvChangeFile,
+        'improveCvTargetRoleLabel' => l.improveCvTargetRoleLabel,
+        'improveCvTargetRoleHint' => l.improveCvTargetRoleHint,
+        'improveCvStartAudit' => l.improveCvStartAudit,
+        'improveCvAuditing' => l.improveCvAuditing,
+        'improveCvScoreCurrent' => l.improveCvScoreCurrent,
+        'improveCvScoreProjected' => l.improveCvScoreProjected,
+        'improveCvScoreDelta' => l.improveCvScoreDelta(a[0] as int),
+        'improveCvSuggestionsHeading' => l.improveCvSuggestionsHeading,
+        'improveCvSuggestionsHint' => l.improveCvSuggestionsHint,
+        'improveCvBeforeLabel' => l.improveCvBeforeLabel,
+        'improveCvAfterLabel' => l.improveCvAfterLabel,
+        'improveCvWhyLabel' => l.improveCvWhyLabel,
+        'improveCvGainBadge' => l.improveCvGainBadge(a[0] as int),
+        'improveCvFactConfirmLabel' => l.improveCvFactConfirmLabel,
+        'improveCvFactConfirmHint' => l.improveCvFactConfirmHint,
+        'improveCvLockedTitle' => l.improveCvLockedTitle(a[0] as int),
+        'improveCvLockedSubtitle' => l.improveCvLockedSubtitle,
+        'improveCvLockedCta' => l.improveCvLockedCta,
+        'improveCvConvertCta' => l.improveCvConvertCta(a[0] as int),
+        'improveCvConvertNoEditsCta' => l.improveCvConvertNoEditsCta,
+        'improveCvConverting' => l.improveCvConverting,
+        'improveCvScannedPdfError' => l.improveCvScannedPdfError,
+        'improveCvNotResumeError' => l.improveCvNotResumeError,
+        'improveCvGenericError' => l.improveCvGenericError,
+        'improveCvSectionSummary' => l.improveCvSectionSummary,
+        'improveCvSectionExperience' => l.improveCvSectionExperience,
+        'improveCvSectionSkills' => l.improveCvSectionSkills,
+        'improveCvSectionContact' => l.improveCvSectionContact,
+        'improveCvSectionStructure' => l.improveCvSectionStructure,
         _ => throw ArgumentError.value(key, 'key'),
       };
 }

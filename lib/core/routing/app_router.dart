@@ -28,6 +28,7 @@ class AppRouter {
   static bool _bindingInstalled = false;
   static AppRouteWidgetBuilder? _widgets;
   static AppExpandRouteBuilder? _expandRouteBuilder;
+  static bool Function(ParsedRoute parsed)? canHandleIncomingRoute;
 
   static void registerWidgets(AppRouteWidgetBuilder builder) {
     _widgets = builder;
@@ -144,7 +145,8 @@ class AppRouter {
     if (name == AppRoutes.splash) return false;
 
     final nav = siratiNavigatorKey.currentState;
-    if (nav == null) {
+    if (nav == null ||
+        (canHandleIncomingRoute != null && !canHandleIncomingRoute!(parsed))) {
       pendingLocation = name;
       return true;
     }
@@ -160,13 +162,17 @@ class AppRouter {
         AppRoutes.notFound,
       );
     }
+    final arguments = settings.arguments;
     if (parsed.requiresEntitlement && !EntitlementStore.hasPremium) {
       return _page(
-        _widgetFor(const ParsedRoute(name: AppRoutes.premium)),
+        _widgetFor(
+          const ParsedRoute(name: AppRoutes.premium)
+              .withArguments(ExpandFrom.unwrap(arguments)),
+        ),
         AppRoutes.premium,
+        expandFrom: arguments is ExpandFrom ? arguments : null,
       );
     }
-    final arguments = settings.arguments;
     return _page(
       _widgetFor(parsed.withArguments(ExpandFrom.unwrap(arguments))),
       parsed.name,
@@ -234,6 +240,7 @@ class AppRouter {
       case AppRoutes.profile:
       case AppRoutes.notifications:
       case AppRoutes.jobMatch:
+      case AppRoutes.improveCv:
       case AppRoutes.atsScan:
       case AppRoutes.documentVault:
       case AppRoutes.savedCvsFolder:

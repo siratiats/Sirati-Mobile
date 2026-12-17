@@ -19,6 +19,7 @@ class AppRoutes {
   static const gallery = '/gallery';
   static const cvBuilder = '/builder';
   static const jobMatch = '/job-match';
+  static const improveCv = '/improve-cv';
   static const atsScan = '/scan';
   static const documentVault = '/document-vault';
   static const savedCvsFolder = '/saved-cvs-folder';

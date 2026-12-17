@@ -22,6 +22,7 @@ import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/premium/premium_ui.dart';
 import 'package:sirati/shared/services/cv_api_service.dart';
 import 'package:sirati/shared/services/cv_api_service_provider.dart';
+import 'package:sirati/shared/services/screen_security_service.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 import 'package:sirati/shared/theme/app_theme.dart';
 import 'package:sirati/shared/widgets/app_snack_bar.dart';
@@ -270,6 +271,7 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
       );
       if (!mounted) return;
       if (url.isEmpty) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
         AppSnackBar.warning(
           context,
           AppLocalizations.of(context).cvPdfLinkUnavailable,
@@ -645,30 +647,35 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
             ),
           ],
         ),
-        body: SafeArea(
-          child: Stack(
-            children: [
-              listView,
-              if (showTemplateDock)
-                Positioned(
-                  left: AppSpacing.sm,
-                  right: AppSpacing.sm,
-                  bottom: AppSpacing.sm,
-                  child: Center(
-                    child: FloatingTemplateDock(
-                      templates: _templates,
-                      selectedSlug: _selectedTemplate!.slug,
-                      enabled: !_isExporting,
-                      onSelect: _selectTemplate,
+        body: SubscriptionBuilder(
+          builder: (context, status) => ScreenCaptureGuard(
+            enabled: !status.isPremium || status.downloadLocked,
+            child: SafeArea(
+              child: Stack(
+                children: [
+                  listView,
+                  if (showTemplateDock)
+                    Positioned(
+                      left: AppSpacing.sm,
+                      right: AppSpacing.sm,
+                      bottom: AppSpacing.sm,
+                      child: Center(
+                        child: FloatingTemplateDock(
+                          templates: _templates,
+                          selectedSlug: _selectedTemplate!.slug,
+                          enabled: !_isExporting,
+                          onSelect: _selectTemplate,
+                        ),
+                      ),
+                    ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: GeometricSparkBurst(trigger: _exportSparkCount),
                     ),
                   ),
-                ),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: GeometricSparkBurst(trigger: _exportSparkCount),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -721,7 +728,10 @@ class _GeneratedCvScreenState extends ConsumerState<GeneratedCvScreen> {
               AppTypography.headlineMd,
               color: c.textPrimary,
             ).copyWith(
-              letterSpacing: slug == 'executive' ? 0.6 : null,
+              letterSpacing:
+                  slug == 'executive' && cvContentDirection(_cv) != TextDirection.rtl
+                      ? 0.6
+                      : null,
             ),
           ),
           const SizedBox(height: AppSpacing.xxs),
@@ -1575,9 +1585,11 @@ class _NextStepCard extends StatelessWidget {
               radius: 14,
               softFill: true,
               glyph: Icon3d(
-                icon == Icons.document_scanner_outlined
+                icon == Icons.fact_check_outlined ||
+                        icon == Icons.document_scanner_outlined
                     ? SiratiIcon3d.atsScanner
-                    : icon == Icons.track_changes_rounded
+                    : icon == Icons.work_outline_rounded ||
+                            icon == Icons.track_changes_rounded
                         ? SiratiIcon3d.jobMatch
                         : SiratiIcon3d.createCv,
                 size: 42,

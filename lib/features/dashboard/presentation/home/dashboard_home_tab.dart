@@ -14,6 +14,7 @@ import 'package:sirati/features/dashboard/presentation/home/dashboard_home_heade
 import 'package:sirati/features/dashboard/presentation/home/dashboard_jobs_section.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_career_cockpit_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_glass_header.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_improve_cv_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_intro.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_job_match_diff_card.dart';
 import 'package:sirati/features/dashboard/presentation/home/home_large_title.dart';
@@ -285,6 +286,23 @@ class _DashboardListState extends State<_DashboardList>
                         context,
                         CvAnalysisScreen(initialCvId: cvId),
                       ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // Prominent entry point for "حسّن سيرتك" (Improve Your CV).
+                Padding(
+                  padding: gutter,
+                  child: _enter(
+                    .16,
+                    .50,
+                    motion: HomeIntroMotion.rise,
+                    HomeImproveCvCard(
+                      onTap: () async {
+                        await Navigator.pushNamed(context, AppRoutes.improveCv);
+                        // Improving a CV can create a new GeneratedCv.
+                        if (context.mounted) await widget.onRefresh();
+                      },
                     ),
                   ),
                 ),

@@ -309,14 +309,15 @@ class ApiClient {
       }
 
       final feature = decoded['feature'];
-      final code = decoded['code'];
+      final code =
+          _nonEmptyString(decoded['code']) ?? _nonEmptyString(decoded['error_code']);
       return ApiException(message,
           statusCode: response.statusCode,
           errors: errors,
           type: _typeFromStatus(response.statusCode),
           feature:
               response.statusCode == 402 && feature is String ? feature : null,
-          code: code is String && code.isNotEmpty ? code : null);
+          code: code);
     } on ApiException catch (exception) {
       if (exception.statusCode != null) rethrow;
       return ApiException(
@@ -335,6 +336,12 @@ class ApiClient {
         type: _typeFromStatus(response.statusCode),
       );
     }
+  }
+
+  static String? _nonEmptyString(dynamic value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   static ApiErrorType _typeFromStatus(int status) {

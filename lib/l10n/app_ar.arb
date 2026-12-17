@@ -4601,5 +4601,189 @@
   "cvJobDescriptionEnhancedUndo": "تم تحسين الوصف الوظيفي.",
   "@cvJobDescriptionEnhancedUndo": {
     "description": "Snackbar confirming job description enhancement with an Undo button."
+  },
+  "improveCvTitle": "حسّن سيرتك",
+  "@improveCvTitle": {
+    "description": "Feature title for Improve Your CV."
+  },
+  "improveCvSubtitle": "ارفع سيرتك الحالية واحصل على تحسينات ATS جاهزة مع معاينة فورية في قوالب سيرتي",
+  "@improveCvSubtitle": {
+    "description": "Hero subtitle on the Improve Your CV upload step."
+  },
+  "improveCvHomeCta": "حسّن سيرتك الآن",
+  "@improveCvHomeCta": {
+    "description": "Home card action label for Improve Your CV."
+  },
+  "improveCvHomeSubtitle": "ارفع PDF أو Word واحصل على نقاط محسّنة وقالب احترافي",
+  "@improveCvHomeSubtitle": {
+    "description": "Home card subtitle for Improve Your CV."
+  },
+  "improveCvStepUpload": "ارفع",
+  "@improveCvStepUpload": {
+    "description": "Step 1 label in Improve Your CV value strip."
+  },
+  "improveCvStepReview": "راجع التحسينات",
+  "@improveCvStepReview": {
+    "description": "Step 2 label in Improve Your CV value strip."
+  },
+  "improveCvStepTemplate": "اختر قالبك",
+  "@improveCvStepTemplate": {
+    "description": "Step 3 label in Improve Your CV value strip."
+  },
+  "improveCvUploadTitle": "ارفع سيرتك الذاتية",
+  "@improveCvUploadTitle": {
+    "description": "Upload dropzone title."
+  },
+  "improveCvUploadHint": "ملفات DOCX أو PDF أو TXT حتى 5 ميجابايت",
+  "@improveCvUploadHint": {
+    "description": "Supported file formats and size limit."
+  },
+  "improveCvDocxNote": "نوصي بملف Word (DOCX) لأفضل دقة مع النصوص العربية.",
+  "@improveCvDocxNote": {
+    "description": "Subtle note recommending DOCX for Arabic accuracy."
+  },
+  "improveCvPickFile": "اختر ملفاً",
+  "@improveCvPickFile": {
+    "description": "Button to choose a CV file."
+  },
+  "improveCvChangeFile": "تغيير الملف",
+  "@improveCvChangeFile": {
+    "description": "Button to replace the selected CV file."
+  },
+  "improveCvTargetRoleLabel": "المسمى الوظيفي المستهدف (اختياري)",
+  "@improveCvTargetRoleLabel": {
+    "description": "Optional target job title input label."
+  },
+  "improveCvTargetRoleHint": "مثال: مطور تطبيقات، محلل بيانات، محاسب",
+  "@improveCvTargetRoleHint": {
+    "description": "Optional target job title input hint."
+  },
+  "improveCvStartAudit": "افحص واقترح التحسينات",
+  "@improveCvStartAudit": {
+    "description": "Primary CTA on upload step."
+  },
+  "improveCvAuditing": "جارٍ فحص السيرة واقتراح التحسينات...",
+  "@improveCvAuditing": {
+    "description": "Busy label while auditing uploaded CV."
+  },
+  "improveCvScoreCurrent": "الحالي",
+  "@improveCvScoreCurrent": {
+    "description": "Baseline ATS score label."
+  },
+  "improveCvScoreProjected": "المتوقع",
+  "@improveCvScoreProjected": {
+    "description": "Projected ATS score label."
+  },
+  "improveCvScoreDelta": "+{delta} نقطة",
+  "@improveCvScoreDelta": {
+    "description": "Projected ATS score gain badge.",
+    "placeholders": {
+      "delta": {
+        "type": "int"
+      }
+    }
+  },
+  "improveCvSuggestionsHeading": "التحسينات المقترحة",
+  "@improveCvSuggestionsHeading": {
+    "description": "Heading for the reviewable suggestions list."
+  },
+  "improveCvSuggestionsHint": "اختر التعديلات التي تريد تطبيقها على سيرتك قبل التحويل إلى قالب سيرتي.",
+  "@improveCvSuggestionsHint": {
+    "description": "Helper text under suggestions heading."
+  },
+  "improveCvBeforeLabel": "قبل",
+  "@improveCvBeforeLabel": {
+    "description": "Original bullet label in diff card."
+  },
+  "improveCvAfterLabel": "بعد التحسين",
+  "@improveCvAfterLabel": {
+    "description": "Upgraded bullet label in diff card."
+  },
+  "improveCvWhyLabel": "السبب",
+  "@improveCvWhyLabel": {
+    "description": "Rationale label in suggestion card."
+  },
+  "improveCvGainBadge": "+{points} نقطة",
+  "@improveCvGainBadge": {
+    "description": "Estimated ATS gain badge on one suggestion.",
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "improveCvFactConfirmLabel": "أؤكد صحة هذه المعلومة",
+  "@improveCvFactConfirmLabel": {
+    "description": "Checkbox label confirming a fact before applying a suggestion."
+  },
+  "improveCvFactConfirmHint": "لن نضيف أي تفصيل غير مؤكد إلى سيرتك بدون موافقتك.",
+  "@improveCvFactConfirmHint": {
+    "description": "Subtext explaining the fact confirmation guard."
+  },
+  "improveCvLockedTitle": "{count} تحسينات إضافية متاحة في بريميوم",
+  "@improveCvLockedTitle": {
+    "description": "Teaser heading for locked Premium suggestions.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "improveCvLockedSubtitle": "افتح جميع التحسينات المقترحة وتصدير PDF بدون علامة مائية",
+  "@improveCvLockedSubtitle": {
+    "description": "Teaser subtitle for locked Premium suggestions."
+  },
+  "improveCvLockedCta": "افتح جميع التحسينات",
+  "@improveCvLockedCta": {
+    "description": "Button label on the locked Premium teaser card."
+  },
+  "improveCvConvertCta": "حوّل إلى قالب سيرتي ({count})",
+  "@improveCvConvertCta": {
+    "description": "Docked apply button when suggestions are selected.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "improveCvConvertNoEditsCta": "حوّل إلى قالب سيرتي",
+  "@improveCvConvertNoEditsCta": {
+    "description": "Docked apply button when converting without extra edits."
+  },
+  "improveCvConverting": "جارٍ تجهيز سيرتك المحسّنة...",
+  "@improveCvConverting": {
+    "description": "Busy label while converting into a Sirati GeneratedCv."
+  },
+  "improveCvScannedPdfError": "يبدو أن ملف PDF مصوّر كصورة ولا يمكن قراءة نصه. جرّب رفع نسخة Word (DOCX) أو PDF نصي.",
+  "@improveCvScannedPdfError": {
+    "description": "Error when an uploaded PDF is scanned/unreadable."
+  },
+  "improveCvNotResumeError": "هذا الملف لا يبدو سيرة ذاتية. يرجى رفع ملف سيرتك الذاتية.",
+  "@improveCvNotResumeError": {
+    "description": "Error when an uploaded file is not a CV."
+  },
+  "improveCvGenericError": "تعذر معالجة السيرة حالياً. يرجى المحاولة مرة أخرى.",
+  "@improveCvGenericError": {
+    "description": "Fallback error message for Improve Your CV."
+  },
+  "improveCvSectionSummary": "الملخص المهني",
+  "@improveCvSectionSummary": {
+    "description": "Section label for summary."
+  },
+  "improveCvSectionExperience": "الخبرات العملية",
+  "@improveCvSectionExperience": {
+    "description": "Section label for experience."
+  },
+  "improveCvSectionSkills": "المهارات",
+  "@improveCvSectionSkills": {
+    "description": "Section label for skills."
+  },
+  "improveCvSectionContact": "بيانات التواصل",
+  "@improveCvSectionContact": {
+    "description": "Section label for contact."
+  },
+  "improveCvSectionStructure": "التنسيق والهيكلة",
+  "@improveCvSectionStructure": {
+    "description": "Section label for structure."
   }
 }
