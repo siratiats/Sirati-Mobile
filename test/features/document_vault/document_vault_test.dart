@@ -239,7 +239,7 @@ void main() {
     }
 
     // Pure Arabic and ASCII names are preserved verbatim
-    final arabicPdf = VaultFile(
+    const arabicPdf = VaultFile(
       id: 7,
       folderId: 1,
       displayName: 'شهادة التحول الرقمي',
@@ -276,7 +276,7 @@ void main() {
       sizeBytes: 1200,
       source: 'upload',
     );
-    final proOverview = VaultOverview(
+    const proOverview = VaultOverview(
       accessPolicy: VaultAccessPolicy.pro,
       usedBytes: 1200,
       quotaBytes: 150 * 1024 * 1024,
@@ -287,7 +287,7 @@ void main() {
       maxFolders: 20,
       retentionDays: 365,
       systemFolder: folder,
-      folders: const [folder],
+      folders: [folder],
     );
 
     // 1. Empty bytes must NEVER invoke OS share sheet.
