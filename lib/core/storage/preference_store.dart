@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sirati/core/l10n/remote_l10n_models.dart';
-import 'package:sirati/shared/models/auth_session.dart';
 
 /// Lightweight secure preferences (language, notification opt-in, CV draft).
 ///
@@ -127,26 +126,26 @@ class PreferenceStore {
     return next;
   }
 
-  /// Last-known authenticated user profile (without token) so cold launches
-  /// show the cached name, subscription badge, and profile photo immediately.
-  Future<AuthUser?> readCachedUser() async {
+  /// Last-known authenticated user profile JSON (without token) so cold
+  /// launches show the cached name, subscription badge, and profile photo
+  /// immediately without `core/` importing `shared/` models.
+  Future<Map<String, dynamic>?> readCachedUserJson() async {
     try {
       final raw = await _storage.read(key: cachedUserKey);
       if (raw == null || raw.isEmpty) return null;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
-      final user = AuthUser.fromJson(Map<String, dynamic>.from(decoded));
-      return user.id > 0 ? user : null;
+      return Map<String, dynamic>.from(decoded);
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> saveCachedUser(AuthUser user) async {
+  Future<void> saveCachedUserJson(Map<String, dynamic> userJson) async {
     try {
       await _storage.write(
         key: cachedUserKey,
-        value: jsonEncode(user.toJson()),
+        value: jsonEncode(userJson),
       );
     } catch (_) {}
   }

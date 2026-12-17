@@ -8,6 +8,7 @@ import 'package:sirati/features/ats_scanner/presentation/cv_analysis_screen.dart
 import 'package:sirati/features/auth/presentation/login_screen.dart';
 import 'package:sirati/features/auth/presentation/register_screen.dart';
 import 'package:sirati/features/auth/presentation/sign_in_required_screen.dart';
+import 'package:sirati/features/cv_builder/application/my_cvs_controller.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_builder_screen.dart';
 import 'package:sirati/features/cv_builder/presentation/cv_generator_screen.dart';
 import 'package:sirati/features/cv_builder/presentation/generated_cv_loader_screen.dart';
@@ -17,6 +18,7 @@ import 'package:sirati/features/dashboard/presentation/education_detail_screen.d
 import 'package:sirati/features/dashboard/presentation/education_screen.dart';
 import 'package:sirati/features/dashboard/presentation/gallery_screen.dart';
 import 'package:sirati/features/dashboard/presentation/history_screen.dart';
+import 'package:sirati/features/dashboard/presentation/home/home_latest_cv_section.dart';
 import 'package:sirati/features/dashboard/presentation/home_screen.dart';
 import 'package:sirati/features/dashboard/presentation/not_found_screen.dart';
 import 'package:sirati/features/dashboard/presentation/premium_gate_screen.dart';
@@ -35,6 +37,7 @@ import 'package:sirati/shared/models/generated_cv.dart';
 import 'package:sirati/shared/navigation/dashboard_tab.dart';
 import 'package:sirati/shared/premium/premium_feature.dart';
 import 'package:sirati/shared/services/local_session_cleanup.dart';
+import 'package:sirati/shared/services/mobile_content_service.dart';
 import 'package:sirati/shared/services/session_cache.dart';
 
 /// Composition root: maps route names onto feature screens.
@@ -43,6 +46,10 @@ void registerSiratiRouteWidgets() {
   AppRouter.canHandleIncomingRoute = (parsed) =>
       routeOpenToGuests(parsed) ||
       (SessionCache.instance.user.value?.emailVerified ?? false);
+  MobileContentService.onCvMutated = (ref) {
+    ref.invalidate(myCvsProvider);
+    ref.invalidate(latestDashboardCvProvider);
+  };
   GeneratedCvHubLinks.atsCheck = openCvHubAtsCheck;
 }
 

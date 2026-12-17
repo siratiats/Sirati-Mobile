@@ -573,7 +573,6 @@ void main() {
       expect(transformed.first.group, 'Improve Your CV (حسّن سيرتك)');
 
       final previewWidgets = <Widget>[
-        previewHomeImproveCvCard(),
         previewImproveCvStepStrip(),
         previewImproveCvScoreBanner(),
         previewImproveCvSuggestionCard(),

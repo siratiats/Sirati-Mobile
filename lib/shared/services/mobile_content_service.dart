@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sirati/core/network/api_client.dart';
 import 'package:sirati/core/storage/auth_token_store.dart';
 import 'package:sirati/core/storage/disk_cache.dart';
@@ -31,6 +32,11 @@ class MobileContentService {
   /// Shared process-wide cache (service is often re-created per call site).
   static final Map<String, _CacheEntry> _cache = {};
   static int _cacheGeneration = 0;
+
+  /// Composition-root hook (registered in `sirati_route_table.dart`) so
+  /// feature controllers can invalidate cross-feature CV providers cleanly
+  /// without importing other features.
+  static void Function(Ref ref)? onCvMutated;
 
   static const cacheTtl = Duration(seconds: 60);
 

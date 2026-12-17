@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/widget_previews.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_improve_cv_card.dart';
 import 'package:sirati/features/improve_cv/domain/improve_cv_session.dart';
 import 'package:sirati/features/improve_cv/presentation/widgets/improve_cv_score_banner.dart';
 import 'package:sirati/features/improve_cv/presentation/widgets/improve_cv_step_strip.dart';
@@ -109,15 +108,7 @@ final class SiratiImproveCvMultiPreview extends MultiPreview {
 }
 
 @SiratiImproveCvMultiPreview(
-  componentName: '1. Home Entry Card (3D Icon)',
-  size: Size(390, 130),
-)
-Widget previewHomeImproveCvCard() => const HomeImproveCvCard(
-      onTap: SiratiImproveCvPreviewConfig.noop,
-    );
-
-@SiratiImproveCvMultiPreview(
-  componentName: '2. 3-Step Value Strip',
+  componentName: '1. 3-Step Value Strip',
   size: Size(390, 100),
 )
 Widget previewImproveCvStepStrip() => const ImproveCvStepStrip(

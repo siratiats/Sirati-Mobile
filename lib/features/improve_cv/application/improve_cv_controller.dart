@@ -2,8 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:sirati/core/network/api_exception.dart';
-import 'package:sirati/features/cv_builder/application/my_cvs_controller.dart';
-import 'package:sirati/features/dashboard/presentation/home/home_latest_cv_section.dart';
 import 'package:sirati/features/improve_cv/data/improve_cv_repository.dart';
 import 'package:sirati/features/improve_cv/domain/improve_cv_session.dart';
 import 'package:sirati/shared/services/mobile_content_service.dart';
@@ -311,8 +309,7 @@ class ImproveCvController extends Notifier<ImproveCvState> {
       _pendingApplyFingerprint = null;
       _pendingApplyIdempotencyKey = null;
       MobileContentService.invalidateCvRelated();
-      ref.invalidate(myCvsProvider);
-      ref.invalidate(latestDashboardCvProvider);
+      MobileContentService.onCvMutated?.call(ref);
       state = state.copyWith(
         applying: false,
         applyResult: result,

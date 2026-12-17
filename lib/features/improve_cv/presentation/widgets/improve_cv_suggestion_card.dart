@@ -59,7 +59,7 @@ class ImproveCvSuggestionCard extends StatelessWidget {
         color: PageSurface.fillOf(context),
         borderRadius: AppRadius.cardAll,
         border: Border.all(
-          color: selected ? c.primaryInk : Colors.transparent,
+          color: selected ? c.primaryInk : c.primaryInk.withValues(alpha: 0),
           width: 2,
         ),
       ),
@@ -80,11 +80,11 @@ class ImproveCvSuggestionCard extends StatelessWidget {
                       if (states.contains(WidgetState.disabled)) {
                         return states.contains(WidgetState.selected)
                             ? c.textSecondary.withValues(alpha: 0.38)
-                            : Colors.transparent;
+                            : c.primaryInk.withValues(alpha: 0);
                       }
                       return states.contains(WidgetState.selected)
                           ? c.primaryInk
-                          : Colors.transparent;
+                          : c.primaryInk.withValues(alpha: 0);
                     }),
                     checkColor: c.surface,
                     side: WidgetStateBorderSide.resolveWith((states) => BorderSide(
@@ -229,11 +229,11 @@ class ImproveCvSuggestionCard extends StatelessWidget {
                       if (states.contains(WidgetState.disabled)) {
                         return states.contains(WidgetState.selected)
                             ? c.onWarningContainer.withValues(alpha: 0.38)
-                            : Colors.transparent;
+                            : c.onWarningContainer.withValues(alpha: 0);
                       }
                       return states.contains(WidgetState.selected)
                           ? c.onWarningContainer
-                          : Colors.transparent;
+                          : c.onWarningContainer.withValues(alpha: 0);
                     }),
                     side: WidgetStateBorderSide.resolveWith(
                       (states) => BorderSide(

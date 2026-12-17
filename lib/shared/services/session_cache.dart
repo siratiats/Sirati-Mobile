@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-
+import 'package:sirati/core/storage/preference_store.dart';
 import 'package:sirati/shared/models/auth_session.dart';
 
 /// In-memory session identity for headers / Settings.
@@ -27,4 +27,22 @@ class SessionCache {
     user.value = null;
     unreadCount = 0;
   }
+}
+
+/// Typed [AuthUser] persistence helpers layered in `shared/` over
+/// [PreferenceStore]'s raw JSON methods in `core/`.
+extension PreferenceStoreCachedUser on PreferenceStore {
+  Future<AuthUser?> readCachedUser() async {
+    final json = await readCachedUserJson();
+    if (json == null) return null;
+    try {
+      final user = AuthUser.fromJson(json);
+      return user.id > 0 ? user : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCachedUser(AuthUser user) =>
+      saveCachedUserJson(user.toJson());
 }
